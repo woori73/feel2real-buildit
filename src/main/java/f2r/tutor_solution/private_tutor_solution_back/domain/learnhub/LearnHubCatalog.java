@@ -179,9 +179,6 @@ public class LearnHubCatalog {
       sections.add(new Section(s.slug(), s.title(), "시험 범위 " + s.scope(), s.name(), gradeTag(s.grade()), false, rows,
           "이 학교 예상문제는 준비 중입니다."));
     }
-    sections.add(new Section("naesin-app", "재원생 앱", "원장님이 발급한 접속 코드로 들어와 배정된 시험을 풉니다.", null, null, false,
-        List.of(new Row("재원생 디지털 모의고사", "접속 코드 필요", null, null,
-            List.of(Action.link("앱 열기", "/naesintest/app")), List.of())), null));
     return new Tab("naesin", "내신", "학교 시험 범위에 맞춘 영어 예상문제를 디지털 모의고사로 풉니다. 문항당 30초, 제출하면 바로 채점됩니다.",
         NAESIN_ACCESS, true, sections);
   }
@@ -242,6 +239,7 @@ public class LearnHubCatalog {
         new Section("ibt-vocab", "어휘 퀴즈", "학술 어휘를 뜻·문맥으로 익힙니다.", null, null, false,
             examRows(published("VOCAB"), RUN_TP, true), "게시된 퀴즈가 없습니다. 준비 중입니다."),
         new Section("ibt-more", "함께 보기", null, null, null, false, List.of(
+            new Row("2026 iBT 시험 정보", "바뀐 구성·점수·성적 발표·시험 일정·올해 출제 경향", null, null, List.of(Action.link("열기", "/testprep/ibt-info")), List.of()),
             new Row("영역별 가이드", "읽기·듣기·말하기·쓰기 안내", null, null, List.of(Action.link("열기", "/testprep/guide")), List.of()),
             new Row("내 점수 · 오답 다시 풀기", "지난 응시 기록과 틀린 문항", null, null,
                 List.of(Action.link("내 점수", "/testprep/scores"), Action.link("내 학습", "/testprep/learning")), List.of())), null));
@@ -263,7 +261,10 @@ public class LearnHubCatalog {
   // ── TOEIC: 파트·유형별로 묶고 Part 5·6 어휘·어법을 맨 위에 ──────────────────────────────
 
   Tab toeic() {
-    List<ExamListItem> sets = published(TestPrepService.KIND_TOEIC);
+    List<ExamListItem> all = published(TestPrepService.KIND_TOEIC);
+    // 10문제 연습은 실전 세트·유형별 묶음에 섞지 않고 따로 보여 준다.
+    List<ExamListItem> drills = all.stream().filter(e -> TestPrepService.isToeicDrill(e.examCode())).toList();
+    List<ExamListItem> sets = all.stream().filter(e -> !TestPrepService.isToeicDrill(e.examCode())).toList();
     // 세트 → 파트(task_type) → 유형(해설 꼬리표) → 문항 수
     Map<Long, Map<String, Map<String, Integer>>> bySet = new HashMap<>();
     Map<Long, Map<String, Integer>> lastPart = new HashMap<>(); // 세트 → Part 7 끝부분(176~200번) 유형별 문항 수
@@ -279,6 +280,10 @@ public class LearnHubCatalog {
       }
     }
     List<Section> sections = new ArrayList<>();
+    if (!drills.isEmpty()) {
+      sections.add(new Section("toeic-drill", "단어·문법 10문제 연습", "최근 후기에 나온 단어와 문법을 새 문장으로 익힙니다. 점수 없이 맞힌 개수와 해설을 봅니다.",
+          null, null, false, examRows(drills, RUN_TP, true), null));
+    }
     sections.add(focusSets(sets, bySet));
     sections.add(part7Last(sets, lastPart));
     sections.add(focusTypes(sets, bySet, "TOEIC_P5", "Part 5 유형별로 골라 풀기", "틀리기 쉬운 유형만 모아 풉니다. 단추의 숫자는 그 세트에 든 문항 수입니다."));

@@ -75,6 +75,38 @@ class AssistantRoomSecurityTest {
   }
 
   @Test
+  void givenOldPostSavedWithName_whenRead_thenNameAndStudentLinkMasked() {
+    // given: 가리기가 듣지 않던 때 저장된 글
+    String key = "A".repeat(43);
+    var old = AssistantRoomServiceTest.withId(AssistantRoomPost.of(1L, "Claude · 코디 전달", AssistantRoomPost.AuthorKind.RELAYED,
+        null, "김민수 숙제 채점 https://feel2real.co.kr/s/" + key, null, REQUEST, null, java.time.LocalDateTime.now()), 5L);
+    when(posts.findTop51ByRoomIdAndIdGreaterThanOrderByIdAsc(1L, 0L)).thenReturn(List.of(old));
+    when(posts.findTop51ByRoomIdAndIdLessThanOrderByIdDesc(1L, Long.MAX_VALUE)).thenReturn(List.of(old));
+
+    // when
+    var read = service.read(owner, 1L, null);
+    var newest = service.readNewest(owner, 1L, null);
+
+    // then
+    assertThat(read.posts().getFirst().body()).isEqualTo("김○○ 숙제 채점 https://feel2real.co.kr/s/[가림]");
+    assertThat(newest.posts().getFirst().body()).isEqualTo(read.posts().getFirst().body());
+  }
+
+  @Test
+  void givenPhoneNoticeWithGivenNameOnly_whenSaved_thenMaskedButOrdinaryPostKeepsTheWord() {
+    // given
+    service.setRoster(user -> List.of("김지원"));
+
+    // when
+    var notice = service.postAsRelay(owner, 1L, REQUEST, "Claude", "[알림] 채점 기록\n지원 문법 점수, 지원사업 안내", null);
+    var post = service.postAsConnector(owner, 1L, request("Claude", "지원 서류를 확인했습니다"), "Claude");
+
+    // then
+    assertThat(notice.body()).isEqualTo("[알림] 채점 기록\n지○ 문법 점수, 지원사업 안내");
+    assertThat(post.body()).isEqualTo("지원 서류를 확인했습니다");
+  }
+
+  @Test
   void givenNameInsideAnotherWord_whenSaved_thenNotMasked() {
     // given
     service.setRoster(user -> List.of("수학", "강의"));

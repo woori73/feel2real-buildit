@@ -9,6 +9,14 @@ final class BackNavigation {
 
     private BackNavigation() {}
 
+    /** 회원 앱이 연 우리 화면에 앱으로 돌아가는 줄을 붙일까(원장 2026-12-27). 첫 화면과 대화(/codi…)에는 이미 있다. */
+    static boolean needsAppBar(String url, String origin, String entryPath) {
+        if (url == null || origin == null || entryPath == null || !entryPath.startsWith("/codi/in")) return false;
+        if (!url.startsWith(origin + "/")) return false;
+        String path = url.substring(origin.length()).split("[?#]", 2)[0];
+        return !path.equals("/codi") && !path.startsWith("/codi/");
+    }
+
     static Action onBack(boolean webViewCanGoBack) {
         return onBack(webViewCanGoBack, false);
     }

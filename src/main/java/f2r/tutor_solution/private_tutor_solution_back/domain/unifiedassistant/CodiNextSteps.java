@@ -55,6 +55,11 @@ final class CodiNextSteps {
     return List.copyOf(kept);
   }
 
+  /** 수납 계좌는 학원 업무 공간에만 있다. 개인 공간(회원 앱)의 「은행 이름을 알려 주세요」는 채권사를 묻는 말이므로 그대로 둔다(2026-12-27 실사용). */
+  static String finished(String text, boolean academy, boolean accountMissing) {
+    return academy ? withAccountSetup(text, accountMissing) : text == null ? "" : text;
+  }
+
   /** 계좌를 대화로 묻는 줄은 설정 안내로 바꾸고, 계좌 설정이 필요하면 설정 링크를 한 번 붙인다. */
   static String withAccountSetup(String text, boolean accountMissing) {
     if (text == null) return "";

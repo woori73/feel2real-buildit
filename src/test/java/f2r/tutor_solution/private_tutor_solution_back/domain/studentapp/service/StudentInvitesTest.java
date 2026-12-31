@@ -13,6 +13,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordIdentityRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentAppCode;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentInviteLink.Status;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
@@ -96,7 +97,7 @@ class StudentInvitesTest {
   }
 
   @Test
-  void givenAnExistingAppCode_whenConfirmingRenewal_thenOnlyThePreviousInviteIsReplaced() {
+  void givenAnExistingAppCode_whenConfirmingRenewal_thenThePreviousInviteAlsoKeepsWorking() {
     // given
     var owner = new AuthenticatedPrincipal(1L, "school", "TUTOR");
     var student = EasyStudent.builder().name("학생").build();
@@ -114,16 +115,15 @@ class StudentInvitesTest {
     var result = invites.confirm(owner, draft);
     // then
     assertThat(result.created()).isOne();
-    verify(links).expirePrevious(3L, 4L, Status.EXPIRED);
     verify(codes, never()).issue(any(), any(), any());
     var batch = org.mockito.ArgumentCaptor.forClass(StudentInviteBatch.class);
     verify(batches).saveAndFlush(batch.capture());
-    assertThat(batch.getValue().getExpiresAt()).isEqualTo(now.plusHours(24));
-    assertThat(batch.getValue().getLinkExpiresAt()).isEqualTo(now.plusDays(7));
+    assertThat(batch.getValue().getExpiresAt()).isEqualTo(now.plusYears(10));
+    assertThat(batch.getValue().getLinkExpiresAt()).isEqualTo(now.plusYears(10));
   }
 
   @Test
-  void givenAValidLinkWithConsecutiveRedemptions_whenConsuming_thenOnlyTheFirstIssuesAnAppSession() {
+  void givenAValidLink_whenReopened_thenEveryEntryWorksUntilItIsBlocked() {
     // given
     String token = "A".repeat(43);
     String hash = StudentAppCodeService.hash(token);
@@ -132,10 +132,114 @@ class StudentInvitesTest {
         8L, hash, null)));
     when(students.findLockedByStudentId(4L)).thenReturn(Optional.of(EasyStudent.builder().name("학생").build()));
     when(codes.activeSession(8L, 4L)).thenReturn(Optional.of(code));
-    when(links.consume(eq(hash), eq(Status.USED), eq(now))).thenReturn(1, 0);
+    when(links.markEntered(eq(hash), eq(Status.USED), eq(now))).thenReturn(1, 1, 0);
     // when / then
     assertThat(invites.redeem(token)).contains(code);
+    assertThat(invites.redeem(token)).contains(code);
     assertThat(invites.redeem(token)).isEmpty();
-    verify(codes).markFirstUse(8L, 4L);
+    verify(codes, org.mockito.Mockito.times(2)).markFirstUse(8L, 4L);
+  }
+
+  @Test
+  void givenStudentSession_whenChecked_thenOnlyAnActiveStudentLoginCounts() {
+    // given
+    when(codes.activeSession(8L, 4L)).thenReturn(Optional.of(mock(StudentAppCode.class)));
+    // when / then
+    assertThat(invites.signedIn(new AuthenticatedPrincipal(-4L, "app:8", "STUDENT_APP", null))).isTrue();
+    assertThat(invites.signedIn(new AuthenticatedPrincipal(-4L, "app:9", "STUDENT_APP", null))).isFalse();
+    assertThat(invites.signedIn(new AuthenticatedPrincipal(1L, "school", "TUTOR"))).isFalse();
+    assertThat(invites.signedIn(null)).isFalse();
+  }
+
+  private final AuthenticatedPrincipal owner = new AuthenticatedPrincipal(1L, "school", "TUTOR");
+
+  private void enrolled() {
+    var student = EasyStudent.builder().name("학생").build();
+    var row = mock(CoordIdentityRepository.Row.class);
+    when(row.getStudentId()).thenReturn(4L);
+    when(identity.rows(3L, List.of(4L), false)).thenReturn(List.of(row));
+    when(students.findAllById(List.of(4L))).thenReturn(List.of(student));
+    when(codes.lockEnrolled(4L)).thenReturn(student);
+  }
+
+  private StudentInviteLink link(String batchId, Long codeId, String token) {
+    return new StudentInviteLink(batchId, 4L, "학○생", Status.USED, codeId, "hash",
+        new StudentInviteCipher("key", "fallback").encrypt(token, batchId, 4L));
+  }
+
+  @Test
+  void givenAStudentAlreadyUsingTheApp_whenAskingForTheLink_thenTheSameLinkComesBackAndNothingIsCreated() {
+    // given
+    enrolled();
+    when(links.findReusable(3L, 4L, now)).thenReturn(List.of(link("batch", 8L, "live-token")));
+    when(codes.activeSession(8L, 4L)).thenReturn(Optional.of(mock(StudentAppCode.class)));
+    // when / then
+    assertThat(invites.linkFor(owner, 3L, 4L)).isEqualTo("/s/live-token");
+    assertThat(invites.linkFor(owner, 3L, 4L)).isEqualTo("/s/live-token");
+    verify(batches, never()).saveAndFlush(any());
+    verify(codes, never()).issue(any(), any(), any());
+  }
+
+  @Test
+  void givenOnlyABlockedLink_whenAskingForTheLink_thenANewWorkingLinkIsMade() {
+    // given
+    enrolled();
+    var code = mock(StudentAppCode.class);
+    when(code.getCodeId()).thenReturn(9L);
+    when(codes.activeCode(3L, 4L)).thenReturn(Optional.empty(), Optional.of(code));
+    when(codes.activeSession(9L, 4L)).thenReturn(Optional.of(code));
+    when(links.findReusable(3L, 4L, now)).thenReturn(List.of(link("old", 8L, "blocked")));
+    when(links.saveAllAndFlush(any())).thenAnswer(call -> {
+      List<StudentInviteLink> saved = call.getArgument(0);
+      when(links.findReusable(3L, 4L, now)).thenReturn(List.of(link("old", 8L, "blocked"), saved.getFirst()));
+      return saved;
+    });
+    // when
+    String path = invites.linkFor(owner, 3L, 4L);
+    // then
+    assertThat(path).startsWith("/s/").isNotEqualTo("/s/blocked").hasSize(46);
+    verify(codes).issue(3L, 4L, 1L);
+  }
+
+  @Test
+  void givenStudentsOfTwoAcademies_whenListingWhoCanGetALink_thenOnlyOwnStudentsComeByNameWithEntryState() {
+    // given
+    var sky = roster(4L, "하늘");
+    var autumn = roster(5L, "가을");
+    var other = roster(6L, "나무");
+    when(students.findAllByStatus(EasyStudentStatus.ENROLLED)).thenReturn(List.of(sky, autumn, other));
+    var first = mock(CoordIdentityRepository.Row.class);
+    var second = mock(CoordIdentityRepository.Row.class);
+    when(first.getStudentId()).thenReturn(4L);
+    when(second.getStudentId()).thenReturn(5L);
+    when(identity.rows(3L, List.of(4L, 5L, 6L), false)).thenReturn(List.of(first, second));
+    var used = mock(StudentAppCode.class);
+    when(used.getLastUsedAt()).thenReturn(now);
+    when(codes.activeCode(3L, 4L)).thenReturn(Optional.of(used));
+    when(codes.activeCode(3L, 5L)).thenReturn(Optional.empty());
+    // when
+    var rows = invites.linkable(owner, 3L);
+    // then
+    assertThat(rows).extracting(StudentInvites.Linkable::name).containsExactly("가을", "하늘");
+    assertThat(rows).extracting(StudentInvites.Linkable::entered).containsExactly(false, true);
+    verify(batches, never()).saveAndFlush(any());
+  }
+
+  private static EasyStudent roster(long id, String name) {
+    var student = mock(EasyStudent.class);
+    when(student.getStudentId()).thenReturn(id);
+    when(student.getName()).thenReturn(name);
+    return student;
+  }
+
+  @Test
+  void givenAStudentOfAnotherAcademy_whenAskingForTheLink_thenRefusedAndNothingIsCreated() {
+    // given
+    when(identity.rows(3L, List.of(4L), false)).thenReturn(List.of());
+    // when / then
+    assertThatThrownBy(() -> invites.linkFor(owner, 3L, 4L))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    verify(links, never()).findReusable(any(), any(), any());
+    verify(batches, never()).saveAndFlush(any());
   }
 }

@@ -29,7 +29,7 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li>맡기기: 코디가 원장 승인 뒤 원장의 비서방에 「[코디 위임 #작업-코드] 비서에게 …」 글을 올리고 일 하나를 만든다.
  *       지시 글에 열쇠·비밀번호·전화번호·이메일 형태가 있으면 거절한다(가려서 올리지 않고 아예 받지 않음).</li>
  *   <li>완료: 그 비서(외부 연결·비서 링크·코디 전달 글)가 맡긴 글에 답글(replyTo)로, 또는 「#작업-코드」를 적어 글을 올리면 서버가 바로 완료로 바꾼다.
- *       원장·코디 글은 결과로 세지 않는다.</li>
+ *       원장·코디 글과 맡지 않은 다른 비서의 글은 결과로 세지 않는다(원장 승인 2026-12-22).</li>
  *   <li>시간 초과: 기한이 지나도 답이 없으면 TIMED_OUT(부드러운 다시 부탁 카드). 늦게라도 답이 오면 완료.</li>
  *   <li>모든 조회·변경은 원장 계정 단위다. 다른 계정의 일은 없는 것처럼 404.</li>
  * </ul>
@@ -228,13 +228,30 @@ public class AssistantTaskBoard {
     tasks.save(task);
   }
 
-  /** 이 글이 맡긴 일의 결과인가: 같은 방, 맡긴 글 뒤, 비서 글(원장·코디 글 제외), 맡긴 글에 단 답글이거나 「#작업-코드」를 적음. */
+  /** 이 글이 맡긴 일의 결과인가: 같은 방, 맡긴 글 뒤, 비서 글(원장·코디 글 제외), 맡은 그 비서의 글(코디 전달 포함), 맡긴 글에 단 답글이거나 「#작업-코드」를 적음. */
   static boolean answers(AssistantTask task, AssistantRoomPost post) {
     if (!task.getRoomId().equals(post.getRoomId()) || post.getId() == null || post.getId() <= task.getTaskPostId())
       return false;
     if (!RESULT_AUTHORS.contains(post.getAuthorKind())) return false;
+    // 다른 비서가 작업 표시를 옮겨 적거나 남의 일에 답글을 달아도 완료로 세지 않는다.
+    if (!assistant(task.getAssignee()).equals(assistant(post.getAuthorLabel()))) return false;
     return task.getTaskPostId().equals(post.getReplyTo())
         || post.getBody() != null && post.getBody().toLowerCase(Locale.ROOT).contains(MARK + task.getCode());
+  }
+
+  /** 같은 비서를 부르는 여러 이름. 표에 없는 이름은 띄어쓰기·대소문자만 빼고 그대로 견준다. */
+  private static final java.util.Map<String, String> SAME_ASSISTANT = java.util.Map.ofEntries(
+      java.util.Map.entry("클로드", "claude"), java.util.Map.entry("챗지피티", "chatgpt"), java.util.Map.entry("챗gpt", "chatgpt"),
+      java.util.Map.entry("뮤즈", "muse"), java.util.Map.entry("metamuse", "muse"), java.util.Map.entry("ai비서뮤즈", "muse"),
+      java.util.Map.entry("피클", "pickle"), java.util.Map.entry("그록", "grok"), java.util.Map.entry("퍼플렉시티", "perplexity"),
+      java.util.Map.entry("제미나이", "gemini"), java.util.Map.entry("제미니", "gemini"), java.util.Map.entry("버드", "네이버버드"),
+      java.util.Map.entry("에이닷", "에이닷올"), java.util.Map.entry("톡톡박사", "카카오톡톡박사"),
+      java.util.Map.entry("이음큐브", "kt이음큐브"));
+
+  static String assistant(String name) {
+    String plain = name == null ? "" : name.replace(AssistantRoomService.RELAY_SUFFIX, "")
+        .replaceAll("\\([^)]*\\)|\\s+", "").toLowerCase(Locale.ROOT);
+    return SAME_ASSISTANT.getOrDefault(plain, plain);
   }
 
   /** 비서방에 올라가는 맡기기 글. 원장 대신 코디가 쓴 지시이며 자동 지시라는 사실을 드러낸다(「[코디 위임]」). */

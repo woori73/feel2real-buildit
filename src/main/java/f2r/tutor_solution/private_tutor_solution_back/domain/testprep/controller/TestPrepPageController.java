@@ -44,6 +44,14 @@ public class TestPrepPageController {
     return "testprep/guide";
   }
 
+  /** 2026 개편 iBT 정보 — 시험 구성·점수·성적 발표·접수·일정·올해 출제 경향(공개 안내 요약, 정적 화면). */
+  @GetMapping("/testprep/ibt-info")
+  public String ibtInfo(Model model) {
+    model.addAttribute("pageActive", "info");
+    model.addAttribute("ssoLoginUrl", SSO_LOGIN);
+    return "testprep/ibt_info";
+  }
+
   @GetMapping("/testprep/run")
   public String run(Model model) {
     model.addAttribute("pageActive", "practice");

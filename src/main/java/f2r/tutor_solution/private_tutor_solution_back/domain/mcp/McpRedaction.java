@@ -62,14 +62,18 @@ public final class McpRedaction {
   /** PEM 개인키 덩어리. 끝 줄이 잘렸으면 글 끝까지 가린다. */
   private static final Pattern PRIVATE_KEY_PEM =
       Pattern.compile("-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\\s\\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\\z)");
-  /** 비서 전용 글쓰기 링크(/r/ + 43자 토큰, AssistantRoomLinks). */
-  private static final Pattern ROOM_LINK_TOKEN = Pattern.compile("(/r/)[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])");
+  /** 비서 전용 글쓰기 링크(/r/ + 43자 토큰, AssistantRoomLinks)와 학생 앱 입장 링크(/s/ + 43자 열쇠). */
+  private static final Pattern ROOM_LINK_TOKEN = Pattern.compile("(/[rs]/)[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])");
+  private static final Pattern WEB_PHONE_TICKET = Pattern.compile("wpc1_[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]+");
+  private static final Pattern WEB_PHONE_SESSION = Pattern.compile("wps1_[A-Za-z0-9_-]{43}\\.[A-Za-z0-9_-]+");
 
   public static String withoutCredentials(String text) {
     String clean = PRIVATE_KEY_PEM.matcher(text).replaceAll("[가림]");
     clean = EXPLICIT_CREDENTIAL.matcher(clean).replaceAll("$1[가림]");
     clean = JWT.matcher(clean).replaceAll("[가림]");
     clean = BEARER.matcher(clean).replaceAll("$1[가림]");
+    clean = WEB_PHONE_SESSION.matcher(clean).replaceAll("[가림]");
+    clean = WEB_PHONE_TICKET.matcher(clean).replaceAll("[가림]");
     return PROVIDER_KEY.matcher(clean).replaceAll("[가림]");
   }
 
@@ -78,7 +82,7 @@ public final class McpRedaction {
    * 여러 비서가 함께 읽는 비서방 글에만 쓴다.
    */
   public static String withoutRoomLinks(String text) {
-    return text == null ? null : ROOM_LINK_TOKEN.matcher(text).replaceAll("$1[가림]");
+    return text == null ? null : WEB_PHONE_TICKET.matcher(ROOM_LINK_TOKEN.matcher(text).replaceAll("$1[가림]")).replaceAll("[가림]");
   }
 
   private static final Pattern HANGUL_NAME = Pattern.compile("[가-힣]{2,5}");

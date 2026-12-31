@@ -30,6 +30,14 @@ public class StudentCodiAdminController {
     return report.weekly(businessId, week == null || week.isBlank() ? null : LocalDate.parse(week));
   }
 
+  /** 하루 실증 숫자(이름·글 내용 없음). date는 한국 날짜, 없으면 오늘. */
+  @GetMapping("/daily")
+  public Map<String, Object> daily(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestParam Long businessId,
+      @RequestParam(required = false) String date) {
+    access.requireAllowedBusiness(p, businessId);
+    return report.daily(businessId, date == null || date.isBlank() ? null : LocalDate.parse(date));
+  }
+
   @PostMapping("/contributions/{id}")
   public ResponseEntity<Void> decide(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestParam Long businessId,
       @PathVariable Long id, @RequestBody StudentCodiReport.Decision d) {

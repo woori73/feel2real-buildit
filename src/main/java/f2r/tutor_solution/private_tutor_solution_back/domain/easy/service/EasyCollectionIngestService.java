@@ -495,13 +495,13 @@ public class EasyCollectionIngestService {
    * ② 기존 장부(수집 외 경로로 들어온 거래)와 내용 fingerprint가 같으면 그 건수만큼만 제외한다 —
    * 날짜·금액이 같은 서로 다른 실제 거래가 더 많이 들어오면 초과분은 저장한다(임의 병합 금지).
    * 승인번호 없이 다시 보낸 카드 매출·사용 행은 카드사·적요 표기가 달라도 같은 날·방향·금액의 장부 카드 거래와
-   * 같은 건수 규칙으로 맞춘다({@link EasyLedgerOverlap}).
+   * 같은 건수 규칙으로 맞춘다. 승인번호가 있는 행은 승인번호가 같거나 모르는 장부 거래와만 맞춘다({@link EasyLedgerOverlap}).
    */
   SaveOutcome saveParsedRows(EasyCollectionRun run, EasyCollectionConnection connection,
       EasyBusiness business, String sourceCode, String importSourceKind, String displayName,
       List<CollectionParsedRow> parsed) {
     Long businessId = business.getBusinessId();
-    EasyLedgerOverlap ledgerOverlap = ledgerOverlap(business);
+    EasyLedgerOverlap ledgerOverlap = ledgerOverlap(business, parsed);
 
     Map<String, Integer> seqByTuple = new HashMap<>();
     Set<String> seenKeys = new HashSet<>();
@@ -586,7 +586,7 @@ public class EasyCollectionIngestService {
             businessId, source.getSourceId(), connectionLabel.trim()))
         .map(EasyCollectionConnection::getConnectionId)
         .orElse(null);
-    EasyLedgerOverlap ledgerOverlap = ledgerOverlap(business);
+    EasyLedgerOverlap ledgerOverlap = ledgerOverlap(business, parsed);
     Map<String, Integer> seqByTuple = new HashMap<>();
     Set<String> seenKeys = new HashSet<>();
     int newCount = 0;
@@ -615,13 +615,16 @@ public class EasyCollectionIngestService {
   public record LedgerPreview(int newCount, long newTotal, int existingCount, long existingTotal,
       int errorCount) {}
 
-  private EasyLedgerOverlap ledgerOverlap(EasyBusiness business) {
+  private EasyLedgerOverlap ledgerOverlap(EasyBusiness business, List<CollectionParsedRow> parsed) {
     Long businessId = business.getBusinessId();
     // 직접 입력과 겹치는 자료는 동일 원본으로 단정하지 않고, 장부에 남겨 원장에게 묻는다.
     Set<Long> postedDirect = business.isAutoLedger() && autopilot != null
         ? new HashSet<>(txnRepository.postedManualTxnIds(businessId, EasyJournalStatus.POSTED)) : Set.of();
+    var days = parsed.stream().map(CollectionParsedRow::occurredOn).filter(java.util.Objects::nonNull).sorted().toList();
+    var origins = days.isEmpty() ? List.<EasyCollectionRawRecordRepository.CollectedOrigin>of()
+        : rawRepository.findCollectedOrigins(businessId, days.get(0), days.get(days.size() - 1));
     return EasyLedgerOverlap.of(txnRepository.findByBusiness_BusinessIdAndFingerprintIsNotNull(businessId),
-        postedDirect);
+        postedDirect, origins);
   }
 
   private static String tupleHash(String sourceCode, Long businessId, CollectionParsedRow row) {

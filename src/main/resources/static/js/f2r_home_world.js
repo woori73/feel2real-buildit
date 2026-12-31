@@ -1,5 +1,5 @@
 /* F2R 홈 세계관 영상 틀 (2026-12-04 원장 지시: 「제안대로 하기」).
- * - 방문할 때마다(탭을 새로 열 때) 처음 한 번, 홈 위에 세계관 영상을 화면 가득 재생한다:
+ * - 2026-12-25부터 저절로 열지 않는다(버튼으로만). data-world-auto를 붙이면 예전처럼 방문마다 처음 한 번, 홈 위에 세계관 영상을 화면 가득 재생한다:
  *   1인칭 구름 돌파 → 카오스 차원(학원 문제 빌런) → 코디·세븐 → 평온한 차원. 끝나면 지금 첫 화면(쇼츠)으로 이어진다.
  * - 영상은 차원연산2가 GPU로 만든다. 파일이 아직 없으면 아무것도 보이지 않는다(주소를 먼저 확인).
  * - 배경음·효과음이 들어 있다(2026-12-05). 처음 자동 재생은 음소거(브라우저가 소리 자동 재생을 막음) + 「소리 켜기」, 다시 보기 버튼으로 열면 소리와 함께.
@@ -25,7 +25,8 @@
     if (!box || !win.fetch) return null;
     var seen = false;
     try { seen = win.sessionStorage.getItem(KEY) === '1'; } catch (e) { /* 저장 불가면 보여 준다 */ }
-    var auto = shouldShow(seen, !!(win.navigator && win.navigator.webdriver));
+    // 2026-12-25 원장 승인: 저절로 열지 않는다. data-world-auto를 붙일 때만 첫 방문에 연다.
+    var auto = box.hasAttribute('data-world-auto') && shouldShow(seen, !!(win.navigator && win.navigator.webdriver));
     var replays = doc.querySelectorAll('[data-world-replay]');
     var still = !!(win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var src = pickSrc(box.getAttribute('data-world-intro'), win.innerWidth || 390, win.innerHeight || 844);

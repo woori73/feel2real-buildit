@@ -5,9 +5,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.dto.CollectionParsedRow;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyCollectionRawStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyEvidenceType;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTransaction;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyTxnDirection;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyCollectionRawRecordRepository.CollectedOrigin;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -57,19 +59,78 @@ class EasyLedgerOverlapTest {
     assertThat(second).isFalse();
   }
 
+  private static CollectedOrigin origin(Long txnId, EasyCollectionRawStatus status, String approvalNo) {
+    CollectedOrigin origin = mock(CollectedOrigin.class);
+    when(origin.getTxnId()).thenReturn(txnId);
+    when(origin.getStatus()).thenReturn(status);
+    when(origin.getRawPayload()).thenReturn("{\"dataset\":\"CARD_SALES\",\"date\":\"" + DAY
+        + "\",\"direction\":\"IN\",\"amount\":300000,\"approval_no\":\"" + approvalNo + "\"}");
+    return origin;
+  }
+
   @Test
-  @DisplayName("given 장부 카드 거래 when 승인번호가 있는 행이나 은행 행 then 느슨하게 맞추지 않는다")
-  void approvalAndBankRowsAreStrictOnly() {
+  @DisplayName("given 승인번호를 모르는 장부 카드매출 1건 when 승인번호가 있는 같은 날·금액 2건 then 1건만 이미 있음으로 본다")
+  void approvalRowMatchesUnknownApprovalByCount() {
     // given
     var overlap = EasyLedgerOverlap.of(List.of(cardTxn(1, EasyTxnDirection.INCOME, 300_000, false)), Set.of());
 
     // when
-    boolean withApproval = overlap.consume(BIZ, row("CARD_SALES", "9999", "INCOME", 300_000, "롯데", "카드"));
     boolean bank = overlap.consume(BIZ, row("BANK_ACCOUNT", null, "INCOME", 300_000, "롯데", "카드"));
+    boolean first = overlap.consume(BIZ, row("CARD_SALES", "9999", "INCOME", 300_000, "롯데", "카드"));
+    boolean second = overlap.consume(BIZ, row("CARD_SALES", "8888", "INCOME", 300_000, "롯데", "카드"));
 
     // then
-    assertThat(withApproval).isFalse();
     assertThat(bank).isFalse();
+    assertThat(first).isTrue();
+    assertThat(second).isFalse();
+  }
+
+  @Test
+  @DisplayName("given 승인번호를 아는 장부 거래 when 같은 날·금액 카드 행 then 승인번호가 같을 때만 이미 있음으로 본다")
+  void knownApprovalMatchesOnlySameApproval() {
+    // given
+    var overlap = EasyLedgerOverlap.of(List.of(cardTxn(1, EasyTxnDirection.INCOME, 300_000, false)), Set.of(),
+        List.of(origin(1L, EasyCollectionRawStatus.LEDGER_SAVED, "1111")));
+
+    // when
+    boolean other = overlap.consume(BIZ, row("CARD_SALES", "2222", "INCOME", 300_000, "롯데", "카드"));
+    boolean same = overlap.consume(BIZ, row("CARD_SALES", "1111", "INCOME", 300_000, "롯데", "카드"));
+
+    // then
+    assertThat(other).isFalse();
+    assertThat(same).isTrue();
+  }
+
+  @Test
+  @DisplayName("given 전에 승인번호 1111로 맞춰 뺀 장부 거래 when 다음 수집에 2222가 옴 then 새 거래로 남긴다")
+  void excludedOriginClaimsTheLedgerEntry() {
+    // given
+    var overlap = EasyLedgerOverlap.of(List.of(cardTxn(1, EasyTxnDirection.INCOME, 300_000, false)), Set.of(),
+        List.of(origin(null, EasyCollectionRawStatus.LEDGER_DUPLICATE_EXCLUDED, "1111")));
+
+    // when
+    boolean later = overlap.consume(BIZ, row("CARD_SALES", "2222", "INCOME", 300_000, "롯데", "카드"));
+    boolean again = overlap.consume(BIZ, row("CARD_SALES", "1111", "INCOME", 300_000, "롯데", "카드"));
+
+    // then
+    assertThat(later).isFalse();
+    assertThat(again).isTrue();
+  }
+
+  @Test
+  @DisplayName("given 연결 안 된 매출 취소(EXPENSE) when 승인번호로 원거래와 연결된 취소 행(INCOME) then 이미 있음으로 본다")
+  void linkedCancelRowMatchesUnlinkedCancel() {
+    // given
+    var overlap = EasyLedgerOverlap.of(List.of(cardTxn(1, EasyTxnDirection.EXPENSE, 100, false)), Set.of());
+    String raw = "{\"dataset\":\"CARD_SALES\",\"approval_no\":\"9999\",\"original_external_id\":\"MS:x#1\"}";
+    var cancel = new CollectionParsedRow(1, Map.of(), raw, DAY, "INCOME", 100L, "비씨", "카드매출", "카드",
+        null, null, null, null, null, null);
+
+    // when
+    boolean matched = overlap.consume(BIZ, cancel);
+
+    // then
+    assertThat(matched).isTrue();
   }
 
   @Test

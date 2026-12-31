@@ -57,6 +57,12 @@ public class AssistantRoomLink {
     return revokedAt == null && expiresAt.isAfter(now);
   }
 
+  /** One-time browser enrollment: replace the setup ticket hash with a browser-session hash. */
+  void bindPhoneBrowser(String sessionHash, LocalDateTime expiresAt) {
+    this.tokenHash = sessionHash;
+    this.expiresAt = expiresAt;
+  }
+
   void used(LocalDateTime now) {
     lastUsedAt = now;
   }

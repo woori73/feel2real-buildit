@@ -74,6 +74,10 @@ public class EasyTutorAccessService {
     return business;
   }
 
+  public boolean linked(Long academyId, Long businessId) {
+    return linkRepository.existsByAcademy_AcademyIdAndBusiness_BusinessId(academyId, businessId);
+  }
+
   private static boolean isAvailable(Academy academy, EasyBusiness business) {
     return business.isActive() && academy.isVisible()
         && (academy.getStatus() == AcademyStatus.PUBLISHED

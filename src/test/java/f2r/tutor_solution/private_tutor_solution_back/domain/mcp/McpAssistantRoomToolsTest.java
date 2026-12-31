@@ -69,6 +69,37 @@ class McpAssistantRoomToolsTest {
   }
 
   @Test
+  void givenExternalConnectionSendsNumbersAsText_whenReadingRoom_thenRoomIsRead() {
+    // given
+    when(oauth.authenticate("Bearer fixture"))
+        .thenReturn(new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.ASSISTANT_ROOM_WRITE)));
+    when(rooms.read(tutor, 1L, 2820L)).thenReturn(new AssistantRoomService.Transcript(null, List.of(), false, 2820L));
+    var controller = new McpController(oauth, gateway, mock(McpRateLimit.class), json, new McpConcurrency(1));
+    var http = new org.springframework.mock.web.MockHttpServletRequest();
+    http.addHeader("Authorization", "Bearer fixture");
+    var request = args("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"assistant_room_read\","
+        + "\"arguments\":{\"roomId\":\"1\",\"afterPostId\":\"2820\"}}}");
+
+    // when
+    var result = json.valueToTree(controller.rpc(request, http).getBody()).path("result");
+
+    // then
+    assertThat(result.path("isError").asBoolean()).as(result.toString()).isFalse();
+    verify(rooms).read(tutor, 1L, 2820L);
+  }
+
+  @Test
+  void givenNumbersAsTextOutsideExternalConnection_whenExecuting_thenStillRejected() {
+    // given: 코디 앱 내부 연결이 쓰는 공통 실행은 숫자만 받는다(승인 카드가 숫자인 금액만 보여 준다)
+    var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
+
+    // when / then
+    assertThatThrownBy(() -> gateway.execute(identity, McpAssistantRoomTools.READ, args("{\"roomId\":\"1\"}")))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("invalid_argument_type");
+    verifyNoInteractions(rooms);
+  }
+
+  @Test
   void givenCodiConnectionOnly_whenPosting_thenRejectedBeforeService() {
     // given
     var identity = new McpOAuth.Identity("grant", tutor, Set.of(McpOAuth.COORD_DRAFT));
@@ -351,6 +382,24 @@ class McpAssistantRoomToolsTest {
     assertThat(received).isEqualTo(view);
     assertThatThrownBy(() -> tools.redeem(upload.get("ticket"), new java.io.ByteArrayInputStream(new byte[] {1})))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("invalid_or_expired_upload_ticket");
+  }
+
+  @Test
+  void givenSharedDocument_whenReadingRoom_thenDownloadUrlIsGivenOnlyForIt() {
+    // given
+    var tools = uploadTools(mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.class));
+    var links = mock(f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomLinks.class);
+    when(links.filePath(1L, 302L)).thenReturn("/r/file/k");
+    tools.setLinks(links);
+    var doc = new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.AttachmentView(302L, "안내문.hwpx", "x", 1, true, "t", true);
+    var sheet = new f2r.tutor_solution.private_tutor_solution_back.domain.assistantroom.AssistantRoomAttachments.AttachmentView(303L, "카드.xlsx", "x", 1, true, "t");
+    var post = new AssistantRoomService.PostView(14L, "버드", "AI_LINK", null, "글", null, "t", List.of(doc, sheet));
+    when(rooms.read(eq(tutor), eq(1L), any())).thenReturn(new AssistantRoomService.Transcript(null, List.of(post), false, null));
+    // when
+    var out = (Map<?, ?>) tools.call(tutor, McpAssistantRoomTools.READ, args("{\"roomId\":1}"), "ChatGPT");
+    // then
+    assertThat(out.get("downloads")).isEqualTo(List.of(Map.of("attachmentId", 302L, "filename", "안내문.hwpx",
+        "downloadUrl", "https://feel2real.co.kr/r/file/k")));
   }
 
   @Test

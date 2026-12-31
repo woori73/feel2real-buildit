@@ -35,6 +35,8 @@ public class AssistantRoomVideoSplit {
   public static final int MAX_TARGET_MB = 100;
   /** 조각 수 상한(300MB ÷ 5MB). */
   static final int MAX_PARTS = 60;
+  /** 조각은 글 하나에 이만큼씩 붙인다. */
+  static final int PARTS_PER_POST = 5;
   /** 목표를 넘는 조각이 있을 때 다시 자르는 횟수. */
   static final int ATTEMPTS = 4;
   static final long MB = 1024L * 1024;
@@ -173,8 +175,8 @@ public class AssistantRoomVideoSplit {
   private Result save(AuthenticatedPrincipal owner, AssistantRoomAttachments.Stored stored, int mb, List<Path> parts) {
     int total = parts.size();
     var posts = new ArrayList<AssistantRoomService.PostView>();
-    for (int from = 0; from < total; from += AssistantRoomFiles.MAX_PER_POST) {
-      int to = Math.min(total, from + AssistantRoomFiles.MAX_PER_POST);
+    for (int from = 0; from < total; from += PARTS_PER_POST) {
+      int to = Math.min(total, from + PARTS_PER_POST);
       var batch = new ArrayList<AssistantRoomOwnerFiles.Source>();
       for (int i = from; i < to; i++) batch.add(new PathSource(partName(stored.filename(), i + 1, total), parts.get(i)));
       String body = "「" + stored.filename() + "」을 " + mb + "MB 이하 " + total + "개로 나눴습니다 ("

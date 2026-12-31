@@ -30,6 +30,8 @@
 | `codi_ask_assistants` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 ask_assistants) | 실기기 비교 대기 |
 | `codi_phone_continue` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 승인 카드) | 실기기 비교 대기 |
 | `codi_phone_screen` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 phone_screen_read) | 실기기 비교 대기 |
+| `codi_pc_step` | 등록(구독 중인 AI가 PC 코디로 PC의 모든 앱을 보고 움직임, ADMIN) | 해당 없음(외부 커넥터 전용) | 실제 PC 확인 대기 |
+| `codi_phone_step` | 등록(외부 에이전트의 직접 화면 읽기·한 동작 또는 동작 묶음 실행) | 해당 없음(외부 커넥터 전용) | 폴드6 운영 확인 대기 |
 | `codi_phone_task` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 phone_task) | 실기기 비교 대기 |
 | `codi_training_card` | 등록(원장 전용 훈련 통로) | 해당 없음(외부 전용) | 실기기 비교 대기 |
 | `codi_training_say` | 등록(원장 전용 훈련 통로) | 해당 없음(외부 전용) | 실기기 비교 대기 |
@@ -95,6 +97,7 @@
 | `f2r_student_change` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_student_import` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_student_invite` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_point_charge` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_member_temp_password` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_newstart_answer` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_student_search` | 등록 | 등록 | 실기기 비교 대기 |
@@ -110,6 +113,17 @@
 | `f2r_tuition_status` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_undo` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_usage_summary` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_study_topic` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_study_pack_format` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_study_pack_save` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_study_pack_exam` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_study_pack_read` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_school_preset_save` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_school_preset_read` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_school_preset_note` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_textbook_find` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_textbook_save` | 등록 | 등록 | 실기기 비교 대기 |
+| `f2r_textbook_grade` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_weakness_save` | 등록 | 등록 | 실기기 비교 대기 |
 | `fetch` | 등록 | 등록 | 실기기 비교 대기 |
 | `get_asset_versions` | 등록 | 등록 | 실기기 비교 대기 |
@@ -122,6 +136,9 @@
 | `list_studio_assets` | 등록 | 등록 | 실기기 비교 대기 |
 | `list_studio_tasks` | 등록 | 등록 | 실기기 비교 대기 |
 | `newstart_case_read` | 등록 | 등록 | 실기기 비교 대기 |
+| `newstart_record_list` | 등록 | 등록 | 실기기 비교 대기 |
+| `newstart_result_save` | 등록 | 등록 | 실기기 비교 대기 |
+| `newstart_case_register` | 등록 | 등록 | 실기기 비교 대기 |
 | `newstart_case_search` | 등록 | 등록 | 실기기 비교 대기 |
 | `newstart_consult_answer_draft` | 등록 | 등록 | 실기기 비교 대기 |
 | `newstart_consult_list` | 등록 | 등록 | 실기기 비교 대기 |
@@ -162,6 +179,7 @@
 | `f2r_bizplan_form_read` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_bizplan_mentoring_add` | 등록 | 등록 | 실기기 비교 대기 |
 | `f2r_bizplan_export` | 등록 | 등록 | 실기기 비교 대기 |
+| `wemade_news_draft` | 등록(원장 연결의 위메이드방 최근 소식 초안) | 해당 없음(외부 커넥터 전용) | 실기기 비교 대기 |
 
 ## 자동 검사와 실물 확인
 

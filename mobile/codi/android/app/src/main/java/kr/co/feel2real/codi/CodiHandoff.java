@@ -215,7 +215,7 @@ final class CodiHandoff {
   static String receivePath(String path) {
     if (PhoneIntent.trustedPath(path)) return null;
     boolean studentApp = path != null && (path.equals("/naesintest/app") || path.startsWith("/naesintest/app/"));
-    return studentApp ? "/naesintest/app/codi" : "/codi";
+    return studentApp ? "/student" : "/codi";
   }
 
   /** 가장 최근에 넘긴 비서 — 그 뒤 HINT_WINDOW 안에 공유로 돌아온 글이면 그 출처를 먼저 골라 둔다. */

@@ -64,7 +64,7 @@ class WikiExamOriginalControllerWebMvcTest {
   void stubs() {
     when(service.searchPublic(any())).thenReturn(List.of(sample()));
     when(service.getPublicDownload(1L)).thenReturn(new DownloadFile("%PDF".getBytes(), "9월-원본.pdf"));
-    when(service.create(anyString(), anyInt(), any(), anyString(), anyBoolean(), any(), any(), any()))
+    when(service.create(anyString(), anyInt(), any(), anyString(), anyBoolean(), any(), any(), any(), any()))
         .thenReturn(sample());
   }
 
@@ -138,7 +138,7 @@ class WikiExamOriginalControllerWebMvcTest {
             .cookie(token("ADMIN")))
         .andExpect(status().isOk());
     verify(service).create(eq("고1 10월 문제풀이 해설"), eq(1), eq(null), eq("EXPLANATION"),
-        eq(false), any(), eq(2026), eq(10));
+        eq(false), any(), eq(2026), eq(10), any());
   }
 
   @Test
@@ -200,7 +200,7 @@ class WikiExamOriginalControllerWebMvcTest {
 
   private WikiExamOriginalResponse sample() {
     return new WikiExamOriginalResponse(1L, "고3 9월 문제지", 3, 2026, 9, "2026 9월 모의고사",
-        "QUESTION", "문제지", "original.pdf", "pdf", 100L, true,
+        "QUESTION", "문제지", "ENGLISH", "영어", "original.pdf", "pdf", 100L, true,
         LocalDateTime.now(), LocalDateTime.now(), "/api/wiki/originals/1/download",
         "/api/wiki/originals/1/view");
   }

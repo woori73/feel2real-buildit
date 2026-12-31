@@ -98,11 +98,11 @@ test('given 해설 화면 주소 when 열 문항 번호를 구하면 then ?q=7�
 
 test('given 응시·문항 번호 when 코디에게 묻기 주소를 만들면 then 학생 코디로 attempt·q를 넘기고, 숫자가 아니면 버튼이 없다', () => {
   // given / when / then
-  assert.equal(EC.askUrl(41, 7), '/naesintest/app/codi?attempt=41&q=7');
-  assert.equal(EC.askUrl('41', '7'), '/naesintest/app/codi?attempt=41&q=7');
+  assert.equal(EC.askUrl(41, 7), '/student?attempt=41&q=7');
+  assert.equal(EC.askUrl('41', '7'), '/student?attempt=41&q=7');
   assert.equal(EC.askUrl(null, 7), null);
   assert.equal(EC.askUrl('41"><script>', 7), null);
-  assert.match(EC.askHtml(41, 7), /href="\/naesintest\/app\/codi\?attempt=41&amp;q=7">이 문제 코디에게 묻기<\/a>/);
+  assert.match(EC.askHtml(41, 7), /href="\/student\?attempt=41&amp;q=7">이 문제 코디에게 묻기<\/a>/);
   assert.equal(EC.askHtml(null, 7), '');
 });
 

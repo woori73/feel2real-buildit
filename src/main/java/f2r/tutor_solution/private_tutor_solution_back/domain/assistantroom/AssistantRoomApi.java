@@ -89,7 +89,7 @@ class AssistantRoomApi {
 
   /**
    * 원장 글 + 파일(원장 결정 2026-12-14, 코디 앱 비서방 📎 첨부). multipart: requestId·body·replyTo·files(0~5개).
-   * 형식 xlsx·xls·csv·pdf·jpg·png(10MB)·mp4·mov·webm(영상 300MB). 하나라도 어긋나면 글도 만들지 않는다.
+   * 파일 종류는 가리지 않고 하나 300MB까지. 하나라도 어긋나면 글도 만들지 않는다.
    */
   @PostMapping(value = "/{roomId}/posts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   AssistantRoomService.PostView postWithFiles(@AuthenticationPrincipal AuthenticatedPrincipal owner,
@@ -139,7 +139,12 @@ class AssistantRoomApi {
       @RequestHeader(value = HttpHeaders.RANGE, required = false) String range, HttpServletResponse response)
       throws IOException {
     var file = attachments.stored(owner, roomId, attachmentId);
-    boolean inline = file.video() && !download;
+    send(attachments, file, file.video() && !download, range, response);
+  }
+
+  /** 파일을 저장소에서 흘려 보낸다. inline이면 제 형식으로 화면에, 아니면 내려받기로 준다. */
+  static void send(AssistantRoomAttachments attachments, AssistantRoomAttachments.Stored file, boolean inline, String range,
+      HttpServletResponse response) throws IOException {
     response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");

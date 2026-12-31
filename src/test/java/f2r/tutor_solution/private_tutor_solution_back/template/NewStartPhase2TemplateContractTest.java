@@ -47,7 +47,7 @@ class NewStartPhase2TemplateContractTest {
   }
 
   @Test
-  @DisplayName("HOME은 상담 CTA를 첫 진입점으로 두고, A to Z 링크 없이 실제 필요한 도움 카드만 렌더한다")
+  @DisplayName("HOME은 앱 열기를 첫 진입점으로 두고, A to Z 링크 없이 실제 필요한 도움 카드만 렌더한다")
   void homeRendersConsultFirstAndNoAToZLink() {
     String html = render("newstart/index");
 
@@ -56,8 +56,8 @@ class NewStartPhase2TemplateContractTest {
     assertThat(html).contains("href=\"/newstart/galmuri\"");
     // A to Z는 ADMIN 전용이라 사용자 HOME 어디에도 링크가 없다(죽은 링크 금지)
     assertThat(html).doesNotContain("/newstart/a-to-z");
-    // 상담 CTA가 채무상황·필요한 도움보다 먼저 나온다
-    assertThat(html.indexOf("id=\"ns-consult-cta\"")).isPositive()
+    // 앱 열기가 채무상황·필요한 도움보다 먼저 나온다
+    assertThat(html.indexOf("id=\"ns-app-cta\"")).isPositive()
         .isLessThan(html.indexOf("id=\"ns-debt-title\""))
         .isLessThan(html.indexOf("id=\"ns-practical-title\""));
     // 제거된 HOME 중복 카드(Credit4U·신청 준비·진행상태·법원 대응) — 상태창의 Credit4U 재진입 링크만 남는다

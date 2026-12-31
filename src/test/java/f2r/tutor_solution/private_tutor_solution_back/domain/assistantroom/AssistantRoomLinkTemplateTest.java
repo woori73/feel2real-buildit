@@ -96,8 +96,25 @@ class AssistantRoomLinkTemplateTest {
     assertThat(html.text()).doesNotContain("신한_****.xlsx");
     assertThat(html.select("a")).isEmpty();
     assertThat(html.select("form").attr("enctype")).isEqualTo("multipart/form-data");
-    assertThat(html.select("input[type=file][name=files]").attr("accept")).isEqualTo(AssistantRoomFiles.ACCEPT);
+    assertThat(html.select("input[type=file][name=files]").hasAttr("accept")).isFalse();
     assertThat(html.select("input[type=file]").hasAttr("multiple")).isTrue();
+  }
+
+  @Test
+  void givenSharedDocument_whenLinkPageRendered_thenDownloadLinkOfThisRoomLinkIsShown() throws Exception {
+    // given
+    var doc = new AssistantRoomAttachments.AttachmentView(302L, "안내문.hwpx", "application/hwp+zip", 10, true, "t", true);
+    var sheet = new AssistantRoomAttachments.AttachmentView(303L, "카드.xlsx", "application/vnd.ms-excel", 10, true, "t");
+    var post = new AssistantRoomService.PostView(14L, "버드", "AI_LINK", null, "안내문", null, "t", List.of(doc, sheet));
+    var page = new AssistantRoomLinks.Page(ROOM, "피클", List.of(post), true, "req", "nonce");
+
+    // when
+    var html = render(Map.of("page", page, "token", "abc"));
+
+    // then
+    assertThat(html.select("a.file")).hasSize(1);
+    assertThat(html.select("a.file").attr("href")).isEqualTo("/r/abc/files/302");
+    assertThat(html.select("a.file").text()).isEqualTo("안내문.hwpx 내려받기");
   }
 
   @Test

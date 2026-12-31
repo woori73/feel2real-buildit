@@ -95,9 +95,10 @@ public class WikiExamOriginalController {
       @RequestParam(defaultValue = "true") boolean visible,
       @RequestParam(required = false) Integer examYear,
       @RequestParam(required = false) Integer examMonth,
+      @RequestParam(required = false) String subject,
       @RequestPart("file") MultipartFile file) {
     return ResponseEntity.ok(
-        service.create(title, grade, examLabel, docType, visible, file, examYear, examMonth));
+        service.create(title, grade, examLabel, docType, visible, file, examYear, examMonth, subject));
   }
 
   @PutMapping(value = "/api/admin/wiki/originals/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -110,9 +111,10 @@ public class WikiExamOriginalController {
       @RequestParam(defaultValue = "true") boolean visible,
       @RequestParam(required = false) Integer examYear,
       @RequestParam(required = false) Integer examMonth,
+      @RequestParam(required = false) String subject,
       @RequestPart(value = "file", required = false) MultipartFile file) {
     return ResponseEntity.ok(
-        service.update(id, title, grade, examLabel, docType, visible, file, examYear, examMonth));
+        service.update(id, title, grade, examLabel, docType, visible, file, examYear, examMonth, subject));
   }
 
   @PatchMapping("/api/admin/wiki/originals/{id}/visibility")

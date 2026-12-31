@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title th:text="${policyTitle} + ' | Feel2Real'">정책 안내 | Feel2Real</title>
+  <title th:text="${debt} ? '개인정보 처리방침 | F2R 지피지기' : ${policyTitle} + ' | Feel2Real'">정책 안내 | Feel2Real</title>
   <link rel="stylesheet" href="/css/public_policies.css?v=20261030-1">
   <th:block th:replace="~{fragments/_public_footer :: publicFooterStyles}"></th:block>
 </head>
@@ -13,11 +13,12 @@
 <th:block layout:fragment="content">
   <main class="policy-page" th:attr="data-policy=${policySection}">
     <header>
-      <a href="/">← Feel2Real 홈</a> · <a href="/policies">정책 안내 전체</a>
-      <p class="policy-label">FEEL2REAL · POLICY</p>
+      <a th:if="${debt}" href="/codi/in">‹ F2R 지피지기</a>
+      <th:block th:unless="${debt}"><a href="/">← Feel2Real 홈</a> · <a href="/policies">정책 안내 전체</a></th:block>
+      <p class="policy-label" th:unless="${debt}">FEEL2REAL · POLICY</p>
       <h1 th:text="${policyTitle}"></h1>
     </header>
-    <nav class="policy-nav" aria-label="서비스 정책 문서">
+    <nav class="policy-nav" th:unless="${debt}" aria-label="서비스 정책 문서">
       <a href="/policies/privacy">개인정보 처리방침</a><a href="/policies/terms">이용약관</a>
       <a href="/policies/refunds">환불·청약철회 정책</a><a href="/policies/business">사업자 정보</a>
     </nav>
@@ -32,7 +33,7 @@
       <div class="policy-seller"><th:block th:replace="~{fragments/_public_footer :: sellerRows(false)}"></th:block></div>
     </section>
   </main>
-  <th:block th:replace="~{fragments/_public_footer :: publicFooter}"></th:block>
+  <th:block th:unless="${debt}"><th:block th:replace="~{fragments/_public_footer :: publicFooter}"></th:block></th:block>
   <th:block th:replace="~{fragments/_public_footer :: publicContactModal(false)}"></th:block>
   <th:block th:replace="~{fragments/_public_footer :: publicFooterScripts}"></th:block>
 </th:block>

@@ -96,6 +96,17 @@ class WikiMemberOnlySecurityIntegrationTest {
         .andExpect(content().string(""));
   }
 
+  @Test
+  @DisplayName("given 비회원과 회원 when 주간지 파일을 받으면 then 비회원만 로그인 안내로 이동한다")
+  void givenGuestAndMember_whenDownloadingWeekly_thenOnlyGuestIsSentToLogin() throws Exception {
+    String path = "/wiki/weekly/1-1/question.pdf";
+    mockMvc.perform(get(path).header(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE))
+        .andExpect(status().isFound())
+        .andExpect(header().string("Location",
+            "/?login=required&returnUrl=%2Fwiki%2Fweekly%2F1-1%2Fquestion.pdf"));
+    mockMvc.perform(get(path).cookie(token("MEMBER"))).andExpect(status().isOk());
+  }
+
   @ParameterizedTest(name = "{0} is 401")
   @MethodSource("protectedApis")
   @DisplayName("GUEST 실제 자료 API/다운로드/Thread/AI 직접 호출은 401")
@@ -128,7 +139,7 @@ class WikiMemberOnlySecurityIntegrationTest {
   public static class ProbeController {
     @GetMapping("/wiki") ResponseEntity<String> landing() { return ResponseEntity.ok("landing"); }
 
-    @GetMapping({"/wiki/originals", "/wiki/questions/1"})
+    @GetMapping({"/wiki/originals", "/wiki/questions/1", "/wiki/weekly/1-1/question.pdf"})
     public ResponseEntity<String> page() { return ResponseEntity.ok("question"); }
 
     @GetMapping("/api/wiki/home-feed")

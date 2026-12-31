@@ -82,9 +82,8 @@ test('코디가 띄운 비서방 카드는 [동영상 고르기]부터 시작한
   expect(seen).toEqual(['post:multipart/form-data']);
 });
 
-test('비서방 📎 고르기 창은 영상 형식을 받고 🎬 동영상 단추는 영상만 연다', async ({ page }) => {
+test('비서방 📎 고르기 창은 모든 파일을 받고 🎬 동영상 단추는 영상만 연다', async ({ page }) => {
   await open(page, { width: 390, height: 844 });
-  const accept = await page.locator('#codiRoomFiles').getAttribute('accept');
-  for (const type of ['video/*', 'video/mp4', 'video/quicktime', 'image/jpeg', 'application/pdf', '.xlsx']) expect(accept.split(',')).toContain(type);
+  await expect(page.locator('#codiRoomFiles')).toHaveAttribute('accept', '*/*');
   await expect(page.locator('#codiRoomVideos')).toHaveAttribute('accept', 'video/*');
 });

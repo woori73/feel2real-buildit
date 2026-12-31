@@ -21,16 +21,18 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 비서방 첨부 파일 받기 규칙. 형식은 확장자와 첫 바이트(매직 넘버)를 함께 본다 — 브라우저·비서가 보낸 Content-Type은 믿지 않는다.
+ * 비서방 첨부 파일 받기 규칙. 파일 종류는 가리지 않는다(원장 지시 2026-12-23: hwpx 등 자료 제한 없음).
+ * 아는 형식인데 확장자와 첫 바이트(매직 넘버)가 맞을 때만 그 형식으로 기록하고, 나머지는 모두 「그냥 파일」(octet-stream)로 둔다 —
+ * 브라우저·비서가 보낸 Content-Type은 믿지 않는다.
  * 서버는 파일을 열어 실행하거나 변환하지 않고 그대로 비공개 저장소에 둔다.
  */
 final class AssistantRoomFiles {
-  /** 영상이 아닌 파일 하나의 상한. */
+  /** 코디 대화가 메모리로 읽는 첨부 하나의 상한(올리기 상한은 {@link #MAX_UPLOAD_BYTES}). */
   static final long MAX_BYTES = 10L * 1024 * 1024;
-  /** 영상(mp4·mov·webm) 파일 하나의 상한(원장 결정 2026-12-14: 화면 녹화 영상). */
-  static final long MAX_VIDEO_BYTES = 300L * 1024 * 1024;
-  static final int MAX_PER_POST = 5;
-  static final String ACCEPT = ".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.mp4,.mov,.webm";
+  /** 올리는 파일 하나의 상한. 서버가 한 요청에 받을 수 있는 크기다. */
+  static final long MAX_UPLOAD_BYTES = 300L * 1024 * 1024;
+  static final int MAX_PER_POST = 20;
+  static final String OTHER = "application/octet-stream";
   static final Map<String, String> TYPES = Map.ofEntries(
       Map.entry("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
       Map.entry("xls", "application/vnd.ms-excel"),
@@ -59,12 +61,11 @@ final class AssistantRoomFiles {
 
   private AssistantRoomFiles() {}
 
-  /** 파일 이름: 경로를 떼고 1~180자 한 줄, 허용 확장자, 긴 숫자(카드·계좌 번호 형태)는 가린다. */
+  /** 파일 이름: 경로를 떼고 1~180자 한 줄, 긴 숫자(카드·계좌 번호 형태)는 가린다. */
   static String filename(String raw) {
     String name = raw == null ? "" : raw.strip();
     name = name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1).strip();
-    if (!NAME.matcher(name).matches() || name.lastIndexOf('.') <= 0) throw unsupported();
-    ext(name);
+    if (!NAME.matcher(name).matches()) throw badName();
     Matcher m = LONG_NUMBER.matcher(name);
     StringBuilder out = new StringBuilder();
     while (m.find()) {
@@ -75,32 +76,18 @@ final class AssistantRoomFiles {
     return out.toString();
   }
 
+  /** 저장소 열쇠에도 쓰는 확장자. 없거나 영문·숫자 1~10자가 아니면 「bin」. */
   static String ext(String name) {
     String ext = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
-    if (!TYPES.containsKey(ext)) throw unsupported();
-    return ext;
-  }
-
-  static String contentType(String filename) {
-    return TYPES.get(ext(filename));
-  }
-
-  /** 영상 형식(mp4·mov·webm)인가. */
-  static boolean video(String filename) {
-    return TYPES.get(ext(filename)).startsWith("video/");
-  }
-
-  /** 이 파일 이름의 크기 상한: 영상 300MB, 그 밖 10MB. */
-  static long maxBytes(String filename) {
-    return video(filename) ? MAX_VIDEO_BYTES : MAX_BYTES;
+    return name.indexOf('.') >= 0 && ext.matches("[a-z0-9]{1,10}") ? ext : "bin";
   }
 
   /**
-   * 받아서 크기(영상 300MB·그 밖 10MB)·형식(첫 바이트)을 확인한 뒤 임시 파일로 둔다. 받는 동안 임시 파일에 흘려 쓰며 해시를 함께 구하므로
+   * 받아서 크기(300MB)를 확인하고 형식(첫 바이트)을 알아본 뒤 임시 파일로 둔다. 받는 동안 임시 파일에 흘려 쓰며 해시를 함께 구하므로
    * 큰 영상도 메모리에 올리지 않는다. 실패하면 임시 파일은 남지 않는다.
    */
   static Staged stage(String rawName, InputStream in) throws IOException {
-    return stage(rawName, in, maxBytes(filename(rawName)));
+    return stage(rawName, in, MAX_UPLOAD_BYTES);
   }
 
   /** {@link #stage(String, InputStream)}를 정한 상한(max)으로. */
@@ -120,9 +107,8 @@ final class AssistantRoomFiles {
         }
       }
       if (size == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "빈 파일은 올릴 수 없습니다.");
-      if (!sniff(ext(name), temp))
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "파일 내용이 확장자와 맞지 않습니다: " + name);
-      return new Staged(temp, name, contentType(name), size, HexFormat.of().formatHex(sha.digest()));
+      String type = sniff(ext(name), temp) ? TYPES.get(ext(name)) : OTHER;
+      return new Staged(temp, name, type, size, HexFormat.of().formatHex(sha.digest()));
     } catch (NoSuchAlgorithmException e) {
       Files.deleteIfExists(temp);
       throw new IllegalStateException(e);
@@ -132,7 +118,7 @@ final class AssistantRoomFiles {
     }
   }
 
-  /** 확장자와 실제 내용이 맞는지 첫 바이트로 본다. 매크로가 든 xlsx와 HTML·NUL이 섞인 csv는 거절한다. */
+  /** 확장자와 실제 내용이 맞는지 첫 바이트로 본다. 매크로가 든 xlsx, HTML·NUL이 섞인 csv, 모르는 형식은 false. */
   static boolean sniff(String ext, Path file) throws IOException {
     byte[] head;
     try (var in = Files.newInputStream(file)) {
@@ -179,12 +165,12 @@ final class AssistantRoomFiles {
     return !start.startsWith("<");
   }
 
-  static ResponseStatusException unsupported() {
-    return new ResponseStatusException(HttpStatus.BAD_REQUEST, "xlsx·xls·csv·pdf·jpg·png·mp4·mov·webm 파일만 올릴 수 있습니다.");
+  static ResponseStatusException badName() {
+    return new ResponseStatusException(HttpStatus.BAD_REQUEST, "파일 이름은 1~180자로 정해 주세요.");
   }
 
   static ResponseStatusException tooLarge() {
-    return new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "파일 하나는 10MB(영상 mp4·mov·webm은 300MB)까지 올릴 수 있습니다.");
+    return new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "파일 하나는 300MB까지 올릴 수 있습니다.");
   }
 
   static ResponseStatusException tooMany() {

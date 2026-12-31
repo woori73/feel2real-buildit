@@ -181,6 +181,11 @@ class CodiHitReportSourcesTest {
 
       // then: 코디 턴도 Claude 앱과 같은 안내문(2026-12-14 원장 지시 「코디는 Claude 앱처럼」)
       assertThat(claudeApp.path("instructions").asText()).isEqualTo(McpServerGuide.F2R);
+      // 지피지기만 연결한 회원에게는 학원 안내 대신 지피지기 안내가 나간다.
+      when(oauth.authenticate("Bearer member")).thenReturn(new McpOAuth.Identity("member",
+          new f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal(70L, "m", "STUDENT"),
+          Set.of("newstart:read", "offline_access")));
+      assertThat(rpc("member", "/mcp", "initialize", Map.of()).path("instructions").asText()).isEqualTo(McpServerGuide.JIPIJIGI);
       assertThat(codiF2r.path("instructions").asText()).isEqualTo(McpServerGuide.F2R);
       assertThat(codiWiki.path("instructions").asText()).isEqualTo(McpServerGuide.WIKI);
     }

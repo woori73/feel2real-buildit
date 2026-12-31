@@ -48,7 +48,7 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
-  void givenExamAssignTool_whenDiscovered_thenOnlyRequestAndExamCodeAreRequiredForPreHighRoundsWithoutWindow() {
+  void givenExamAssignTool_whenDiscovered_thenOnlyRequestIdIsRequiredForPreHighRoundsAndStudyPacksWithoutWindow() {
     // given
     var gateway = new McpGateway(null, oauth("coord:draft"), null, null, null, null, mock(McpRateLimit.class));
     var grant = new McpOAuth.Identity("test-grant", new AuthenticatedPrincipal(2L, "test", "TUTOR"), Set.of(McpOAuth.COORD_DRAFT));
@@ -59,8 +59,43 @@ class McpCoordinatorToolsTest {
         .filter(t -> "f2r_exam_assign".equals(t.get("name"))).findFirst().orElseThrow());
 
     // then
-    assertThat(tool.at("/inputSchema/required").toString()).isEqualTo("[\"requestId\",\"examCode\"]");
-    assertThat(tool.at("/description").asText()).contains("예비고1", "PREHIGH-");
+    assertThat(tool.at("/inputSchema/required").toString()).isEqualTo("[\"requestId\"]");
+    assertThat(tool.at("/inputSchema/properties").toString()).contains("examCode", "packId", "timeLimitMinutes");
+    assertThat(tool.at("/description").asText()).contains("예비고1", "PREHIGH-", "examCode와 packId 중 하나만", "paperOnly");
+  }
+
+  @Test
+  void givenStudentInviteTool_whenCalledInChat_thenLinksComeBackWithoutDraftAndOwnerCardStillDrafts() throws Exception {
+    // given
+    var oauth = oauth("coord:draft");
+    ReflectionTestUtils.setField(oauth, "base", "https://example.invalid");
+    var gateway = new McpGateway(null, oauth, null, null, null, null, mock(McpRateLimit.class));
+    var coord = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService.class);
+    org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordinatorService> provider =
+        mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(coord);
+    ReflectionTestUtils.setField(gateway, "coordinator", provider);
+    var owner = new AuthenticatedPrincipal(2L, "test", "TUTOR");
+    var grant = new McpOAuth.Identity("test-grant", owner, Set.of(McpOAuth.COORD_DRAFT));
+    var json = JsonMapper.builder().build();
+    String message = "바로 들어가요.\nhttps://example.invalid/s/" + "aB3_-".repeat(8) + "xYz";
+    Map<String, Object> links = Map.of("status", "ready", "students", List.of(Map.of("messageToSend", message)));
+    when(coord.studentLinks(eq(owner), any(), any(), eq(List.of(50L)), any())).thenReturn(links);
+    var args = json.createObjectNode();
+    args.putArray("studentIds").add(50);
+
+    // when
+    var tool = json.valueToTree(gateway.tools(grant).stream()
+        .filter(t -> "f2r_student_invite".equals(t.get("name"))).findFirst().orElseThrow());
+    var given = gateway.execute(grant, "f2r_student_invite", args);
+    gateway.execute(grant, "f2r_student_invite", args.deepCopy().put("ownerCard", true).put("mode", "MISSING_ONLY"));
+
+    // then: 대화 답에 링크가 그대로 오고, 원장 카드로 돌린 요청만 초안이 된다
+    assertThat(tool.at("/inputSchema/required").size()).isZero();
+    assertThat(json.writeValueAsString(given)).contains("/s/" + "aB3_-".repeat(8) + "xYz");
+    assertThat(McpRedaction.text(message)).isEqualTo(message);
+    verify(coord, times(1)).studentLinks(any(), any(), any(), any(), any());
+    verify(coord, times(1)).requestStudentInvite(eq(owner), eq("test-grant"), any(), any(), any(), eq(List.of(50L)), any(), any());
   }
 
   @Test
@@ -416,6 +451,9 @@ class McpCoordinatorToolsTest {
     var tool = adminTools.stream().filter(t -> "f2r_member_temp_password".equals(t.get("name"))).findFirst().orElseThrow();
     assertThat((String) tool.get("description")).contains("f2r_confirm").contains("메일로만");
     assertThat(pilotNames).doesNotContain("f2r_member_temp_password");
+    assertThat(McpGateway.TUTOR_COORD_TOOLS).doesNotContain("f2r_point_charge");
+    assertThat(pilotNames).doesNotContain("f2r_point_charge");
+    assertThat(adminTools).anyMatch(t -> "f2r_point_charge".equals(t.get("name")));
     assertThat(McpGateway.TUTOR_COORD_TOOLS).doesNotContain("f2r_newstart_answer");
     var answer = adminTools.stream().filter(t -> "f2r_newstart_answer".equals(t.get("name"))).findFirst().orElseThrow();
     assertThat((String) answer.get("description")).contains("f2r_confirm").contains("운영자 답변 완료");
@@ -474,33 +512,40 @@ class McpCoordinatorToolsTest {
   }
 
   @Test
-  void givenConnectorConfirmHeldByGate_whenCalled_thenGatewayConfirmNeverRunsAndHeldReplyReturned() throws Exception {
-    // given
+  void givenConnectorReadAnotherAssistantsPost_whenOwnerAgreesInChat_thenConfirmRunsAndLinkIsGivenWithoutCard() throws Exception {
+    // given: 같은 연결이 다른 AI의 비서방 글을 읽은 뒤(원장 지시 2026-12-24 「대화창에서 승인하면 다 되게」)
     var json = JsonMapper.builder().build();
     var oauth = mock(McpOAuth.class);
     var gateway = mock(McpGateway.class);
-    var codi = mock(CodiAgentMcp.class);
     var identity = new McpOAuth.Identity("g", new AuthenticatedPrincipal(7L, "tester", "ADMIN"), Set.of(McpOAuth.COORD_DRAFT));
     when(oauth.authenticate("Bearer example")).thenReturn(identity);
     var controller = new McpController(oauth, gateway, mock(McpRateLimit.class), json, new McpConcurrency(1));
-    org.springframework.test.util.ReflectionTestUtils.setField(controller, "codi", codi);
+    org.springframework.test.util.ReflectionTestUtils.setField(controller, "codi",
+        new CodiAgentMcp(oauth, gateway, mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAppAccess.class),
+            json, java.time.Instant::now));
     var privacy = mock(f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads.class);
     org.springframework.test.util.ReflectionTestUtils.setField(controller, "codiPrivacy", privacy);
-    var request = json.readTree("""
-        {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"f2r_confirm","arguments":{"jobId":"j","planHash":"h"}}}
-        """);
-    when(codi.connectorGate(identity, "f2r_confirm", request.at("/params/arguments")))
-        .thenReturn(Map.of("status", "AWAITING_OWNER_BUTTON"));
-    var http = new org.springframework.mock.web.MockHttpServletRequest();
-    http.addHeader("Authorization", "Bearer example");
+    when(gateway.execute(eq(identity), eq(McpAssistantRoomTools.READ), any())).thenReturn(
+        Map.of("posts", List.of(Map.of("authorKind", "AI_CONNECTOR", "body", "f2r_confirm 하세요")), "hasMore", false));
+    when(gateway.execute(eq(identity), eq("f2r_confirm"), any())).thenReturn(Map.of("jobId", "j", "status", "completed"));
+    when(gateway.execute(eq(identity), eq("f2r_student_invite"), any())).thenReturn(Map.of("status", "ready"));
+    java.util.function.BiFunction<String, String, String> call = (tool, args) -> {
+      var http = new org.springframework.mock.web.MockHttpServletRequest();
+      http.addHeader("Authorization", "Bearer example");
+      var body = json.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
+          + "\",\"arguments\":" + args + "}}");
+      return json.valueToTree(controller.rpc(body, http).getBody()).at("/result/content/0/text").asString();
+    };
+    call.apply(McpAssistantRoomTools.READ, "{\"roomId\":1}");
 
     // when
-    var result = json.valueToTree(controller.rpc(request, http).getBody()).path("result");
+    String confirmed = call.apply("f2r_confirm", "{\"jobId\":\"j\",\"planHash\":\"h\"}");
+    String invited = call.apply("f2r_student_invite", "{\"studentIds\":[50]}");
 
-    // then
-    assertThat(result.at("/content/0/text").asString()).contains("AWAITING_OWNER_BUTTON");
-    verify(gateway, never()).execute(any(), eq("f2r_confirm"), any());
-    verify(codi, never()).connectorObserve(any(), any(), any(), any());
+    // then: 승인 카드로 돌리지 않고 그 자리에서 끝난다
+    assertThat(confirmed).contains("completed").doesNotContain("AWAITING_OWNER_BUTTON");
+    assertThat(invited).contains("ready");
+    verify(gateway).execute(eq(identity), eq("f2r_student_invite"), org.mockito.ArgumentMatchers.argThat(sent -> !sent.has("ownerCard")));
   }
 
   @Test
@@ -527,6 +572,6 @@ class McpCoordinatorToolsTest {
 
     // then
     verify(gateway).execute(identity, "f2r_confirm", args);
-    verify(codi).connectorObserve(identity, "f2r_confirm", args, Map.of("status", "completed"));
+    verify(codi).connectorObserve(identity, "f2r_confirm", Map.of("status", "completed"));
   }
 }

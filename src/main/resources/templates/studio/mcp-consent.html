@@ -18,27 +18,43 @@
         <p class="eyebrow">FEEL2REAL · AI 연결</p>
         <h1 th:text="${serverName}">F2R 코디</h1>
         <p>
-          <strong th:text="${clientName}"></strong>에 코디를 연결합니다.
+          <strong th:text="${clientName}"></strong>에 <span th:text="${jipijigi} ? '지피지기를' : '코디를'">코디를</span> 연결합니다.
         </p>
       </section>
-      <section class="panel codi-quick" th:if="${codiScopes != null and !#lists.isEmpty(codiScopes)}">
+      <section class="panel codi-quick" th:if="${jipijigi == true and #lists.isEmpty(memberScopes)}">
+        <p>지피지기는 카페 감사회원만 연결할 수 있습니다. 감사회원이면 먼저 <a href="/newstart/thanks-guide">회원 확인</a>을 마친 뒤, 비서에서 연결을 다시 눌러 주세요.</p>
+      </section>
+      <section class="panel codi-quick codi-member" th:if="${memberScopes != null and !#lists.isEmpty(memberScopes)}">
+        <form action="/mcp/oauth/authorize" method="post">
+          <input type="hidden" name="nonce" th:value="${nonce}" />
+          <input type="hidden" name="scopes" th:each="memberScope : ${memberScopes}" th:unless="${memberScope == 'phone:member'}" th:value="${memberScope}" />
+          <label class="codi-quick-terms" th:if="${#lists.contains(memberScopes, 'phone:member')}"><input type="checkbox" name="scopes" value="phone:member" /> 이 비서가 코디 손도 쓰게 하기 (원할 때만)</label>
+          <input type="hidden" name="sensitiveAcknowledged" value="true" th:if="${jipijigi == true and adminAccount}" />
+          <button class="codi-quick-go">지피지기 연결하기</button>
+          <p class="codi-quick-terms" th:if="${jipijigi}"><button type="submit" name="deny" value="true">연결하지 않음</button></p>
+          <p class="codi-quick-terms">지피지기 자료를 찾고 읽습니다. F2R에 있는 내 채무 정보나 상담 글은 넘기지 않습니다.</p>
+          <p class="codi-quick-terms">코디에서 「코디 고치기」에 동의했으면, 이 비서가 지피지기에서 찾은 질문과 해결됐는지를 이름과 연락처를 가리고 F2R에 모읍니다. 동의하지 않았으면 모으지 않습니다.</p>
+          <p class="codi-quick-terms" th:if="${#lists.contains(memberScopes, 'phone:member')}">코디 손을 고르면, 코디의 「내 폰 연결」에서 내가 켜 둔 동안 고른 앱에서만 이 비서가 화면을 읽고 누릅니다. 보내기·결제·삭제는 내가 직접 누릅니다.</p>
+        </form>
+      </section>
+      <section class="panel codi-quick" th:if="${#lists.isEmpty(memberScopes) and codiScopes != null and !#lists.isEmpty(codiScopes)}">
         <form action="/mcp/oauth/authorize" method="post">
           <input type="hidden" name="nonce" th:value="${nonce}" />
           <input type="hidden" name="scopes" th:each="codiScope : ${codiScopes}" th:value="${codiScope}" />
           <input type="hidden" name="sensitiveAcknowledged" value="true" />
-          <button class="codi-quick-go">코디 연결하기</button>
+          <button class="codi-quick-go" th:text="${pc == true} ? 'PC 연결하기' : '코디 연결하기'">코디 연결하기</button>
           <p class="codi-quick-terms">누르면 <a href="#codiScopeDetail">이용 범위</a>에 동의합니다.</p>
         </form>
       </section>
-      <details id="codiScopeDetail" class="panel" th:attr="open=${codiScopes == null or #lists.isEmpty(codiScopes) ? 'open' : null}">
+      <details id="codiScopeDetail" class="panel" th:unless="${jipijigi}" th:attr="open=${#lists.isEmpty(memberScopes) and #lists.isEmpty(codiScopes) ? 'open' : null}">
       <summary>직접 고르기</summary>
       <section>
         <p>
           연결된 AI는 현재 계정이 조회할 수 있는 자료만 읽습니다.
           학생·회원·금융·상담 자료는 필요한 목적의 범위만 선택하세요. 연결을
           통해 자료 수정·삭제·승인·배포를 할 수 없습니다. 단, 아래 '제작소 검수 의견·수정 작업·새 버전 등록'을
-          따로 선택한 경우에만 AI AGENT 제작소에 검수 보고서·수정 작업·새 버전 파일을 추가할 수 있습니다. 기존 파일과
-          승인본은 바뀌지 않고, 승인·공개는 사람이 결정합니다. 별도 학원이사 권한을 선택하면 관리자 전용 글·대화를 읽고 새 글과 AI 요약을 등록할 수 있습니다. 원문 파일·삭제·승인 권한은 포함하지 않습니다.
+          따로 선택한 경우에만 AI AGENT 제작소에 검수 보고서·수정 작업·새 버전 파일을 추가할 수 있습니다. 기존 파일은
+          바뀌지 않지만, 등록한 새 버전은 사람 확인 없이 바로 승인본이 되어 승인본을 쓰는 화면에 반영됩니다. 승인 해제·되돌리기는 사람이 합니다. 별도 학원이사 권한을 선택하면 관리자 전용 글·대화를 읽고 새 글과 AI 요약을 등록할 수 있습니다. 원문 파일·삭제·승인 권한은 포함하지 않습니다.
         </p>
         <form action="/mcp/oauth/authorize" method="post">
           <p>카페 글 등록 범위를 따로 선택하면 연결한 AI가 운영자 네이버 계정으로 개인워크아웃 게시판에 새 글을 올릴 수 있습니다. 카페에 게시하는 외부 쓰기 권한이며, 기존 글 수정·삭제는 포함하지 않습니다.</p>

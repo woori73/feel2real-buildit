@@ -79,3 +79,22 @@ test('Given 소리를 켜고 보던 편, When 다른 편으로 넘어가면, The
   assert.equal(b.textContent, '소리 켜기');
   assert.equal(b.attrs['aria-pressed'], 'false');
 });
+
+test('Given 접힌 칸 안의 궤도, When 그림을 걸면, Then 펼칠 때 한 번 걸고, 이미 펴져 있으면 바로 건다', () => {
+  // given
+  const heard = [];
+  let done = 0;
+  const closed = { closest: () => ({ open: false, addEventListener: (k, f, o) => heard.push([k, f, o.once]) }) };
+  // when
+  orbit.whenOpen(closed, () => { done++; });
+  // then
+  assert.equal(done, 0);
+  assert.equal(heard[0][0], 'toggle');
+  assert.equal(heard[0][2], true);
+  // when
+  heard[0][1]();
+  orbit.whenOpen({ closest: () => ({ open: true }) }, () => { done++; });
+  orbit.whenOpen({ closest: () => null }, () => { done++; });
+  // then
+  assert.equal(done, 3);
+});

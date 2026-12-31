@@ -454,13 +454,24 @@
   var practiceToken = 0;          // 실전예상문제 열람 요청 번호(닫기·다른 자료 열기 시 이전 렌더 중단)
   var practiceAutoOpened = false;  // ?practice=ID 자동 열기는 한 번만
 
+  // 과목 고르기 — 처음은 전체. 학습 자료에는 과목이 없으므로 원본 목록만 거른다.
+  var originalSubject = '';
+  var subjectTabs = document.getElementById('subjectTabs');
+  if (subjectTabs) subjectTabs.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-subject]');
+    if (!b) return;
+    originalSubject = b.dataset.subject;
+    subjectTabs.querySelectorAll('[data-subject]').forEach(function (t) { t.classList.toggle('active', t === b); });
+    loadOriginals();
+  });
+
   async function loadOriginals() {
     var box = document.getElementById('originalList');
     box.innerHTML = '<p class="muted">불러오는 중...</p>';
     try {
       var res = await fetch('/api/wiki/originals?grade=' + grade);
       if (!res.ok) throw new Error();
-      var items = (await res.json()).slice(0, 6);
+      var items = (await res.json()).filter(function (it) { return !originalSubject || it.subject === originalSubject; }).slice(0, 6);
       if (!items.length) {
         box.innerHTML = '<p class="muted">아직 등록된 원본이 없습니다. 준비되는 대로 이곳에 올라옵니다.</p>';
         return;
@@ -472,7 +483,7 @@
         var card = '<a class="file-card" data-member-download href="' + escapeAttr(it.downloadUrl) + '">'
           + '<span class="file-badge">' + escapeHtml(it.docTypeLabel) + '</span>'
           + '<b>' + escapeHtml(it.title) + '</b>'
-          + '<span class="file-meta">' + escapeHtml(it.examLabel) + ' · 고' + it.grade + ' · ' + fileMeta(it) + '</span>'
+          + '<span class="file-meta">' + escapeHtml(it.examLabel) + ' · 고' + it.grade + ' · ' + escapeHtml(it.subjectLabel) + ' · ' + fileMeta(it) + '</span>'
           + '<span class="file-dl">내려받기 ↓</span>'
           + '</a>';
         if (!admin) return card;

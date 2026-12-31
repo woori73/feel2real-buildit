@@ -85,6 +85,11 @@ final class HandsWire {
     return a.equals(b) && !b.equals(wanted == null ? "" : wanted);
   }
 
+  /** 글이 이미 들어갔는데 붙여넣기까지 되어 두 번 들어갔는가(2026-12-22 네이버지도 「서울숲서울숲」). */
+  static boolean doubled(String after, String wanted) {
+    return wanted != null && !wanted.isEmpty() && (wanted + wanted).equals(after);
+  }
+
   /** 화면 요소 하나(접근성 노드에서 옮겨 담은 값). */
   static final class Node {
     String className = "";
@@ -93,7 +98,7 @@ final class HandsWire {
     String resourceId = "";
     String hint = "";
     int left, top, right, bottom;
-    boolean clickable, longClickable, editable, scrollable, password, visible = true;
+    boolean clickable, longClickable, editable, scrollable, password, focusable, focused, supportsSetText, visible = true;
     final List<Node> children = new ArrayList<>();
   }
 
@@ -110,6 +115,9 @@ final class HandsWire {
         .put("isClickable", node.clickable)
         .put("isLongClickable", node.longClickable)
         .put("isEditable", node.editable)
+        .put("isFocusable", node.focusable)
+        .put("isFocused", node.focused)
+        .put("supportsSetText", node.supportsSetText)
         .put("isScrollable", node.scrollable)
         .put("isPassword", node.password)
         .put("isVisibleToUser", node.visible);
@@ -128,14 +136,69 @@ final class HandsWire {
         .put("device_context", new JSONObject().put("screen_bounds", new JSONObject().put("width", width).put("height", height)));
   }
 
+  /** 최신 손만 이 표지를 보낸다. focusedElement는 실제 입력 초점이며 없으면 생략한다. */
+  static JSONObject focusedState(JSONObject state, Node focused) throws JSONException {
+    JSONObject phone = state.getJSONObject("phone_state");
+    phone.put("strictInput", true);
+    if (focused != null) phone.put("focusedElement", tree(focused));
+    return state;
+  }
+
+  /** 글을 넣을 칸이 분명한가: 칸이 여럿이면 서버가 번호로 고른 칸(chosen)이고 커서가 있는 칸이 그중 하나뿐일 때만. */
+  static boolean inputTarget(int fields, int same, boolean chosen) {
+    return fields == 0 ? !chosen : same == 1 && (fields == 1 || chosen);
+  }
+
   /** 코디 자신의 동작 뒤 이 시간 안의 누르기 기록은 코디 동작이 낸 것으로 본다. */
   static final long OWN_ECHO_MS = 2500;
   /** AccessibilityEvent.TYPE_VIEW_CLICKED·TYPE_VIEW_LONG_CLICKED 값(순수 자바 시험에서도 쓰려고 숫자로). */
   static final int CLICKED = 1, LONG_CLICKED = 2;
   private static final java.util.Set<String> ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
-      "tap", "swipe", "long_press", "drag", "global", "app", "app/deep-link", "keyboard/input", "keyboard/enter"));
+      "tap", "swipe", "long_press", "drag", "global", "app", "app/deep-link", "keyboard/input", "keyboard/enter", "keyboard/input_focused", "keyboard/focus_at", "button/send_approved"));
+
+  /** 원장이 승인한 뒤 누를 수 있는 전송 단추 이름(서버 PhoneTaskLoop.DIRECT_SEND와 같게 둔다). */
+  private static final java.util.regex.Pattern SEND_LABEL = java.util.regex.Pattern.compile(
+      "(?i)^((메시지|메세지|질문|채팅|프롬프트)\\s*[을를]?\\s*)?(전송|보내기|발송)$|^질문하기$|^send(\\s+(message|prompt|question))?$|^ask$");
+
+  static boolean sendLabel(String label) {
+    return label != null && SEND_LABEL.matcher(label.trim()).matches();
+  }
+
+  /** 단추에 보이는 글: 자기 글 → 설명 → 안쪽 글이 하나일 때 그 글. 안쪽 글이 여럿이면 무슨 단추인지 확실하지 않아 빈 글. */
+  static String buttonText(String own, String description, java.util.List<String> inner) {
+    if (!own.isEmpty()) return own;
+    if (!description.isEmpty()) return description;
+    return inner.size() == 1 ? inner.get(0) : "";
+  }
+
+  /** AccessibilityWindowInfo.TYPE_APPLICATION·TYPE_SYSTEM 값. */
+  static final int APP_WINDOW = 1, SYSTEM_WINDOW = 3;
+
+  /** 글을 쓰는 중일 수 있는 창인가: 입력 초점을 가진 앱 창·시스템 창(비서가 떠 있는 창)만, 키보드·접근성 덧창·분할선은 뺀다. */
+  static boolean typingWindow(int windowType, boolean focused) {
+    return focused && (windowType == APP_WINDOW || windowType == SYSTEM_WINDOW);
+  }
 
   /** 화면을 바꾸는 명령인가(읽기·사진·목록은 아님). */
+  /** 코디 손(:hands)이 떠 있는 코디에게 「지금 일한다」고 알리는 방송(코디 앱 안에서만, 화면 내용 없음). */
+  /** 서버가 우리 앱을 부르는 이름. 채무조정앱은 패키지가 다르지만 서버와는 이 이름으로 주고받는다. */
+  static final String OUR_APP = "kr.co.feel2real.codi";
+
+  static String toServer(String pkg, String own) {
+    return own.equals(pkg) ? OUR_APP : pkg;
+  }
+
+  static String fromServer(String pkg, String own) {
+    return OUR_APP.equals(pkg) ? own : pkg;
+  }
+
+  static final String BUSY = "kr.co.feel2real.codi.HANDS_BUSY";
+
+  /** 초록 고리를 켤 명령인가: 움직이거나 화면을 볼 때. 연결 확인·앱 목록은 아니다. */
+  static boolean busy(String method) {
+    return acts(method) || HandsShare.reads(method);
+  }
+
   static boolean acts(String method) {
     return method != null && ACTIONS.contains(method);
   }

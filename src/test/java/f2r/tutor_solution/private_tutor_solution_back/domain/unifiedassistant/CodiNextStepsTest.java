@@ -66,6 +66,15 @@ class CodiNextStepsTest {
   }
 
   @Test
+  void givenMemberAppAskingForCreditorBank_whenFinishing_thenQuestionStaysAndNoAcademyWords() {
+    // given
+    String reply = "먼저 두 가지만 알려 주세요.\n1. 추심을 하는 은행이나 카드사 이름을 알려 주세요.";
+    // when / then
+    assertThat(CodiNextSteps.finished(reply, false, true)).isEqualTo(reply);
+    assertThat(CodiNextSteps.finished(reply, true, false)).contains(CodiNextSteps.ACCOUNT_SETUP_LINE);
+  }
+
+  @Test
   void givenMissingAccountFromTool_whenFinishing_thenSetupLinkAddedOnce() {
     // given
     String reply = "수납 계좌가 아직 없어요. " + CodiNextSteps.ACCOUNT_SETUP_LINK;

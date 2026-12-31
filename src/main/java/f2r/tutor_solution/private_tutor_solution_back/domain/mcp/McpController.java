@@ -22,14 +22,18 @@ public class McpController {
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CodiWorkReads codiPrivacy;
   static final String SERVER_NAME = "F2R 코디";
+  static final String JIPIJIGI_NAME = "F2R 지피지기";
+  static final String PC_NAME = "F2R PC 코디";
   private static final List<String> VERSIONS = List.of("2025-03-26", "2025-06-18", "2025-11-25");
 
   @PostMapping(
-      value = {"/mcp", "/mcp/wiki"},
+      value = {"/mcp", "/mcp/wiki", McpOAuth.JIPIJIGI_PATH, McpOAuth.PC_PATH},
       consumes = MediaType.APPLICATION_JSON_VALUE,
       produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<?> rpc(@RequestBody JsonNode request, HttpServletRequest http) {
     boolean wiki = http.getRequestURI().equals(http.getContextPath() + "/mcp/wiki");
+    boolean jipijigi = http.getRequestURI().equals(http.getContextPath() + McpOAuth.JIPIJIGI_PATH);
+    boolean pc = http.getRequestURI().equals(http.getContextPath() + McpOAuth.PC_PATH);
     CodiAgentMcp.Turn turn;
     McpOAuth.Identity identity;
     try {
@@ -38,6 +42,8 @@ public class McpController {
       turn = caller.turn();
       identity = caller.identity();
       if (wiki && turn == null) throw McpOAuth.error(403, "codi_session_required");
+      if (jipijigi) identity = jipijigiIdentity(identity);
+      if (pc && !McpGateway.trainingAllowed(identity)) throw McpOAuth.error(403, "admin_only");
       rate.check("user:" + identity.principal().userId(), McpRateLimit.PER_USER);
     } catch (org.springframework.web.server.ResponseStatusException e) {
       oauth.audit(null, "authentication", null, "DENY", 0);
@@ -49,8 +55,8 @@ public class McpController {
           .header(
               "WWW-Authenticate",
               "Bearer resource_metadata=\""
-                  + oauth.base()
-                  + "/.well-known/oauth-protected-resource/mcp\", error=\"invalid_token\"")
+                  + oauth.resourceMetadata(http.getRequestURI())
+                  + "\", error=\"invalid_token\"")
           .body(Map.of("error", e.getReason()));
     }
     if (!concurrency.tryAcquire())
@@ -84,16 +90,21 @@ public class McpController {
                   "capabilities",
                   Map.of("tools", Map.of("listChanged", false), "resources", Map.of()),
                   "serverInfo",
-                  Map.of("name", wiki ? "BuildIt Wiki" : SERVER_NAME, "title", wiki ? "내신 Wiki" : SERVER_NAME, "version", wiki ? "1.2.0" : "1.1.0"),
+                  Map.of("name", wiki ? "BuildIt Wiki" : jipijigi ? JIPIJIGI_NAME : pc ? PC_NAME : SERVER_NAME, "title", wiki ? "내신 Wiki" : jipijigi ? JIPIJIGI_NAME : pc ? PC_NAME : SERVER_NAME, "version", wiki ? "1.2.0" : "1.1.0"),
                   "instructions",
-                  wiki ? McpServerGuide.WIKI : McpServerGuide.F2R);
+                  wiki ? McpServerGuide.WIKI : pc ? McpServerGuide.PC
+                      : jipijigi || !"ADMIN".equals(identity.principal().role()) && McpNewstartTools.newstartOnly(identity.scopes())
+                          ? McpServerGuide.JIPIJIGI : McpServerGuide.F2R);
           break;
         case "ping":
           result = Map.of();
           break;
         case "tools/list":
           try {
-            result = Map.of("tools", wiki ? codi.wikiTools(identity) : codi.tools(turn, identity));
+            result = Map.of("tools", wiki ? codi.wikiTools(identity)
+                : jipijigi ? codi.tools(turn, identity).stream().filter(t -> jipijigiTool((String) t.get("name"))).toList()
+                : pc ? codi.tools(turn, identity).stream().filter(t -> McpPcTool.NAME.equals(t.get("name"))).toList()
+                : codi.tools(turn, identity));
           } catch (Exception e) {
             String message = e instanceof org.springframework.web.server.ResponseStatusException r
                 ? r.getReason() : "내신 Wiki 연결을 확인해 주세요.";
@@ -122,6 +133,11 @@ public class McpController {
             return ResponseEntity.ok(error(id, -32602, "arguments too long"));
           Map<String, Object> toolResult;
           Object value = null;
+          if (jipijigi && !jipijigiTool(name) || pc && !McpPcTool.NAME.equals(name)) {
+            oauth.audit(identity, name, endpoint, "DENY", 0);
+            result = Map.of("content", List.of(Map.of("type", "text", "text", "tool_not_granted")), "isError", true);
+            break;
+          }
           if (!workerJobAllowed(identity, args)) {
             // 작업 열쇠는 자기 작업과 같은 학원의 작업만 다룬다(도구는 원장 연결과 같다).
             oauth.audit(identity, name, endpoint, "DENY", 0);
@@ -140,16 +156,17 @@ public class McpController {
             if (turn != null) value = reply.value();
             else if (CodiAgentMcp.ownerDraftTool(name)) value = codi.connectorDraft(identity, name, args);
             else {
-              // 외부 연결: 남의 글을 읽은 연결의 f2r_confirm은 원장 카드로 돌리고(관문), 실행 뒤 읽음·초안을 표시한다.
-              Object held = codi == null ? null : codi.connectorGate(identity, name, args);
-              value = held != null ? held : gateway.execute(identity, name, args);
-              if (codi != null && held == null) codi.connectorObserve(identity, name, args, value);
+              // 외부 연결: 대화에서 받은 동의(f2r_confirm)로 끝낸다. 기록되면 원장 코디 화면에 알림과 취소 카드를 올린다.
+              args = McpGateway.connectorNumbers(gateway.tools(), name, args);
+              value = gateway.execute(identity, name, args);
+              if (codi != null) codi.connectorObserve(identity, name, value);
             }
             oauth.audit(identity, name, endpoint, "ALLOW", (System.nanoTime() - start) / 1000000);
             var card = value instanceof McpCodiApps.Result app ? app : null;
             if (card != null) value = card.text();
             if (turn != null && !(value instanceof McpGateway.MultiImageBlocks) && !(value instanceof McpGateway.ImageBlocks))
-              value = gateway.redact(json.valueToTree(value), codiPrivacy.providerPrivacy(identity.principal()));
+              value = gateway.redact(json.valueToTree(value), turn.personal()
+                  ? McpRedaction::text : codiPrivacy.providerPrivacy(identity.principal()));
             toolResult = new LinkedHashMap<>();
             toolResult.put("content",
                     value instanceof McpGateway.MultiImageBlocks multi
@@ -203,6 +220,18 @@ public class McpController {
     }
   }
 
+  /** 지피지기 전용 주소에서 쓰는 도구: 찾기·읽기와, 회원이 동의한 코디 손(범위 검사는 도구 쪽). */
+  static boolean jipijigiTool(String name) {
+    return McpNewstartTools.TOOLS.contains(name) || CodiAgentMcp.EXT_PHONE_STEP.equals(name);
+  }
+
+  /** 지피지기 전용 주소로 부르면, 넓은 범위의 연결이라도 지피지기 범위로 줄여 쓴다. */
+  static McpOAuth.Identity jipijigiIdentity(McpOAuth.Identity identity) {
+    if (!identity.scopes().contains(McpNewstartTools.SCOPE)) throw McpOAuth.error(403, "newstart_scope_required");
+    return new McpOAuth.Identity(identity.grantId(), identity.principal(),
+        java.util.Set.copyOf(McpOAuthController.memberScopes(List.copyOf(identity.scopes()))));
+  }
+
   /** 작업 열쇠 연결이 jobId를 넘기면 그 작업이 열쇠의 작업과 같은 학원이어야 한다. 다른 연결은 그대로. */
   boolean workerJobAllowed(McpOAuth.Identity identity, JsonNode args) {
     if (!McpWorkerJobTokens.isWorkerGrant(identity.grantId()) || !args.path("jobId").isTextual()) return true;
@@ -228,7 +257,7 @@ public class McpController {
   }
 
   @RequestMapping(
-      value = {"/mcp", "/mcp/wiki"},
+      value = {"/mcp", "/mcp/wiki", McpOAuth.JIPIJIGI_PATH, McpOAuth.PC_PATH},
       method = {RequestMethod.GET, RequestMethod.DELETE, RequestMethod.PUT, RequestMethod.PATCH})
   public ResponseEntity<?> unsupported() {
     // 본문 없이 돌려준다. SSE Accept(text/event-stream) 요청에 JSON 본문을 쓰면 406이 되어 클라이언트가 오판한다.

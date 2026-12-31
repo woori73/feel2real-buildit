@@ -170,7 +170,7 @@ function wireSidebarLinks() {
     box.innerHTML =
       `<div class="sidebar-student-name">` +
       `${escapeHtml(currentStudent.name || '')}` +
-      `<span class="sidebar-student-grade">· ${currentStudent.grade ? 'Grade ' + currentStudent.grade : ''}</span>` +
+      `<span class="sidebar-student-grade">· ${currentStudent.grade ? StudentGrade.label(currentStudent.schoolName, currentStudent.grade) : ''}</span>` +
       `</div>` +
       `<div class="sidebar-student-meta">${escapeHtml(currentStudent.schoolName || '')}</div>`;
   }
@@ -193,7 +193,7 @@ function enterAdminViewOnlyMode() {
   banner.innerHTML =
     `<span>👁️ <strong>관리자 모드</strong> — ${escapeHtml(currentStudent.name)}` +
     `${currentStudent.schoolName ? ' (' + escapeHtml(currentStudent.schoolName) +
-      (currentStudent.grade ? ' · ' + currentStudent.grade + '학년' : '') + ')' : ''}` +
+      (currentStudent.grade ? ' · ' + StudentGrade.label(currentStudent.schoolName, currentStudent.grade) : '') + ')' : ''}` +
     `의 대화를 조회 중. 학생 본인과 동일한 권한으로 작업합니다.</span>` +
     `<button onclick="location.href='/stdt_dashboard?asAdmin=1'" style="background:rgba(0,0,0,0.2);` +
       `color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;">학생 대시보드로 ›</button>`;

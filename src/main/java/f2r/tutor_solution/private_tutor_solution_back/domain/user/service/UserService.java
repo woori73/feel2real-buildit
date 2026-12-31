@@ -2,6 +2,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.user.service;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.AuditorContextHolder;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.MemberStudents;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateStudentRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.CreateTutorRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.dto.UserResponse;
@@ -39,6 +40,7 @@ public class UserService {
   private final PasswordEncoder passwordEncoder;
 
   private final AcademyService academies;
+  private final MemberStudents memberStudents;
 
   @PersistenceContext
   private EntityManager entityManager;
@@ -221,6 +223,7 @@ public class UserService {
     requireSelfServiceRole(user);
     verifyCurrentPassword(user, request.currentPassword());
 
+    memberStudents.leave(userId);
     userRepository.delete(user);
     entityManager.flush();
   }

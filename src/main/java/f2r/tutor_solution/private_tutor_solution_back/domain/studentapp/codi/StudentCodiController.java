@@ -24,10 +24,12 @@ public class StudentCodiController {
   private final StudentCodiAdmissions admissions;
 
   private final StudentCodiMaterials materials;
+  private final StudentCodiFeedbackRoom feedbackRoom;
 
   public StudentCodiController(StudentCodiService codi, StudentCodiInvite invite, StudentCodiAdmissions admissions,
-      StudentCodiMaterials materials) {
+      StudentCodiMaterials materials, StudentCodiFeedbackRoom feedbackRoom) {
     this.materials = materials;
+    this.feedbackRoom = feedbackRoom;
     this.codi = codi;
     this.invite = invite;
     this.admissions = admissions;
@@ -77,8 +79,8 @@ public class StudentCodiController {
     }
     byte[] bytes = photo == null || photo.isEmpty() ? null : photo.getBytes();
     var answer = codi.ask(p, feature, text, history, bytes, Boolean.TRUE.equals(phoneReady));
-    // 수행평가 도움은 학원이 관리하도록 질문·답(과 사진)을 학원 받은 자료함에 남긴다(원장 지시 2026-12-20).
-    if ("PERFORMANCE_COACH".equals(feature) || "PERFORMANCE_DEEP".equals(feature)) {
+    // 수행평가 도움은 학원이 관리하도록 질문·답(과 사진)을 학원 받은 자료함에 남긴다(원장 지시 2026-12-20). 회원 학생 것은 남기지 않는다.
+    if ((answer.member() == null || codi.atAcademy(p)) && ("PERFORMANCE_COACH".equals(feature) || "PERFORMANCE_DEEP".equals(feature))) {
       materials.saveCoaching(p, text, answer.text(), "PERFORMANCE_COACH".equals(feature) ? "1단계" : "더 깊게",
           bytes);
     }
@@ -121,7 +123,8 @@ public class StudentCodiController {
 
   @PostMapping("/ideas")
   public ResponseEntity<Void> idea(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestBody StudentCodiService.Idea idea) {
-    codi.contribute(p, idea);
+    codi.contribute(p, idea); // 먼저 학원 기록에 남긴다.
+    feedbackRoom.post(codi.consentedMe(p), idea);
     return ResponseEntity.noContent().build();
   }
 

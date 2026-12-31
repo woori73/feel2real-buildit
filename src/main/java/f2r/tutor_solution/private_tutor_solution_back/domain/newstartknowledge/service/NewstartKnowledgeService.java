@@ -141,8 +141,230 @@ public class NewstartKnowledgeService {
                 .updatedBy(actor)
                 .build();
 
-        return toResponse(knowledgeRepository.save(item));
+        item = knowledgeRepository.save(item);
+        if (readyForUse(item)) {
+            applyStatus(item, NewstartKnowledgeItem.KnowledgeStatus.REVIEW, actor, "본문이 있는 자료");
+            applyStatus(item, NewstartKnowledgeItem.KnowledgeStatus.ACTIVE, actor, autoReason(item));
+        }
+        return toResponse(item);
     }
+
+    /** 운영자 확정(2026-12-29): 등록한 자료는 모두 자동 승인. 본문이 없거나 제목만 모은 목록은 승인할 내용이 없어 DRAFT로 둔다. */
+    private static boolean readyForUse(NewstartKnowledgeItem item) {
+        String content = nullToEmpty(item.getContent());
+        return !content.isBlank()
+                && !content.contains("본문 및 댓글 미열람") && !nullToEmpty(item.getTags()).contains("본문미열람")
+                && !nullToEmpty(item.getTags()).contains("SEARCH_REFERENCE_ONLY");
+    }
+
+    /** 경고는 승인을 막지 않고 승인 이력에 남긴다. */
+    private String autoReason(NewstartKnowledgeItem item) {
+        String warnings = computeWarnings(item).stream().map(NewstartReviewWarning::getCode)
+                .collect(java.util.stream.Collectors.joining(", "));
+        return "등록 자료 자동 승인" + (warnings.isEmpty() ? "" : " (경고: " + warnings + ")");
+    }
+
+    /**
+     * 관리자 전용 신복위 카페 수집본 적재. 원문 검토 완료 행만 사례 자료로 자동 승인한다.
+     * 검색 미리보기/제목만 읽은 행은 검색용 DRAFT로 적재하며 상담 근거/회원 피드에 노출하지 않는다.
+     * 원문의 공식성 또는 채무조정 결과를 이 경로에서 승인하는 것은 아니다.
+     */
+    @Transactional
+    public CafeCollectionReport importCafeCollection(List<com.fasterxml.jackson.databind.JsonNode> rows,
+                                                      String actor, boolean dryRun, boolean autoApprove) {
+        if (rows == null || rows.isEmpty() || rows.size() > 200) {
+            throw new IllegalArgumentException("수집본 요청은 1~200행이어야 합니다.");
+        }
+        int active = 0, drafts = 0, review = 0, skipped = 0;
+        List<String> errors = new ArrayList<>();
+        Set<String> batchKeys = new java.util.HashSet<>();
+        for (com.fasterxml.jackson.databind.JsonNode row : rows) {
+            if (row == null || !row.isObject()) {
+                errors.add("JSON 객체가 아닌 수집 행");
+                continue;
+            }
+            String articleId = collectionText(row, "article_id", 20);
+            String key = "NAVER_CCRS5500_" + articleId;
+            String sourceUrl = collectionText(row, "source_url", 500);
+            String date = collectionText(row, "published_date", 10);
+            String title = collectionText(row, "title", 170);
+            if (!articleId.matches("[0-9]{1,18}")
+                    || !key.equals(collectionText(row, "record_id", 100))
+                    || !sourceUrl.matches("https://cafe\\.naver\\.com/(?:f-e|ca-fe)/cafes/27453843/articles/" + articleId)
+                    || title.isBlank() || date.isBlank()) {
+                errors.add("잘못된 신복위 카페 출처 / ID: " + articleId);
+                continue;
+            }
+            LocalDate sourceDate;
+            try {
+                sourceDate = LocalDate.parse(date);
+            } catch (java.time.format.DateTimeParseException e) {
+                errors.add("잘못된 게시일: " + articleId);
+                continue;
+            }
+            if (!batchKeys.add(key)) {
+                skipped++;
+                continue;
+            }
+
+            com.fasterxml.jackson.databind.JsonNode detail = row.path("reviewed_detail");
+            String level = collectionText(row, "review_level", 60);
+            boolean bodyReviewed = "BODY_AND_RELEVANT_COMMENTS_READ".equals(level)
+                    && detail.isObject()
+                    && !collectionText(detail, "case_summary", 6000).isBlank()
+                    && !collectionText(detail, "evidence", 2000).isBlank()
+                    && !collectionText(detail, "interpretation", 6000).isBlank();
+            if ("BODY_AND_RELEVANT_COMMENTS_READ".equals(level) && !bodyReviewed) {
+                errors.add("본문 검토 표시와 근거 불일치: " + articleId);
+                continue;
+            }
+
+            List<String> sourceVariants = List.of(sourceUrl,
+                    "https://cafe.naver.com/f-e/cafes/27453843/articles/" + articleId,
+                    "https://cafe.naver.com/ca-fe/cafes/27453843/articles/" + articleId,
+                    "https://cafe.naver.com/ccrs5500/" + articleId);
+            Optional<NewstartKnowledgeItem> existing = knowledgeRepository.findByDedupKey(key);
+            if (existing.isEmpty()) existing = knowledgeRepository.findFirstBySourceUrlIn(sourceVariants);
+            NewstartKnowledgeItem previous = existing.orElse(null);
+            // 행 키가 같거나 이번 수집 전용 제목 표기인 비활성 수집본만 본문 보완 허용.
+            // 운영자가 작성한 기존 지식/ACTIVE/ARCHIVED는 변경하지 않는다.
+            boolean canUpgrade = previous != null && bodyReviewed
+                    && (previous.getStatus() == NewstartKnowledgeItem.KnowledgeStatus.DRAFT
+                        || previous.getStatus() == NewstartKnowledgeItem.KnowledgeStatus.REVIEW)
+                    && previous.getSourceType() == NewstartKnowledgeItem.SourceType.CAFE_ARTICLE
+                    && (key.equals(previous.getDedupKey())
+                        || (previous.getTitle() != null
+                            && previous.getTitle().startsWith("[신복위카페 ")
+                            && previous.getTitle().contains("본문검토 #" + articleId + "]")));
+            if (previous != null && !canUpgrade) {
+                skipped++;
+                continue;
+            }
+
+            String category = collectionCategory(row);
+            String categoryTags = collectionArray(row.path("topic_tags_auto"), 30);
+            String queryTags = collectionArray(row.path("matched_queries"), 10);
+            String tags = "신복위카페,수집자료," + (bodyReviewed ? "본문검토,회원사례," : "SEARCH_REFERENCE_ONLY,본문미열람,")
+                    + queryTags + "," + categoryTags;
+            String summary = bodyReviewed
+                    ? collectionText(detail, "case_summary", 6000) + " / 결과: " + collectionText(detail, "outcome", 2000)
+                    : "검색목록에서 확인한 게시글 위치입니다. 본문 및 댓글 미열람; 사실 또는 심사 결과의 근거로 사용할 수 없습니다.";
+            String content = "record_id: " + key + "\n게시일: " + sourceDate + "\n원문: " + sourceUrl
+                    + "\n근거 수준: " + (bodyReviewed ? "본문 및 관련 댓글 열람; 회원 진술/스탭 답변, 공식 확정 규정 아님" : "검색목록/제목 확인만")
+                    + "\n";
+            if (bodyReviewed) {
+                content += "\n쟁점: " + collectionText(detail, "issue", 2000)
+                        + "\n사례: " + collectionText(detail, "case_summary", 6000)
+                        + "\n토론·댓글: " + collectionText(detail, "discussion_summary", 6000)
+                        + "\n결과: " + collectionText(detail, "outcome", 2000)
+                        + "\n해석·한계: " + collectionText(detail, "interpretation", 6000)
+                        + "\n근거: " + collectionText(detail, "evidence", 2000)
+                        + "\n회원 개인경험과 기관의 확정 판단을 구분하며, 결과 미확인은 승인 사례로 표현하지 않습니다.";
+            } else {
+                content += "\n원문 제목: " + title + "\n조사 후보로 검색 가능. 미리보기 원문은 저장·인용하지 않습니다.";
+            }
+
+            NewstartKnowledgeItem item = NewstartKnowledgeItem.builder()
+                    .sourceType(NewstartKnowledgeItem.SourceType.CAFE_ARTICLE)
+                    .category(category).title("[신복위카페 " + sourceDate + " " + (bodyReviewed ? "본문검토" : "조사후보") + " #" + articleId + "] " + title)
+                    .summary(summary).content(content)
+                    .authority("신복위 공식카페 회원·댓글(비공식 사례)")
+                    .tags(tags).sourceUrl(sourceUrl).sourceDate(sourceDate).dedupKey(key)
+                    .confidence(bodyReviewed && "STAFF_RESPONSE_PRE_CHANGE_DIRECTLY_OBSERVED".equals(collectionText(row, "confidence", 100))
+                            ? "MEDIUM" : "LOW")
+                    .status(NewstartKnowledgeItem.KnowledgeStatus.DRAFT)
+                    .createdBy(actor).updatedBy(actor).build();
+            if (item.getTitle().length() > 200) item.setTitle(item.getTitle().substring(0, 200));
+            // 경고 표시는 자료와 승인 이력에 남기고 승인은 막지 않는다(운영자 확정 2026-12-28).
+            boolean activate = bodyReviewed && autoApprove;
+            if (activate) active++; else if (bodyReviewed) review++; else drafts++;
+            if (dryRun) continue;
+
+            if (canUpgrade) {
+                previous.setDedupKey(key);
+                previous.setTitle(item.getTitle());
+                previous.setCategory(category);
+                previous.setSummary(summary);
+                previous.setContent(content);
+                previous.setTags(tags);
+                previous.setAuthority(item.getAuthority());
+                previous.setSourceUrl(sourceUrl);
+                previous.setSourceDate(sourceDate);
+                previous.setConfidence(item.getConfidence());
+                previous.setUpdatedBy(actor);
+                item = knowledgeRepository.save(previous);
+            } else {
+                item = knowledgeRepository.save(item);
+            }
+            if (bodyReviewed && item.getStatus() == NewstartKnowledgeItem.KnowledgeStatus.DRAFT) {
+                applyStatus(item, NewstartKnowledgeItem.KnowledgeStatus.REVIEW, actor,
+                        "수집본 원문 및 관련 댓글 열람 표시 확인 (비공식 회원 사례)");
+            }
+            if (activate) {
+                applyStatus(item, NewstartKnowledgeItem.KnowledgeStatus.ACTIVE, actor,
+                        autoReason(item) + ". 회원 사례로만 활용하며 공식 기준이나 결과를 확정하지 않음");
+            }
+        }
+        return new CafeCollectionReport(dryRun, rows.size(), active, review, drafts, skipped, errors);
+    }
+
+    public record CafeCollectionReport(boolean dryRun, int received, int active, int review, int drafts,
+                                       int skipped, List<String> errors) {}
+
+    private static String collectionText(com.fasterxml.jackson.databind.JsonNode row, String key, int max) {
+        String text = row.path(key).asText("").strip();
+        // 수집본 비식별 표시와 별개로 연락처·이메일·주민번호의 명시적 형식을 한 번 더 마스킹한다.
+        text = text.replaceAll("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "[연락처 삭제]")
+                .replaceAll("(?<![0-9])01[016789][ -]?[0-9]{3,4}[ -]?[0-9]{4}(?![0-9])", "[연락처 삭제]")
+                .replaceAll("(?<![0-9])[0-9]{6}[- ][1-8][0-9]{6}(?![0-9])", "[개인번호 삭제]");
+        return text.length() > max ? text.substring(0, max) : text;
+    }
+
+    private static String collectionArray(com.fasterxml.jackson.databind.JsonNode array, int max) {
+        if (!array.isArray()) return "";
+        List<String> values = new ArrayList<>();
+        for (com.fasterxml.jackson.databind.JsonNode entry : array) {
+            if (values.size() >= max) break;
+            String value = entry.asText("").replaceAll("[^가-힣A-Za-z0-9_· ]", "");
+            if (!value.isBlank()) values.add(value.substring(0, Math.min(60, value.length())));
+        }
+        return String.join(",", values);
+    }
+
+    private static String collectionCategory(com.fasterxml.jackson.databind.JsonNode row) {
+        String tags = collectionArray(row.path("topic_tags_auto"), 30);
+        String query = collectionArray(row.path("matched_queries"), 10);
+        if (tags.contains("추심") || tags.contains("압류")) return "추심/민원샘플";
+        if (tags.contains("담보")) return "부동산/차량등담보";
+        if (tags.contains("감면")) return "감면율";
+        if (tags.contains("채권매입") || tags.contains("확정안")) return "부실차주임시안부터확정안";
+        if (tags.contains("사업영위") || tags.contains("자격심사")) return "부실차주자격연체추심";
+        if (query.contains("부실우려")) return "부실우려";
+        if (query.equals("개인회생")) return "개인회생";
+        return "부실차주신청";
+    }
+
+    /** 경고 없는 REVIEW를 현재 최대 500건까지 한 번에 승인. 경고가 있는 항목은 명시적으로 남긴다. */
+    @Transactional
+    public BulkReviewReport approveCleanReviews(String actor, String reason) {
+        if (reason == null || reason.isBlank()) throw new IllegalArgumentException("승인 사유가 필요합니다.");
+        List<NewstartKnowledgeItem> snapshot = knowledgeRepository.findByStatus(
+                NewstartKnowledgeItem.KnowledgeStatus.REVIEW, PageRequest.of(0, 500)).getContent();
+        List<Long> approved = new ArrayList<>();
+        List<Long> held = new ArrayList<>();
+        for (NewstartKnowledgeItem item : snapshot) {
+            if (!computeWarnings(item).isEmpty()
+                    || nullToEmpty(item.getTags()).contains("SEARCH_REFERENCE_ONLY")) {
+                held.add(item.getKnowledgeId());
+                continue;
+            }
+            applyStatus(item, NewstartKnowledgeItem.KnowledgeStatus.ACTIVE, actor, reason);
+            approved.add(item.getKnowledgeId());
+        }
+        return new BulkReviewReport(approved, held);
+    }
+
+    public record BulkReviewReport(List<Long> approved, List<Long> held) {}
 
     @Transactional
     public NewstartKnowledgeItemResponse update(Long id, NewstartKnowledgeItemUpdateRequest req, String actor) {
@@ -181,7 +403,7 @@ public class NewstartKnowledgeService {
     // ── ADMIN Review Workflow ──────────────────────────────────────────
     // 원칙: 신규 Knowledge = REVIEW. DRAFT→ACTIVE 직행 금지.
     // Production retrieval = ACTIVE only (NewstartKnowledgeRetrievalService).
-    // ACTIVE 전환은 명시적 ADMIN action(approveReview)만 허용. 자동 승인 금지.
+    // ACTIVE 전환은 명시적 ADMIN 승인 또는 관리자 전용 본문검토 수집본 경로에 한정한다.
 
     /** 허용된 상태 전이. 여기에 없으면 changeStatus에서 거부한다. */
     private static final Map<NewstartKnowledgeItem.KnowledgeStatus, Set<NewstartKnowledgeItem.KnowledgeStatus>> ALLOWED_TRANSITIONS =

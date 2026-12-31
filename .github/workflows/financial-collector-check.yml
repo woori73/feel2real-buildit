@@ -27,6 +27,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
         working-directory: local-collector
       - run: xvfb-run -a npm --prefix local-collector run test:e2e-mock
+      - run: npm --prefix local-collector run test:hands
       - uses: actions/upload-artifact@v4
         if: always()
         with:

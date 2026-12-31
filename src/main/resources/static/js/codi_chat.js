@@ -23,7 +23,12 @@
     return hidden ? 'suspend' : 'refresh';
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { authDestination, visibilityAction };
+  /** 코디를 여는 계정인가: 원장·관리자, 또는 서버가 회원으로 연 화면(data-member)의 일반 회원. */
+  function codiAccount(role, member) {
+    return ['ADMIN', 'TUTOR'].includes(role) || (member && role === 'STUDENT');
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { authDestination, visibilityAction, codiAccount };
   if (typeof document === 'undefined') return;
   const $ = id => document.getElementById(id);
   const app = $('codiChat'), avatar = $('codiAvatar');
@@ -103,7 +108,7 @@
       if (current !== authCheck) return;
       if (user.passwordChangeRequired) { leaveSession('/account/password-change'); return; }
       const id = user.userId ?? user.id;
-      if (!['ADMIN', 'TUTOR'].includes(user.role) || id == null) { showAccountRequired(); return; }
+      if (!codiAccount(user.role, app.dataset.member === 'true') || id == null) { showAccountRequired(); return; }
       const next = user.role + '/' + id;
       session(next);
       if (status.querySelector('[data-auth-retry]')) status.replaceChildren();

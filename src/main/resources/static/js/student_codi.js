@@ -12,9 +12,131 @@
   const SC = {
     /** 원장이 이 학생에게 켠 기능인지(목록에 없거나 정보가 없으면 켜짐). */
     featureOn(home, key) { return !(home && home.features && home.features[key] === false); },
-    /** 아래 탭 이름(모르면 홈). */
-    TABS: ['home', 'study', 'admissions', 'academy', 'more'],
+    /** 화면 이름(모르면 홈). 아래 탭은 홈·더보기뿐이고 나머지는 더보기나 코디 권유로 연다. */
+    TABS: ['home', 'study', 'admissions', 'academy', 'letters', 'daylog', 'records', 'chief', 'more', 'order', 'mirror'],
+    gradeName(grade) { const g = Number(grade); return g >= 7 && g <= 12 ? (g < 10 ? '중' + (g - 6) : '고' + (g - 9)) : ''; },
     tabName(name) { return SC.TABS.includes(name) ? name : 'home'; },
+
+    /**
+     * 지금 할 것(원장 지시 2026-12-24 「기능은 숨겨 놓고 필요할 때만」). 앞의 하나만 보이고 나머지는 「다음」으로 넘긴다.
+     * s: {letter, classDay, checkIn, checkOut, logged, homework, exam, card, asked, order}. order는 회원 학생에게 새로 온 예상문제, member는 학원에 다니지 않는 회원 학생. classDay는 모르면 null, asked는 학생이 출결 칸을 직접 연 것.
+     */
+    nowQueue(s) {
+      const arrive = !s.member && !s.checkIn && !s.checkOut; // 회원 학생은 등원·하원이 없다
+      return [
+        ['order', s.order],
+        ['letter', s.letter],
+        ['attendance', (arrive && s.classDay === true) || (s.asked && !s.checkOut)],
+        ['daylog', s.checkOut && !s.logged],
+        ['exam', s.exam && s.exam.urgent], // 풀던 시험과 마감이 가까운 시험은 숙제보다 먼저
+        ['homework', s.homework],
+        ['exam', s.exam && !s.exam.urgent],
+        ['attendance', s.checkIn && !s.checkOut && !s.asked],
+        ['attendance', arrive && s.classDay == null && !s.asked],
+        ['practice', s.practice],
+        ['mirror', s.mirror],
+        ['card', s.card]
+      ].filter(x => x[1]).map(x => x[0]);
+    },
+
+    /** 「이다음」 줄에 보일 이름. */
+    nowTitle(kind, s) {
+      return { order: '예상문제 받기', letter: '선생님 글', attendance: s.checkIn ? '하원 표시' : '등원 표시', daylog: '오늘 공부 정리',
+        homework: SC.clip((s.homework || {}).text, 30) + ' 숙제', exam: SC.clip((s.exam || {}).title, 30), practice: SC.clip((s.practice || {}).title, 30) + ' 연습',
+        mirror: '내 거울', card: (s.card || {}).title || '오늘 할 공부' }[kind];
+    },
+    clip(text, max) { const t = String(text || '').trim().replace(/\s+/g, ' '); return t.length <= max ? t : t.slice(0, max - 1) + '…'; },
+
+    /** 마감까지: 오늘 18:00까지 · 내일까지 · 12월 31일까지. now는 'YYYY-MM-DD'. */
+    dueText(closesAt, day) {
+      const m = /^(\d{4}-(\d{2})-(\d{2}))T(\d{2}:\d{2})/.exec(closesAt || '');
+      if (!m) return '';
+      const left = SC.daysBetween(day, m[1]);
+      return left === 0 ? '오늘 ' + m[4] + '까지' : left === 1 ? '내일까지' : Number(m[2]) + '월 ' + Number(m[3]) + '일까지';
+    },
+    daysBetween(from, to) { return Math.round((Date.parse(to) - Date.parse(from)) / 864e5); },
+
+    /** 숙제를 낸 날: 한 주 안이면 요일, 지났으면 날짜. */
+    homeworkWhen(date, day) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
+      if (!m) return '';
+      const ago = SC.daysBetween(date, day);
+      return (ago >= 0 && ago < 7 ? '일월화수목금토'[new Date(date + 'T00:00:00Z').getUTCDay()] + '요일' : Number(m[2]) + '월 ' + Number(m[3]) + '일') + ' 수업 숙제';
+    },
+
+    /** 보낸 연습 문제에서 지금 풀 단원 하나: 하던 것, 다시 볼 날이 된 것, 아직 안 연 것 차례. */
+    nowPractice(contents) {
+      const all = ((contents && contents.units) || []).flatMap(u => (u.topics || []).map(t => Object.assign({ unit: u.unit }, t)));
+      return all.find(t => t.state === 'ING') || all.find(t => t.due > 0) || all.find(t => t.state === 'NEW') || null;
+    },
+
+    /** 선생님께 남길 막힌 문제 한 줄: 숙제 이름과 코디 풀이의 첫 줄(마크다운 부호는 뺀다). */
+    stuckText(homework, answer) {
+      const line = String(answer || '').split('\n').map(s => s.replace(/[*#>`$|]|^\s*[-•]\s+/g, '').trim()).find(s => s.length > 3) || '사진으로 물어본 문제';
+      return (homework ? SC.clip(homework, 60) + ' · ' : '') + SC.clip(line, 120);
+    },
+
+    /** 아직 「확인」하지 않은 선생님의 마지막 글. 내가 답한 뒤면 없다. 코디가 쓴 글(codi)은 선생님 글로 치지 않는다. */
+    newLetter(list, seenId) {
+      const last = (list || []).filter(m => !m.codi).pop();
+      return last && !last.mine && last.id > (Number(seenId) || 0) ? last : null;
+    },
+
+    /** 홈 대화창에 섞어 보일 글: 오늘 주고받은 것만, 위 카드에 떠 있는 새 글은 빼고. */
+    chatLetters(list, day, newId) {
+      return (list || []).filter(m => String(m.at || '').slice(0, 10) === day && m.id !== newId);
+    },
+
+    /** 홈에서 권할 카드 하나: 두 주 안의 시험, 아니면 약점. 숙제는 따로 보이고, 근거가 없으면 권하지 않는다. */
+    nowCard(cards, daysLeft, hidden) {
+      const ok = (cards || []).filter(c => !(hidden || []).includes(c.kind));
+      return (daysLeft != null && daysLeft <= 14 && ok.find(c => c.kind === 'EXAM')) || ok.find(c => c.kind === 'WEAKNESS') || null;
+    },
+
+    /**
+     * 선생님이 배정했고 아직 안 낸 시험 하나: 풀던 것, 마감이 가까운 것, 마감이 없는 것 차례.
+     * urgent = 풀던 것이거나 사흘 안에 마감이라 숙제보다 먼저 보일 것. day는 'YYYY-MM-DD'.
+     */
+    nowExam(me, day) {
+      const rank = e => (e.inProgressAttemptId ? '0' : '1') + (e.closesAt || (e.assignmentId ? '8' : '9'));
+      const e = ((me && me.exams) || []).filter(x => x.inProgressAttemptId || (x.available && !x.attempts))
+        .sort((a, b) => (rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0))[0];
+      if (!e) return null;
+      const row = SC.examRows({ exams: [e] })[0], going = !!e.inProgressAttemptId, done = Math.min(e.answered || 0, e.questionCount);
+      if (going && e.nextNo && SC.naesinScreen(e.kind)) {
+        row.action.label = e.nextNo + '번부터 이어서 풀기';
+        row.action.url += '&at=' + e.nextNo;
+      } else if (!going) row.action.label = '시작하기';
+      return Object.assign(row, { going, percent: going && e.questionCount ? Math.round(done / e.questionCount * 100) : 0,
+        due: day ? SC.dueText(e.closesAt, day) : '', urgent: going || (!!day && !!e.closesAt && SC.daysBetween(day, e.closesAt.slice(0, 10)) <= 3),
+        meta: going && e.answered != null ? done + '문항 풀었어 · ' + (e.questionCount - done) + '문항 남음' : e.questionCount + '문항 · 선생님이 내준 시험' });
+    },
+
+    /** 선생님께 하는 말인가. 맞으면 보낼지 먼저 고르게 한다. */
+    forTeacher(text) {
+      return /선생님|쌤|샘께|샘한테|원장님|학원에 (전해|말해|알려)|가고 있|가는 중|곧 도착|도착해요|늦을/.test(String(text || ''));
+    },
+
+    /** 학생이 한 말에 맞는 숨은 기능 하나. go는 화면, feature는 바로 하는 일. 없으면 null. on(기능) → 켜져 있는가. */
+    suggestFor(text, on) {
+      const t = String(text || '');
+      return SC.SUGGESTIONS.find(s => s.when.test(t) && (!s.key || !on || on(s.key))) || null;
+    },
+    SUGGESTIONS: [
+      { when: /숙제.*(다 ?했|끝냈|끝났)/, label: '숙제 다 했다고 알리기', feature: 'HOMEWORK_DONE', key: 'HOMEWORK' },
+      { when: /등원|하원|학원 ?(에 )?(왔|도착)/, label: '등원·하원 표시하기', feature: 'ATTENDANCE' },
+      { when: /오답/, label: '오답노트 열기', feature: 'WRONG_NOTE_OPEN', key: 'STUDY' },
+      { when: /약점|부족한/, label: '약점 3문제 풀기', feature: 'CHIP_WEAK' },
+      { when: /시험.*(며칠|언제|날짜)|디데이/, label: '시험까지 며칠?', feature: 'CHIP_EXAM_DAYS' },
+      { when: /수행평가/, label: '수행평가 도움 받기', go: 'academy', key: 'COACH' },
+      { when: /프린트|시험 ?범위|학교 자료/, label: '학교 자료 올리기', go: 'academy', key: 'MATERIALS' },
+      { when: /모의고사|내 시험/, label: '내 시험 보기', go: 'study' },
+      { when: /배웠|공부 정리|공부한 거/, label: '오늘 공부 정리하기', go: 'daylog' },
+      { when: /채점|학습 기록|내 기록|출결/, label: '내 학습 기록 보기', go: 'records' },
+      { when: /입시|수시|정시|학생부/, label: '입시 보기', go: 'admissions', key: 'ADMISSIONS' },
+      { when: /챗GPT|챗지피티|제미나이|비서 앱/i, label: '비서 앱 보기', go: 'chief' }
+    ],
+
     /** 사진 미리보기 이름: 한 장이면 「사진」, 여러 장이면 「사진 2/3」. */
     attachLabel(n, total) { return total > 1 ? '사진 ' + n + '/' + total : '사진'; },
     /** 내가 보낸 자료 한 줄: 제목과 상태. */
@@ -30,6 +152,27 @@
       { id: 'PHONE_FOCUS', title: '공부할 때 방해 알림 줄이기', text: '안드로이드: 설정 → 알림 → 방해 금지. 아이폰: 설정 → 집중 모드 → 학습.' },
       { id: 'PHONE_CALENDAR', title: '캘린더에 시험 일정 넣기', text: '시험 날짜를 저장하면 캘린더 파일로 바로 넣을 수 있어.' }
     ],
+
+    /**
+     * 비서 앱 8개(원장 지시 2026-12-22). android·ios는 2026-12-22 두 스토어에서 확인한 공식 앱. note는 공식 약관·앱 설명에 적힌 나이 조건
+     * (확인하지 못한 앱은 비워 두고 목록 위 안내로 대신한다). 조건이 있는 앱은 뒤에 둔다.
+     */
+    ASSISTANTS: [
+      { id: 'gemini', name: '제미나이', good: '구글 일정·메일과 이어지는 일', note: '만 14세부터', android: 'com.google.android.apps.bard', ios: '6477489729' },
+      { id: 'chatgpt', name: '챗GPT', good: '폭넓은 질문·그림 만들기', note: '만 18세 미만은 보호자 허락', android: 'com.openai.chatgpt', ios: '6448311069' },
+      { id: 'modu', name: '모두의 AI', good: '이음큐브 · 단계별 문제 풀이', note: '', android: 'net.daum.moai', ios: '6824723650' },
+      { id: 'pickle', name: '피클', good: '전화·예약 같은 생활 일', note: '', android: 'com.pickle.client', ios: '6795790129' },
+      { id: 'muse', name: '뮤즈', good: '웹에서 찾기·정리', note: '', android: 'com.facebook.aura', ios: '6760173601' },
+      { id: 'grok', name: '그록', good: '질문·조사', note: '', android: 'ai.x.grok', ios: '6670324846' },
+      { id: 'claude', name: '클로드', good: '긴 글 읽기·깊이 생각하기', note: '만 18세부터', android: 'com.anthropic.claude', ios: '6473753684' },
+      { id: 'bud', name: '네이버 버드', good: '네이버 검색·지도·예약', note: '만 19세부터 · 초대받은 사람 먼저', android: 'com.naver.nep', ios: '6838129845' }
+    ],
+    /** 설치 화면 주소: 아이폰·아이패드는 앱스토어, 나머지는 구글 플레이. */
+    installUrl(app, apple) {
+      return apple ? 'https://apps.apple.com/kr/app/id' + app.ios : 'https://play.google.com/store/apps/details?id=' + app.android;
+    },
+    /** 아이패드 사파리는 자신을 맥이라고 알리므로 손가락 터치로 가린다. */
+    isApple(ua, touchPoints) { return /iPhone|iPad|iPod/.test(ua || '') || (/Macintosh/.test(ua || '') && touchPoints > 1); },
 
     /** 연습 문제 답 맞히기: 객관식은 번호(③·3번·(3) 같게), 주관식은 빈칸·$·끝 마침표를 빼고 비교. */
     choiceIndex(s) {
@@ -144,14 +287,32 @@
     },
 
     /** 재원생 앱과 같은 시험·해설 화면 주소(naesin_app.js NA.runUrl·reviewUrl과 같음). */
+    /** 개념 정리 카드의 글(마크다운). [[핵심어]]는 굵게, 표는 표로. */
+    topicText(t) {
+      const clean = s => String(s == null ? '' : s).replace(/\[\[/g, '**').replace(/\]\]/g, '**');
+      const list = rows => (rows || []).map(r => '- ' + clean(r)).join('\n');
+      const table = (t.table || []).filter(r => r.length);
+      return [clean(t.line), list(t.points),
+        table.length ? table.map((r, i) => '| ' + r.map(c => clean(c)).join(' | ') + ' |'
+          + (i ? '' : '\n|' + r.map(() => ' --- |').join(''))).join('\n') : '',
+        t.example ? '**보기** ' + clean(t.example.q) + '\n' + clean(t.example.step) + '\n답 ' + clean(t.example.answer) : '',
+        (t.traps || []).length ? '**자주 틀리는 곳**\n' + list(t.traps) : ''].filter(Boolean).join('\n\n');
+    },
+    /** 배정받은 자료의 보기 단추. 정답이 든 화면은 서버가 시험을 낸 뒤에만 알려 준다. */
+    sheetButtons(s) {
+      const url = '/api/naesintest/app/packs/' + encodeURIComponent(s.packId);
+      return [s.guide ? { label: s.wide ? '해설서 보기' : '해설·정답 보기', url } : null,
+        s.workbook ? { label: '문제지·정답 보기', url: url + '/workbook' } : null].filter(Boolean);
+    },
+    naesinScreen(kind) { return !kind || kind === 'NAESIN' || kind === 'STUDYPACK'; },
     runUrl(kind, attemptId) {
-      const base = !kind || kind === 'NAESIN' ? '/naesintest/app/run' : (kind === 'SAT' ? '/naesintest/app/sat-run' : '/naesintest/app/tp-run');
+      const base = SC.naesinScreen(kind) ? '/naesintest/app/run' : (kind === 'SAT' ? '/naesintest/app/sat-run' : '/naesintest/app/tp-run');
       return base + '?attempt=' + encodeURIComponent(attemptId);
     },
     reviewUrl(kind, attemptId) {
-      return (!kind || kind === 'NAESIN' ? '/naesintest/app/review' : '/naesintest/app/tp-review') + '?attempt=' + encodeURIComponent(attemptId);
+      return (SC.naesinScreen(kind) ? '/naesintest/app/review' : '/naesintest/app/tp-review') + '?attempt=' + encodeURIComponent(attemptId);
     },
-    KIND_LABELS: { NAESIN: '디지털 모의고사', TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT', PREHIGH: '예비고1 모의고사' },
+    KIND_LABELS: { NAESIN: '디지털 모의고사', TOEIC: 'TOEIC', PRACTICE: 'iBT', VOCAB: '어휘', SAT: 'SAT', PREHIGH: '예비고1 모의고사', STUDYPACK: '학원 예상문제' },
     /** 시험 종류 이름. 예비고1 모의고사는 코드(PREHIGH-)로도 알아본다. */
     examLabel(e) {
       if (!e) return '시험';
@@ -173,7 +334,7 @@
         else if (e.assignmentId && !e.available) action = { kind: 'none', label: '응시 기간 외' };
         else action = { kind: 'start', label: e.attempts ? '다시 풀기' : '시험 보기', examCode: e.examCode,
           assignmentId: e.assignmentId || null, examKind: e.kind };
-        rows.push({ title: e.title, meta: meta.join(' · '), action });
+        rows.push({ examCode: e.examCode, title: e.title, meta: meta.join(' · '), action });
       });
       return rows;
     },
@@ -246,10 +407,301 @@
       return history.slice(Math.max(0, history.length - MAX_TURNS));
     },
 
+    /** 로그인이 풀렸을 때. 학생은 받은 링크만 다시 누르면 된다. 넣는 칸은 없다(원장 지시 2026-12-24). */
+    LOGIN_LOST: '학원에서 받은 링크를 한 번 눌러 줘. 바로 들어와져. 링크가 없으면 학원에 「앱 링크 보내 주세요」라고 말해 줘.',
+
+    /** 아이패드 사파리는 자신을 맥으로 알린다(Mobile 표시도 없음). 손가락으로 만지는 맥은 없으니 그때는 아이패드로 본다. */
+    deviceAgent(ua, touchPoints) {
+      const u = String(ua || '');
+      return /Macintosh/i.test(u) && touchPoints > 1 && !/Mobile\//i.test(u) ? u + ' Mobile/iPad' : u;
+    },
+
+    /** 바탕화면 아이콘 안내를 고르는 기기 구분. 이미 아이콘으로 열었으면 'installed'. */
+    installKind(ua, standalone) {
+      const u = String(ua || '');
+      if (standalone) return 'installed';
+      if (/KAKAOTALK/i.test(u)) return 'kakao';
+      if (/iPhone|iPad|iPod/i.test(u) || (/Macintosh/i.test(u) && /Mobile\//i.test(u))) return 'ios';
+      return /Android/i.test(u) ? 'android' : 'other';
+    },
+
+    /** 아이콘 만들기 안내 글. ready = 브라우저가 설치 창을 띄울 준비가 됐는지. */
+    installText(kind, ready) {
+      if (kind === 'ios') return '사파리의 공유 버튼(□↑, 아이폰은 아래쪽·아이패드는 오른쪽 위) → 「홈 화면에 추가」 → 「추가」를 눌러 줘. 직접 눌러야 아이콘이 생겨.';
+      if (kind === 'kakao') return '카카오톡 안에서는 아이콘을 만들 수 없어. 아래 버튼으로 크롬·사파리에서 열어 줘.';
+      if (ready) return '「설치」를 누르면 바탕화면에 아이콘이 생겨. 다음부터는 아이콘만 누르면 돼.';
+      return '브라우저 메뉴(⋮)에서 「홈 화면에 추가」나 「앱 설치」를 눌러 줘.';
+    },
+
+    /**
+     * 말하기 방식. 아이폰·아이패드는 브라우저 음성 인식이 홈 화면 앱·카카오톡에서 막혀 있고 사파리에서도 Siri 설정에 달려 있어
+     * (2026-12-24 학생 두 명) 어디서 열든 녹음을 서버로 보내 글로 바꾼다. 음성 인식이 없는 브라우저도 녹음으로 한다. 둘 다 없으면 'none'.
+     */
+    listenMode(ua, hasSpeech, hasRecorder) {
+      const blocked = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && /Mobile\//i.test(ua));
+      if (hasSpeech && !blocked) return 'speech';
+      return hasRecorder ? 'record' : 'none';
+    },
+
+    /** 마이크 하나로 말하기. status(안내), dictate(녹음) → {text}. listen(단추, 글 칸, onText)을 돌려준다. 학생 앱과 원장용 앱이 같이 쓴다. */
+    mic(status, dictate, words) {
+      const say = Object.assign({ listening: '듣고 있어. 다 말했으면 마이크를 한 번 더 눌러 줘.', writing: '글로 바꾸고 있어…',
+        again: '마이크를 한 번 더 눌러 줘.', error: code => SC.speechError(code) }, words || {});
+      const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const getStream = () => navigator.mediaDevices.getUserMedia({ audio: true });
+      const hasRecorder = Boolean(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+      let listenMode = SC.listenMode(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints), Boolean(Speech), hasRecorder);
+      let listening = null;
+      let taping = null; // 녹음 중인 말 한 번: { finish }
+      let tapeBusy = false; // 마이크를 여는 중이거나 글로 바꾸는 중
+      /** 한 번 누르면 녹음, 다시 누르면 글로 바꾼다. 1분이 지나면 스스로 끝낸다. */
+      const tape = async (button, box, onText) => {
+        if (taping) { taping.finish(); return; }
+        if (tapeBusy) return;
+        tapeBusy = true;
+        const rec = SC.recording(getStream, window.MediaRecorder);
+        const fail = code => { status(say.error(code)); box.focus(); };
+        try { await rec.start(); }
+        catch (e) {
+          tapeBusy = false;
+          const name = (e && e.name) || 'Error';
+          // 학생이 화면 글만 보여 줘도 까닭을 알 수 있게 오류 이름을 붙인다.
+          status(say.error(name === 'NotAllowedError' ? 'denied' : 'unsupported') + ' (' + name + ')');
+          box.focus();
+          return;
+        }
+        button.classList.add('is-on');
+        status(say.listening);
+        const finish = async () => {
+          clearTimeout(limit);
+          taping = null;
+          button.classList.remove('is-on');
+          status(say.writing);
+          try {
+            const blob = await SC.speechFile(await rec.stop(), window.OfflineAudioContext || window.webkitOfflineAudioContext);
+            const got = blob ? await dictate(blob) : null;
+            const text = String((got && got.text) || '').trim();
+            if (!text) { fail('no-speech'); return; }
+            status('');
+            onText(text);
+          } catch (e) { status(e.message || say.error('no-speech')); }
+          finally { tapeBusy = false; }
+        };
+        const limit = setTimeout(finish, 60000);
+        taping = { finish };
+      };
+      const listen = (button, box, onText) => {
+        if (listenMode === 'record') { tape(button, box, onText); return; }
+        const fail = code => {
+          if (hasRecorder && ['service-not-allowed', 'not-allowed', 'unsupported', 'language-not-supported', 'network'].includes(code)) {
+            listenMode = 'record'; // 음성 인식이 막힌 기기는 녹음으로 바꾼다.
+            status(say.again);
+            return;
+          }
+          status(say.error(code)); box.focus();
+        };
+        if (listening) { listening.abort(); listening = null; }
+        try {
+          const rec = new Speech();
+          listening = rec;
+          rec.lang = 'ko-KR';
+          rec.onresult = ev => { status(''); onText(ev.results[0][0].transcript); };
+          rec.onend = () => { if (listening === rec) listening = null; };
+          rec.onerror = ev => { if (ev && ev.error === 'aborted') return; fail(ev && ev.error); };
+          rec.start();
+        } catch (err) { fail('unsupported'); }
+      };
+      return { usable: listenMode !== 'none', listen };
+    },
+
+    /** 이 기기에서 되는 녹음 형식(아이패드는 mp4). 모르면 빈 글 = 브라우저에 맡김. */
+    recordType(Recorder) {
+      return ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => Recorder && Recorder.isTypeSupported && Recorder.isTypeSupported(t)) || '';
+    },
+
+    /** 소리 조각(-1~1)을 16비트 한 채널 WAV로. */
+    wav(samples, rate) {
+      const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+      const word = (at, text) => { for (let i = 0; i < text.length; i++) view.setUint8(at + i, text.charCodeAt(i)); };
+      word(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); word(8, 'WAVEfmt ');
+      view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+      word(36, 'data'); view.setUint32(40, samples.length * 2, true);
+      samples.forEach((v, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
+      return new Blob([view.buffer], { type: 'audio/wav' });
+    },
+
+    /** 사파리 mp4 녹음은 받아쓰기 서버가 거절하는 일이 있어, 녹음한 기기에서 바로 풀어 WAV로 바꾼다. 못 바꾸면 원래 녹음. */
+    async speechFile(blob, Offline) {
+      if (!blob || !/mp4/i.test(blob.type) || !Offline) return blob;
+      try {
+        const bytes = await blob.arrayBuffer();
+        const context = new Offline(1, 1, 16000);
+        const sound = await new Promise((done, failed) => {
+          const waiting = context.decodeAudioData(bytes, done, failed);
+          if (waiting && waiting.then) waiting.then(done, failed);
+        });
+        return sound.length ? SC.wav(sound.getChannelData(0), sound.sampleRate) : blob;
+      } catch (e) { return blob; }
+    },
+
+    /** 녹음 한 번: start() 마이크 열기 → stop() 녹음 전체(없으면 null). 끝나면 마이크를 끈다. */
+    recording(getStream, Recorder) {
+      let rec = null, stream = null, chunks = [];
+      const release = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; rec = null; };
+      return {
+        async start() {
+          stream = await getStream();
+          try {
+            const type = SC.recordType(Recorder);
+            rec = new Recorder(stream, type ? { mimeType: type } : undefined);
+            rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+            rec.start();
+          } catch (e) { release(); throw e; }
+        },
+        stop() {
+          if (!rec) return Promise.resolve(null);
+          return new Promise(done => {
+            const now = rec;
+            now.onstop = () => {
+              const blob = chunks.length ? new Blob(chunks, { type: now.mimeType || chunks[0].type || 'audio/mp4' }) : null;
+              release();
+              done(blob);
+            };
+            now.stop();
+          });
+        }
+      };
+    },
+
+    /** 말하기가 안 될 때 글. 마이크를 허용하지 않았으면 켜는 법을, 아예 안 되면 자판 마이크를 알려 준다. */
+    speechError(code) {
+      if (code === 'denied') return '마이크가 막혀 있어. 설정 앱에서 마이크를 허용하거나, 글 칸을 누르고 자판에 있는 마이크 🎤를 눌러 말하면 돼.';
+      return ['service-not-allowed', 'not-allowed', 'unsupported'].includes(code)
+        ? '여기서는 이 마이크를 쓸 수 없어. 글 칸을 누르고 자판에 있는 마이크 🎤를 눌러 말하면 돼.'
+        : '말을 잘 못 들었어. 다시 눌러 줘.';
+    },
+
+    /** 알림 열쇠(base64url)를 브라우저가 받는 바이트로. */
+    keyBytes(key) {
+      const text = atob(String(key).replace(/-/g, '+').replace(/_/g, '/'));
+      return Uint8Array.from(text, c => c.charCodeAt(0));
+    },
+
+    /** 주고받은 글을 그린다. 내가 보낸 글에는 「지우기」, 학생이 알린 숙제에는 확인 단추. onDelete(id), onCheck(id, 결과). 학생 앱과 원장용 앱이 같이 쓴다. */
+    drawLetters(box, list, onDelete, onCheck) {
+      box.replaceChildren(...list.map(m => {
+        const li = document.createElement('li'), meta = document.createElement('small');
+        li.className = 'sc-msg is-' + (m.mine ? 'me' : 'codi');
+        li.textContent = m.body;
+        if (m.codi) li.prepend(Object.assign(document.createElement('b'), { className: 'sc-letter-who', textContent: '코디' }));
+        meta.className = 'sc-letter-meta';
+        meta.textContent = SC.letterMeta(m);
+        if (m.mine) {
+          const x = document.createElement('button');
+          x.type = 'button'; x.className = 'na-link'; x.textContent = '지우기';
+          x.addEventListener('click', () => { x.disabled = true; onDelete(m.id); });
+          meta.append(' ', x);
+        }
+        li.append(meta);
+        if (onCheck && m.task === 'HOMEWORK' && !m.mine && !m.result) {
+          const row = document.createElement('div');
+          row.className = 'sc-check-row';
+          for (const [result, label] of [['DONE', '확인'], ['PARTIAL', '덜 했음']]) {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'na-btn' + (result === 'DONE' ? '' : ' is-line'); b.textContent = label;
+            b.addEventListener('click', () => { row.querySelectorAll('button').forEach(x => { x.disabled = true; }); onCheck(m.id, result); });
+            row.append(b);
+          }
+          li.append(row);
+        }
+        return li;
+      }));
+      const last = list.length ? String(list[list.length - 1].id) : '';
+      if (box.lastLetter !== last) { box.lastLetter = last; box.scrollTop = box.scrollHeight; } // 새 글이 왔을 때만 맨 아래로
+    },
+
+    /** 코디 얼굴을 눌러 부를 때 보낼 글. 이미 코디를 부른 글은 그대로, 빈칸이면 지금까지의 대화를 보고 돕게 한다. */
+    callCodi(text) {
+      const body = (text || '').trim();
+      return (!body ? '코디야, 지금까지 이야기 보고 도와줘.' : body.includes('코디') ? body : '코디야, ' + body).slice(0, 1000);
+    },
+    /** 글 쓰는 칸 옆 코디 얼굴: 누르면 그 글을 코디에게 묻는 글로 보내고, 답이 올 때까지 몇 번 다시 읽는다. */
+    codiButton(button, input, log, reload, say, words) {
+      const codiLast = () => !!log.querySelector('li:last-child .sc-letter-who');
+      button.addEventListener('click', async () => {
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+          const sent = input.value = SC.callCodi(input.value);
+          input.form.requestSubmit();
+          for (const wait of [2, 3, 4, 6, 10]) {
+            await new Promise(done => setTimeout(done, wait * 1000));
+            if (input.value === sent) { if (input.form.querySelector('.sc-send').disabled) continue; return; } // 보내지 못했다. 까닭은 보내기가 알려 준다.
+            say(words.wait);
+            await reload();
+            if (codiLast()) { say(''); return; }
+          }
+          say(words.none);
+        } finally { button.disabled = false; }
+      });
+    },
+
+    /** 숙제 상태 한 마디. */
+    homeworkState(state, teacher) {
+      return { DOING: teacher ? '하는 중' : '', TOLD: teacher ? '다 했다고 알렸어요' : '선생님께 알렸어', DONE: '확인 끝', PARTIAL: teacher ? '덜 했음' : '조금 더 해 오기' }[state] || '';
+    },
+
+    /** 글 아래 작은 줄: 12월 24일 18:05 · 읽음. */
+    letterMeta(m) {
+      const at = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(m.at || '');
+      return [at ? Number(at[1]) + '월 ' + Number(at[2]) + '일 ' + at[3] : '', m.task === 'HOMEWORK' && m.result ? (m.result === 'DONE' ? '숙제 확인' : m.mine ? '조금 더 해 오기' : '숙제 덜 함') : m.mine && m.read ? '읽음' : ''].filter(Boolean).join(' · ');
+    },
+
+    /** 채점 한 줄: 12월 23일 · 영어 문법 · 37/50. */
+    gradingLine(g) {
+      const d = String(g.date || '').split('-');
+      return [d.length === 3 ? Number(d[1]) + '월 ' + Number(d[2]) + '일' : '', g.subject,
+        g.total == null || g.correct == null ? '' : g.correct + '/' + g.total].filter(Boolean).join(' · ');
+    },
+
+    /** 지난 공부 한 줄: 12월 23일 · 배운 것 · 숙제. */
+    logLine(item) {
+      const d = String(item.date || '').split('-');
+      return [d.length === 3 ? Number(d[1]) + '월 ' + Number(d[2]) + '일' : '', item.learned, item.homework ? '숙제: ' + item.homework : '']
+        .filter(Boolean).join(' · ');
+    },
+
+    /** 오늘 출결 한 줄. */
+    attendanceText(day) {
+      const done = [day && day.checkIn ? '등원 ' + day.checkIn : '', day && day.checkOut ? '하원 ' + day.checkOut : ''].filter(Boolean);
+      return done.join(' · ');
+    },
+
+    /** 주소 조각(#code=ab12-cd34)이나 입력한 글 → 'AB12CD34'. 형식이 틀리면 빈 값(서버 StudentAppCodeService.normalize와 같은 규칙). */
+    loginCode(raw) {
+      const v = String(raw || '').replace(/^#code=/, '').toUpperCase().replace(/[\s-]/g, '');
+      return /^[A-HJ-NP-Z2-9]{8}$/.test(v) ? v : '';
+    },
+
+    /** 아이폰용 주소 조각(#i=학생 링크)에서 링크 열쇠만 꺼낸다. 모양이 다르면 빈 값. */
+    inviteKey(hash) {
+      const m = /^#i=([A-Za-z0-9_-]{43})$/.exec(String(hash || ''));
+      return m ? m[1] : '';
+    },
+
+    /** 「시작하기」 전에 빠진 것(없으면 빈 글). age는 고른 값, 만 14세 미만이면 보호자 확인이 있어야 한다. */
+    consentMissing(age, guardian) {
+      if (!age) return '나이를 골라 줘.';
+      if (age === 'under14' && !guardian) return '만 14세 미만은 보호자가 읽고 아래 동의 칸에 표시해야 시작할 수 있어.';
+      return '';
+    },
+
     /** 오류 응답 → 학생에게 보일 짧은 안내. */
     failureText(status) {
       if (status === 429) return '오늘은 여기까지! 내일 아침에 다시 채워져.';
-      if (status === 401) return '초대 링크로 다시 들어와 줘.';
+      if (status === 401) return SC.LOGIN_LOST;
+      if (status === 402) return '포인트가 모자라. 충전하면 바로 이어서 할 수 있어. 대화는 10포인트, 사진 풀이·어려운 질문은 50포인트, 문제 만들기는 100포인트야.';
       if (status === 503) return '코디가 아직 준비 중이야. 원장님께 알려 줘.';
       if (status === 0) return '인터넷 연결이 잠깐 끊겼어.';
       return '잠깐 문제가 생겼어.';
@@ -346,6 +798,8 @@
   };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = SC; return; }
+  window.StudentCodi = SC;
+  if (!document.querySelector('.sc-main #scHome') && document.body && document.body.dataset.teacher !== undefined) return; // 원장용 앱(/teacher)은 도구만 쓴다
 
   const $ = id => document.getElementById(id);
   let home = null;
@@ -354,7 +808,17 @@
   let deferredInstall = null;
   let pendingRating = null;
 
+  let pendingWrites = 0;
   async function call(path, options) {
+    // Do not unload an unfinished answer or submission when an update arrives.
+    if (!options || !options.method || path === '/events') return request(path, options);
+    pendingWrites++;
+    $('scUpdate').disabled = true;
+    try { return await request(path, options); }
+    finally { $('scUpdate').disabled = --pendingWrites > 0; }
+  }
+
+  async function request(path, options) {
     let res;
     try {
       res = await fetch(API + path, Object.assign({ credentials: 'same-origin' }, options || {}));
@@ -370,6 +834,7 @@
         if (body && body.message) msg = body.message;
         else if (!body && raw && raw.length < 120 && !raw.includes('<')) msg = raw;
       } catch (e) { /* 안내는 기본 문구로 */ }
+      if (home && home.member && res.status === 503) msg = '코디가 잠깐 쉬고 있어. 조금 뒤에 다시 물어봐 줘.';
       const err = new Error(msg); err.status = res.status; throw err;
     }
     return res.status === 204 ? null : res.json();
@@ -383,7 +848,14 @@
     $('scStatus').hidden = !text;
     $('scStatusText').textContent = text || '';
     $('scRetry').hidden = !retry;
+    $('scCharge').hidden = true;
     lastAction = retry || null;
+  }
+
+  /** 답을 못 받았을 때. 한도(429)는 다시 해도 같으니 「다시 시도」를 빼고, 회원 포인트가 모자라면(402) 충전 버튼을 보인다. */
+  function failed(e, again) {
+    status(e.message, e.status === 429 || e.status === 402 ? null : again);
+    $('scCharge').hidden = e.status !== 402;
   }
 
   function report(feature, outcome, latencyMs) {
@@ -396,13 +868,16 @@
     const tab = SC.tabName(name);
     $('scHome').dataset.on = tab;
     document.querySelectorAll('.sc-tab').forEach(b => {
-      if (b.dataset.go === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      if (b.dataset.go === (tab === 'home' ? 'home' : 'more')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
+    if (tab === 'order') { MemberApp.seen(); MemberApp.loadOrders().catch(e => status(e.message)); }
+    if (tab === 'mirror') StudentMirror.open();
+    if (tab === 'letters') $('scLetterLog').scrollTop = $('scLetterLog').scrollHeight; // 가장 새 글부터 보이게
   }
 
-  function addLog(who, text) {
-    // 대화는 홈 탭에 있다: 다른 탭에서 물어도 답이 보이게 홈으로 간다.
-    if (who === 'me' && $('scHome').dataset.on !== 'home') { showTab('home'); window.scrollTo(0, document.body.scrollHeight); }
+  function addLog(who, text, stay) {
+    // 대화는 홈 탭에 있다: 다른 탭에서 물어도 답이 보이게 홈으로 간다. stay = 선생님과 나눈 글을 홈에도 비출 때는 보던 화면에 둔다.
+    if (!stay && who === 'me' && $('scHome').dataset.on !== 'home') { showTab('home'); window.scrollTo(0, document.body.scrollHeight); }
     const li = document.createElement('li');
     li.className = 'sc-msg is-' + who;
     li.textContent = text;
@@ -454,7 +929,7 @@
     const started = Date.now();
     const label = { CHIP_TODAY: '오늘 할 공부', CHIP_PERFORMANCE: '수행평가 도와줘', CHIP_WEAK: '약점 3문제', PHOTO_SOLVE: '📷 사진 풀이',
       SIMILAR_PRACTICE: '🔁 비슷한 문제 3개', PERFORMANCE_DEEP: '🔎 더 깊게 도와줘' }[feature];
-    addLog('me', label || shown || text);
+    addLog('me', feature === 'PHOTO_SOLVE' && shown ? '📷 ' + shown : label || shown || text);
     const wait = addLog('codi', '생각하는 중…');
     const form = new FormData();
     form.append('feature', feature);
@@ -475,16 +950,28 @@
       if (feature === 'PHOTO_SOLVE' && SC.featureOn(home, 'STUDY')) {
         // 이 풀이 하나를 기준으로 만든다(뒤에 다른 문제를 풀어도 섞이지 않게).
         const solved = [{ q: label, a: answer.text }];
-        addNext(wait, '🔁 비슷한 문제 3개', () => ask('SIMILAR_PRACTICE', null, null, null, solved));
+        if (!alone()) addStuck(wait, SC.stuckText(shown, answer.text));
+        addNext(wait, '🔁 비슷한 문제 3개' + (home.member ? ' · 100포인트' : ''), () => ask('SIMILAR_PRACTICE', null, null, null, solved));
       }
+      const found = /^ASK_/.test(feature) && !turns && SC.suggestFor(text, key => (key === 'HOMEWORK' ? now.homework : SC.featureOn(home, key)));
+      if (found) addNext(wait, found.label, () => { if (found.go) openView(found.go); else runFeature(found.feature); });
       showLimit(answer.usedToday, answer.dailyLimit);
+      MemberApp.show(answer.member);
       return true;
     } catch (e) {
       wait.remove();
       if (e.status === 0) report(feature, 'FAIL', Date.now() - started);
-      status(e.message, e.status === 429 ? null : () => ask(feature, text, photo, shown, turns));
+      failed(e, () => ask(feature, text, photo, shown, turns));
       return false;
     }
+  }
+
+  /** 풀이를 봐도 모르겠을 때 한 번 누르면 선생님의 「다음 수업 준비」에 올라간다. 누르지 않은 대화는 선생님께 보이지 않는다. */
+  function addStuck(box, text) {
+    const b = addNext(box, '다음 수업에 물어보기', async () => {
+      try { await call('/messages/stuck', json('POST', { text })); b.textContent = '선생님께 남겼어'; status(''); return true; }
+      catch (e) { status(e.message); return false; }
+    });
   }
 
   // 학생 도구 카드(내 모의고사·학습 자료 링크, 휴대폰 카드). 저장하지 않고 방금 받은 답에만 붙는다.
@@ -523,6 +1010,7 @@
     btn.addEventListener('click', async () => { btn.disabled = true; if (!(await run())) btn.disabled = false; });
     row.appendChild(btn);
     after.appendChild(row);
+    return btn;
   }
 
   function addPractice(card, fromNote) {
@@ -710,9 +1198,10 @@
         wait.appendChild(row);
       }
       showLimit(r.usedToday, r.dailyLimit);
+      MemberApp.show(r.member);
     } catch (e) {
       wait.remove();
-      status(e.message, e.status === 429 ? null : () => askAdmissions(text, year));
+      failed(e, () => askAdmissions(text, year));
     }
   }
 
@@ -726,8 +1215,89 @@
     if (start + 5 < list.length) addNext($('scLog').lastElementChild, '다음 5문제', () => { openWrongNotes(start + 5); return true; });
   }
 
+  /** 개념 정리 카드. O·X의 답은 학생이 고른 뒤에 보여 준다. */
+  function addTopic(t) {
+    const li = document.createElement('li');
+    li.className = 'sc-msg is-codi sc-tool sc-topic';
+    const box = document.createElement('details');
+    box.innerHTML = '<summary>📘 ' + SC.esc(t.title) + '<small>' + SC.esc(t.unit) + '</small></summary>';
+    const body = document.createElement('div');
+    showAnswer(body, SC.topicText(t));
+    box.appendChild(body);
+    (t.ox || []).forEach(o => {
+      const q = document.createElement('div');
+      q.className = 'sc-topic-ox';
+      const text = document.createElement('div');
+      showAnswer(text, 'O·X ' + o.text);
+      const row = document.createElement('div');
+      row.className = 'sc-chips';
+      [true, false].forEach(v => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'sc-chip'; b.textContent = v ? 'O' : 'X';
+        b.addEventListener('click', () => {
+          row.querySelectorAll('button').forEach(x => { x.disabled = true; });
+          b.setAttribute('aria-pressed', 'true');
+          const res = document.createElement('div');
+          showAnswer(res, (v === o.right ? '⭕ 맞았어' : '❌ 정답은 ' + (o.right ? 'O' : 'X')) + '\n' + (o.why || ''));
+          q.appendChild(res);
+        });
+        row.appendChild(b);
+      });
+      q.append(text, row);
+      box.appendChild(q);
+    });
+    li.appendChild(box);
+    if (t.practice) {
+      const link = document.createElement('a');
+      link.className = 'na-btn is-line sc-small';
+      link.href = '/naesintest/app/practice?topic=' + encodeURIComponent(t.practice);
+      link.textContent = '이 단원 코디와 연습';
+      li.appendChild(link);
+    }
+    $('scLog').appendChild(li);
+    li.scrollIntoView({ block: 'nearest' });
+  }
+
+  function addSheetCard(card) {
+    const li = document.createElement('li');
+    li.className = 'sc-msg is-codi sc-tool';
+    li.innerHTML = '<p>' + SC.esc(card.summary) + '</p>';
+    const row = document.createElement('div');
+    row.className = 'sc-row sc-tool-actions';
+    SC.sheetButtons(card.sheet).forEach(b => addButton(row, b.label, () => openSheet(b.url, card.sheet), true));
+    li.appendChild(row);
+    $('scLog').appendChild(li);
+    li.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** 해설서·문제지를 앱 안에서 연다(닫기 단추로 돌아온다). 영어 자료는 인쇄 폭(751px)이라 화면에 맞춰 줄이고 「크게」로 키운다. */
+  function openSheet(url, sheet) {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'sc-sheet';
+    dlg.innerHTML = '<div class="sc-sheet-bar"><b>' + SC.esc(sheet.title) + '</b></div><div class="sc-sheet-view"><iframe title="자료"></iframe></div>';
+    const bar = dlg.firstChild, view = dlg.lastChild, frame = view.firstChild;
+    let big = false;
+    const fit = () => {
+      view.style.overflow = big ? 'auto' : 'hidden'; // 맞춤 화면은 자료 안에서만 넘긴다
+      const scale = sheet.wide && !big ? Math.min(1, view.clientWidth / 760) : 1;
+      frame.style.width = sheet.wide ? Math.max(760, view.clientWidth / scale) + 'px' : '100%';
+      frame.style.height = view.clientHeight / scale + 'px';
+      frame.style.transform = 'scale(' + scale + ')';
+    };
+    if (sheet.wide) addButton(bar, '크게', e => { big = !big; e.currentTarget.textContent = big ? '화면에 맞춤' : '크게'; fit(); }, true);
+    addButton(bar, '닫기', () => dlg.close());
+    dlg.addEventListener('close', () => { window.removeEventListener('resize', fit); dlg.remove(); });
+    window.addEventListener('resize', fit);
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    fit();
+    frame.src = url;
+  }
+
   function addToolCard(card) {
     if (card.type === 'PRACTICE') { addPractice(card); return; }
+    if (card.type === 'STUDY_TOPIC') { addTopic(card.topic || {}); return; }
+    if (card.type === 'STUDY_SHEET') { addSheetCard(card); return; }
     const buttons = SC.cardButtons(card, intentsReady());
     if (!buttons.length && card.type !== 'PHONE_ACTION') return;
     const li = document.createElement('li');
@@ -792,8 +1362,11 @@
   }
 
   let lastLeftPct = null;
+  /** 학원 없이 혼자 쓰는 회원인가. 학원에 연결한 회원은 무료 횟수와 포인트는 회원처럼, 화면은 재원생처럼 쓴다. */
+  const alone = () => !!home.member && !home.connected;
+
   function showLimit(used, max, leftPct) {
-    if (!max) return;
+    if (!max || home.member) return; // 회원 학생은 남은 무료 횟수를 대화창 아래에 보인다
     if (typeof leftPct === 'number') lastLeftPct = leftPct;
     const left = lastLeftPct === null ? '' : ' · 오늘 몫 ' + lastLeftPct + '% 남음';
     $('scLimit').textContent = '오늘 ' + used + ' / ' + max + '번 썼어' + left + ' (재원생 무료)';
@@ -914,10 +1487,11 @@
       const r = await call('/compare', json('POST', req.body));
       showAnswer($('scCmpReport'), r.report);
       showLimit(r.usedToday, r.dailyLimit);
+      MemberApp.show(r.member);
       out.scrollIntoView({ block: 'nearest' });
     } catch (e) {
       out.hidden = true;
-      status(e.message, e.status === 429 ? null : compare);
+      failed(e, compare);
     } finally {
       $('scCmpGo').disabled = false;
     }
@@ -1015,12 +1589,28 @@
     }
   }
 
+  // 지금 할 것: 읽어 온 것을 모아 두고 하나만 보인다. 처음에는 다 읽은 뒤에 그려서 칸이 바뀌며 깜빡이지 않게 한다.
+  let stuckHomework = null; // 숙제 칸의 「막힌 문제 찍기」로 찍는 중인 숙제
+  const now = { ready: false, at: 0, shown: '' };
+  function setNow(part) { Object.assign(now, part); renderNow(); }
+  function renderNow() {
+    if (!now.ready) return;
+    const queue = SC.nowQueue(now);
+    if (now.shown !== queue.join()) { now.shown = queue.join(); now.at = 0; } // 할 일이 달라지면 다시 맨 앞부터
+    const at = queue.length ? now.at % queue.length : 0;
+    document.querySelectorAll('#scNow [data-now]').forEach(n => { n.hidden = n.dataset.now !== queue[at]; });
+    $('scNowNext').hidden = queue.length < 2;
+    if (queue.length > 1) $('scNowNext').textContent = '이다음: ' + SC.nowTitle(queue[(at + 1) % queue.length], now) + ' ›';
+  }
+
+  function hiddenCards() {
+    try { return JSON.parse(sessionStorage.getItem('scHidden') || '[]'); } catch (e) { return []; }
+  }
+
   function renderCards(cards) {
-    const ul = $('scCards');
-    ul.innerHTML = '';
-    let hidden = [];
-    try { hidden = JSON.parse(sessionStorage.getItem('scHidden') || '[]'); } catch (e) { hidden = []; }
-    (cards || []).filter(c => !hidden.includes(c.kind)).forEach(c => {
+    const ul = $('scCards'), c = SC.nowCard(cards, home.daysLeft, hiddenCards());
+    ul.replaceChildren();
+    if (c) {
       const li = document.createElement('li');
       li.className = 'na-card sc-card';
       li.innerHTML = '<div class="sc-row"><b>' + SC.esc(c.title) + '</b>'
@@ -1028,33 +1618,67 @@
         + '<p>' + SC.esc(c.body) + '</p>'
         + (c.action ? '<button type="button" class="na-btn sc-small">' + SC.esc(c.action.label) + '</button>' : '');
       li.querySelector('.sc-x').addEventListener('click', () => {
-        hidden.push(c.kind);
-        try { sessionStorage.setItem('scHidden', JSON.stringify(hidden)); } catch (e) { /* 저장 못 해도 숨김 */ }
-        li.remove();
+        try { sessionStorage.setItem('scHidden', JSON.stringify(hiddenCards().concat(c.kind))); } catch (e) { /* 저장 못 해도 숨김 */ }
         report('BRIEF_HIDE', 'OK');
+        setNow({ card: null });
       });
       const go = li.querySelector('.na-btn');
       if (go) go.addEventListener('click', () => { report('BRIEF_OPEN', 'OK'); runFeature(c.action.feature); });
       ul.appendChild(li);
-    });
+    }
+    setNow({ card: c });
   }
 
   // 내 시험: 원장님이 배정한 시험(TestPrep 세트·디지털 모의고사)과 최근 제출 기록. 풀기는 기존 학생 앱 시험 화면을 연다.
+  let examsLoad = 0;
   async function loadExams() {
+    const turn = ++examsLoad; // 겹쳐 부르면 마지막 응답만 그린다(같은 시험이 두 번 보이지 않게).
+    const ul = $('scExams'), state = $('scExamState');
+    ul.replaceChildren();
+    $('scExamsBox').hidden = true;
+    state.textContent = '배정된 시험을 확인하고 있어요.';
+    state.hidden = false;
     let me;
     try {
-      const res = await fetch('/api/naesintest/app/me', { credentials: 'same-origin' });
-      if (!res.ok) return;
+      const res = await fetch('/api/naesintest/app/me', { credentials: 'same-origin', cache: 'no-store' });
+      if (turn !== examsLoad) return;
+      if (res.status === 401) { state.textContent = SC.LOGIN_LOST; return; }
+      if (!res.ok) throw new Error();
       me = await res.json();
-    } catch (e) { return; }
-    const ul = $('scExams');
-    ul.innerHTML = '';
+      if (turn !== examsLoad) return;
+    } catch (e) {
+      if (turn !== examsLoad) return;
+      state.textContent = '시험 목록을 불러오지 못했어요. ';
+      addButton(state, '다시 불러오기', loadExams);
+      return;
+    }
+    const next = SC.nowExam(me, today());
+    if (next) {
+      $('scNowExamKind').textContent = next.going ? '하던 것' : '오늘 할 일';
+      $('scNowExamDue').textContent = next.due;
+      $('scNowExamMeta').textContent = next.meta;
+      $('scNowExamBar').hidden = !next.percent;
+      $('scNowExamBar').firstElementChild.style.width = next.percent + '%';
+      $('scNowExam').textContent = next.title;
+      $('scNowExamGo').textContent = next.action.label;
+      $('scNowExamGo').onclick = () => openExam(next.action);
+    }
+    setNow({ exam: next });
+    let sheets = [];
+    try { // 자료 목록을 못 읽어도 시험 목록은 그대로 보인다
+      const res = await fetch('/api/naesintest/app/packs', { credentials: 'same-origin', cache: 'no-store' });
+      if (res.ok) sheets = await res.json();
+    } catch (e) { /* 자료 단추만 빠진다 */ }
+    if (turn !== examsLoad) return;
+    state.textContent = '아직 배정된 시험이 없어요.';
     SC.examRows(me).forEach(row => {
       const li = document.createElement('li');
       li.className = 'na-card sc-card';
       li.innerHTML = '<b>' + SC.esc(row.title) + '</b><p>' + SC.esc(row.meta) + '</p>';
       if (row.action.kind === 'none') li.insertAdjacentHTML('beforeend', '<p class="sc-tip">' + SC.esc(row.action.label) + '</p>');
       else addButton(li, row.action.label, () => openExam(row.action));
+      sheets.filter(s => s.examCode === row.examCode).forEach(s =>
+        SC.sheetButtons(s).forEach(b => addButton(li, b.label, () => openSheet(b.url, s), true)));
       ul.appendChild(li);
     });
     SC.resultRows(me).forEach(row => {
@@ -1066,6 +1690,7 @@
       ul.appendChild(li);
     });
     $('scExamsBox').hidden = !ul.children.length;
+    state.hidden = !!ul.children.length;
   }
 
   async function openExam(action) {
@@ -1084,8 +1709,12 @@
     if (feature === 'PHOTO_SOLVE') { $('scPhoto').click(); return; }
     if (feature === 'WRONG_NOTE_OPEN') { openWrongNotes(); return; }
     if (feature === 'CHIP_EXAM_DAYS') { examDays(); return; }
+    if (feature === 'HOMEWORK_DONE') { showTab('home'); $('scHomeworkDone').click(); return; }
+    if (feature === 'ATTENDANCE') { openView('home'); now.at = 0; setNow({ asked: true }); return; }
     ask(feature);
   }
+
+  function openView(name) { showTab(name); window.scrollTo(0, 0); }
 
   function examDays() {
     const text = SC.examDaysText(home.callName, home.daysLeft, home.examTitle);
@@ -1122,10 +1751,62 @@
     });
   }
 
+  /** 비서 앱 8개: 누르면 공식 스토어의 그 앱 설치 화면이 열린다(이미 있으면 스토어에 「열기」가 보인다). 설치는 학생이 직접 한다. */
+  function renderAssistants() {
+    const apple = SC.isApple(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints), navigator.maxTouchPoints);
+    const ul = $('scAssistantList');
+    SC.ASSISTANTS.forEach(app => {
+      const li = document.createElement('li');
+      li.innerHTML = '<a class="sc-assistant" target="_blank" rel="noopener"><b>' + SC.esc(app.name) + '</b><span>' + SC.esc(app.good) + '</span>'
+        + (app.note ? '<small>' + SC.esc(app.note) + '</small>' : '') + '<em>설치하기</em></a>';
+      const a = li.querySelector('a');
+      a.href = SC.installUrl(app, apple);
+      a.addEventListener('click', () => report('PHONE_ASSISTANT', 'OK'));
+      ul.appendChild(li);
+    });
+  }
+
+  let inviteKey = '';
+
+  function installKind() {
+    const standalone = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+    return SC.installKind(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints), !!standalone);
+  }
+
+  /** 바탕화면 아이콘 만들기: 들어오자마자 맨 위에 보인다. 브라우저 규칙상 마지막 「설치」는 학생이 누른다. */
+  function showInstall() {
+    const kind = installKind();
+    $('scInstall').hidden = kind === 'installed' || kind === 'other' && !deferredInstall;
+    $('scInstallText').textContent = SC.installText(kind, !!deferredInstall);
+    $('scInstallBtn').hidden = !deferredInstall && kind !== 'kakao';
+    $('scInstallBtn').textContent = kind === 'kakao' ? '크롬·사파리로 열기' : '설치';
+  }
+
+  async function install() {
+    if (installKind() === 'kakao') { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(inviteKey ? location.origin + '/s/' + inviteKey : location.href); return; }
+    if (!deferredInstall) return;
+    const asked = deferredInstall;
+    deferredInstall = null;
+    asked.prompt();
+    await asked.userChoice.catch(() => null);
+    showInstall();
+  }
+
+  /** 브라우저마다 로그인이 따로라, 어느 브라우저에서 만든 아이콘이든 코드 없이 들어가지게 아이콘이 학생 링크로 열리게 설치 정보를 바꾼다. */
+  function linkAppleIcon() {
+    let key = SC.inviteKey(location.hash);
+    try {
+      if (key) sessionStorage.setItem('scInviteKey', key); else key = SC.inviteKey('#i=' + sessionStorage.getItem('scInviteKey'));
+    } catch (e) { /* 저장이 막혀도 이번 화면에서는 쓴다 */ }
+    if (SC.inviteKey(location.hash)) window.history.replaceState(null, '', location.pathname + location.search);
+    inviteKey = key;
+    if (key) document.querySelector('link[rel="manifest"]').href = `/s/${key}.webmanifest`;
+  }
+
   async function openStep(id) {
-    if (id === 'PHONE_HOME' && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; return; }
-    if (id === 'PHONE_NOTIFY' && 'Notification' in window) { await Notification.requestPermission(); return; }
-    if (id === 'PHONE_FOCUS' && /Android/i.test(navigator.userAgent)) {
+    if (id === 'PHONE_HOME' && deferredInstall) { install(); return; }
+    if (id === 'PHONE_NOTIFY' && 'Notification' in window) { if (!$('scPushBtn').dataset.on) await togglePush(); return; }
+    if (id === 'PHONE_FOCUS' && /Android/i.test(SC.deviceAgent(navigator.userAgent, navigator.maxTouchPoints))) {
       location.href = 'intent:#Intent;action=android.settings.ZEN_MODE_SETTINGS;end';
       return;
     }
@@ -1139,8 +1820,8 @@
       return;
     }
     if (id === 'PHONE_ASSISTANT') {
-      // TODO(#1640): CodiAssistantCatalog가 main에 들어오면 home.assistants의 「설치하기」 링크를 여기서 연다.
-      status((home.assistants || []).length ? '' : '비서 앱 목록은 곧 열려요. 원장님 안내를 기다려 줘.');
+      showTab('chief');
+      $('scAssistants').scrollIntoView({ block: 'start' });
       return;
     }
     status('위 안내대로 휴대폰 설정에서 해 줘.');
@@ -1176,7 +1857,28 @@
     } catch (e) { /* 목록만 못 보임 */ }
   }
 
+  /** 선생님이 문제를 보낸 학생에게만 「코디와 연습」을 보인다. */
+  async function showPractice() {
+    try {
+      const res = await fetch('/api/naesintest/app/practice', { credentials: 'same-origin' });
+      $('scPractice').hidden = !res.ok;
+      const next = res.ok ? SC.nowPractice(await res.json()) : null;
+      if (next) {
+        $('scNowPractice').textContent = next.title;
+        $('scNowPracticeMeta').textContent = next.unit + ' · 선생님이 보낸 연습';
+        $('scNowPracticeGo').textContent = next.state === 'ING' ? '이어서 풀기' : next.due > 0 ? '다시 풀어 보기' : '시작하기';
+        $('scNowPracticeGo').href = '/naesintest/app/practice?topic=' + encodeURIComponent(next.id);
+      }
+      setNow({ practice: next });
+    } catch (e) { /* 연결이 안 되면 숨긴 채로 둔다 */ }
+  }
+
   function render() {
+    document.body.classList.toggle('is-connected', !!home.connected);
+    $('scConnected').hidden = !home.connected;
+    $('scConnectedName').textContent = home.connected || '';
+    document.body.classList.toggle('is-member', alone()); // 회원 학생에게는 학원 기록이 있어야 하는 칸을 보이지 않는다
+    MemberApp.show(home.member);
     $('scHello').textContent = home.callName + '의 공부 비서';
     $('scUsageNotice').textContent = home.usageNotice || '';
     $('scFootNotice').textContent = home.usageNotice || '';
@@ -1190,7 +1892,10 @@
     // 원장이 학생별로 끈 기능은 화면에서 숨긴다(서버도 막는다).
     const wrong = $('scWrongNote');
     if (wrong) wrong.hidden = !SC.featureOn(home, 'STUDY');
-    loadExams();
+    $('scAcademyUrl').hidden = !home.academyUrl;
+    if (home.academyUrl) $('scAcademyUrl').href = home.academyUrl;
+    now.exams = loadExams();
+    now.drills = showPractice();
     askFromLink();
     showLimit(home.usedToday, home.dailyLimit, home.todayLeftPct);
     $('scExamTitle').value = home.examTitle || '';
@@ -1228,37 +1933,364 @@
   }
   if ($('scUpdate')) {
     $('scUpdate').addEventListener('click', () => location.reload());
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(); loadAttendance(); loadLetters(); } });
     setInterval(checkUpdate, 15 * 60 * 1000);
+    setInterval(() => { if (document.visibilityState === 'visible') loadLetters(); }, 20000); // 켜 둔 채로도 선생님 글이 뜨게(원장용 앱과 같은 간격)
+  }
+
+  /** 받은 첫 화면 정보(home)로 화면 전체를 그린다. 처음 동의한 직후에도 같은 길로 모든 탭을 채운다. */
+  /** 알림을 쓸 수 있는 휴대폰에만 보인다(아이폰은 홈 화면 아이콘으로 연 앱만). */
+  async function showPush() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+    $('scPush').hidden = false;
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = Notification.permission === 'granted' && reg && await reg.pushManager.getSubscription();
+    // 형제가 같이 쓰는 휴대폰: 지금 로그인한 학생이 켠 알림일 때만 켜진 것으로 본다.
+    const on = sub && (await call('/push/message', json('POST', { endpoint: sub.endpoint }))).mine;
+    $('scPushBtn').textContent = on ? '숙제 알림 끄기' : '🔔 숙제 알림 켜기';
+    $('scPushBtn').dataset.on = on ? '1' : '';
+  }
+
+  async function turnOnPush() {
+    const reg = await navigator.serviceWorker.ready;
+    const had = await reg.pushManager.getSubscription();
+    const sub = had || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: SC.keyBytes((await call('/push/key')).key) });
+    try { await call('/push', json('POST', { endpoint: sub.endpoint })); }
+    catch (e) { if (!had) await sub.unsubscribe(); throw e; }
+  }
+
+  /**
+   * 학생이 따로 켜지 않아도 알림이 켜지게 한다. 휴대폰의 「허용」은 사람이 한 번 눌러야 하므로 등원·하원·공부 정리를 누를 때 묻는다(askPush).
+   * 학생이 스스로 껐거나(scPushOff), 이 휴대폰에서 이미 다른 학생이 켠 알림은 건드리지 않는다.
+   */
+  async function autoPush() {
+    try {
+      if ($('scPush').hidden || localStorage.getItem('scPushOff')) return;
+      if (Notification.permission !== 'granted') return;
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (!reg || await reg.pushManager.getSubscription()) return;
+      await turnOnPush();
+      await showPush();
+    } catch (e) { /* 알림이 안 켜져도 하던 일은 그대로 한다. 버튼으로 다시 켤 수 있다 */ }
+  }
+
+  /** 허용 창에 답할 때까지만(길어도 15초) 기다리고, 등록은 뒤에서 한다 — 알림 때문에 등원·공부 정리가 막히지 않게. */
+  async function askPush() {
+    if ($('scPush').hidden || localStorage.getItem('scPushOff')) return;
+    if (Notification.permission === 'default') {
+      status('숙제가 나오면 알려 줄게. 「허용」을 눌러 줘.');
+      try { await Promise.race([Notification.requestPermission(), new Promise(done => setTimeout(done, 15000))]); }
+      catch (e) { /* 묻지 못하는 휴대폰 */ }
+      status('');
+    }
+    autoPush();
+  }
+
+  async function togglePush() {
+    const button = $('scPushBtn');
+    button.disabled = true;
+    status('');
+    try {
+      if (!button.dataset.on && await Notification.requestPermission() !== 'granted') {
+        throw new Error('휴대폰 설정에서 코디 알림을 허용한 뒤 다시 눌러 줘.');
+      }
+      if (button.dataset.on) {
+        const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+        if (sub) { await call('/push', json('DELETE', { endpoint: sub.endpoint })); await sub.unsubscribe(); }
+        localStorage.setItem('scPushOff', '1');
+      } else {
+        await turnOnPush();
+        localStorage.removeItem('scPushOff');
+      }
+    } catch (e) { status(e.message); }
+    finally { button.disabled = false; showPush().catch(() => {}); }
+  }
+
+  /** 내 거울: 공부 탭 카드와 홈의 「다시 볼 유형」. 못 읽으면 카드 없이 다른 화면은 그대로 쓴다. */
+  function loadMirror() {
+    StudentMirror.load({
+      price: home.member ? 100 : 0,
+      gradeName: SC.gradeName(home.grade),
+      show: () => openView('mirror'),
+      practice: SC.featureOn(home, 'STUDY') ? type => ask('SIMILAR_PRACTICE', type, null, null, []) : null,
+      onDue: due => { $('scNowMirror').textContent = due.length ? StudentMirror.dueText(due) : ''; setNow({ mirror: due.length > 0 }); }
+    }).catch(() => { /* 다음에 열 때 다시 읽는다 */ });
+  }
+
+  async function loadRecords() {
+    try {
+      const book = await call('/records');
+      const el = (tag, text) => { const n = document.createElement(tag); n.textContent = text || ''; return n; };
+      const graded = book.gradings || [], attended = book.attendance || [];
+      $('scRecordsNone').hidden = !!(graded.length || attended.length);
+      $('scTalkBox').hidden = $('scGradingBox').hidden = !graded.length;
+      $('scAttendBox').hidden = !attended.length;
+      if (graded.length) $('scTalkWhen').textContent = '최근 채점: ' + SC.gradingLine(graded[0]);
+      $('scGradingList').replaceChildren(...graded.map(g => {
+        const box = el('details'), items = el('ul');
+        box.className = 'sc-graded';
+        items.append(...(g.wrong || []).map(w => {
+          const li = el('li');
+          li.append(el('b', [w.no, w.topic].filter(Boolean).join(' · ')), el('p', w.reason));
+          return li;
+        }));
+        box.append(el('summary', SC.gradingLine(g)), el('p', g.material), (g.wrong || []).length ? items : el('p', g.total != null && g.correct === g.total ? '모두 맞았어!' : '틀린 문항 기록이 없어. 선생님께 물어봐 줘.'));
+        return box;
+      }));
+      $('scAttendList').replaceChildren(...attended.map(a => el('li', [a.date, a.label, a.time].filter(Boolean).join(' '))));
+    } catch (e) { /* 기록은 다음에 */ }
+  }
+
+  async function talkGrading() {
+    const button = $('scTalk'), label = button.textContent;
+    button.disabled = true; button.textContent = '채점한 것 보는 중…';
+    status('');
+    try {
+      $('scTalkText').textContent = (await call('/records/coach', { method: 'POST' })).text;
+      $('scTalkResult').hidden = false;
+      $('scTalkVoice').hidden = !('speechSynthesis' in window);
+    } catch (e) { status(e.message, talkGrading); }
+    finally { button.disabled = false; button.textContent = label; }
+  }
+
+  /** 읽는 중에 다시 누르면 멈춘다. */
+  function speakGrading() {
+    if (speechSynthesis.speaking) { speechSynthesis.cancel(); return; }
+    const say = new SpeechSynthesisUtterance($('scTalkText').textContent);
+    say.lang = 'ko-KR';
+    speechSynthesis.speak(say);
+  }
+
+  let logId = null;
+
+  function showLog(item, message) {
+    logId = item.id;
+    $('scDayLogDone').textContent = message;
+    $('scDayLogLearned').value = item.learned || '';
+    $('scDayLogHomework').value = item.homework || '';
+    $('scDayLogResult').hidden = false;
+  }
+
+  async function loadLogs() {
+    try {
+      const items = (await call('/study-log')).items || [];
+      $('scDayLogPast').hidden = !items.length;
+      setNow({ logged: items.some(item => item.date === today()) });
+      $('scDayLogList').replaceChildren(...items.map(item => {
+        const li = document.createElement('li');
+        li.textContent = SC.logLine(item);
+        return li;
+      }));
+    } catch (e) { /* 지난 기록은 다음에 */ }
+  }
+
+  async function sendLog() {
+    const text = $('scDayLogText').value.trim();
+    const files = Array.from($('scDayLogPhotos').files || []);
+    if (!text && !files.length) { status('오늘 공부한 것을 찍거나 말해 줘.'); return; }
+    if (files.length > 5) { status('사진은 한 번에 5장까지 보낼 수 있어.'); return; }
+    const body = new FormData();
+    if (text) body.append('text', text);
+    files.forEach(f => body.append('photos', f));
+    const send = $('scDayLogSend');
+    const locked = [send, $('scDayLogText'), $('scDayLogPhotos'), $('scDayLogMic'), $('scDayLogFix')];
+    locked.forEach(x => { x.disabled = true; }); send.textContent = '정리하는 중…';
+    status('');
+    try {
+      await askPush();
+      showLog(await call('/study-log', { method: 'POST', body }), '정리해서 저장했어! 틀린 곳이 있으면 고쳐 줘.');
+      $('scDayLogText').value = ''; $('scDayLogPhotos').value = ''; showThumbs('scDayLogPhotos', 'scDayLogThumbs');
+      loadLogs();
+    } catch (e) { status(e.message, sendLog); }
+    finally { locked.forEach(x => { x.disabled = false; }); send.textContent = '정리해 줘'; }
+  }
+
+  async function fixLog() {
+    try {
+      showLog(await call('/study-log/' + logId, json('PUT', { learned: $('scDayLogLearned').value, homework: $('scDayLogHomework').value })), '고쳐서 저장했어!');
+      loadLogs();
+    } catch (e) { status(e.message); }
+  }
+
+  /** 선생님과 이야기: 앱을 열거나 돌아올 때 새로 읽는다. */
+  const saved = (key, value) => {
+    try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { /* 저장소가 막힌 브라우저 */ }
+    return value === undefined ? null : value;
+  };
+  const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+  // 홈 대화창 하나에 코디 답과 오늘 선생님과 나눈 글을 함께 보인다. 아직 확인하지 않은 글은 위 카드에만 둔다.
+  let letters = [];
+  const inChat = new Map();
+  function showInChat() {
+    const show = SC.chatLetters(letters, today(), now.letter && now.letter.id);
+    inChat.forEach((li, id) => { if (!show.some(m => m.id === id)) { li.remove(); inChat.delete(id); } });
+    show.filter(m => !inChat.has(m.id)).forEach(m => {
+      const li = addLog(m.mine ? 'me' : 'codi', m.body, true);
+      li.append(Object.assign(document.createElement('small'), { className: 'sc-letter-meta', textContent: m.mine ? '선생님께 보냄' : m.codi ? '코디 · 선생님도 봐요' : '선생님' }));
+      inChat.set(m.id, li);
+    });
+  }
+  function drawLetters(list) {
+    SC.drawLetters($('scLetterLog'), list, id => call('/messages/' + id, { method: 'DELETE' }).then(drawLetters).catch(e => status(e.message)));
+    const fresh = SC.newLetter(list, saved('scSeen' + (home.noteKey || '')));
+    $('scLetterNew').textContent = fresh ? fresh.body : '';
+    letters = list;
+    setNow({ letter: fresh });
+    showInChat();
+  }
+  function seenLetter() {
+    if (!now.letter) return;
+    saved('scSeen' + (home.noteKey || ''), String(now.letter.id));
+    setNow({ letter: null });
+    showInChat();
+  }
+  function loadLetters() {
+    if (!home || !home.consented || alone()) return null;
+    return Promise.all([
+      call('/messages').then(drawLetters).catch(() => { /* 다음에 다시 읽는다 */ }),
+      call('/messages/homework').then(showHomework).catch(() => { /* 다음에 다시 읽는다 */ })
+    ]);
+  }
+  const LETTER_HINT = '학원 선생님이 봐. 글은 학원에 보관돼';
+  const sendLetter = body => call('/messages', json('POST', { body })).then(drawLetters);
+
+  /** 선생님 글에 「답하기」를 누른 동안: 다음 글 하나는 묻지 않고 바로 선생님께 간다. */
+  let toTeacher = false;
+  function answering(on) {
+    toTeacher = on;
+    $('scText').placeholder = on ? '선생님께 답하기' : '적거나 말해 봐';
+    $('scToTeacher').hidden = !on;
+    $('scCompHint').hidden = on;
+  }
+  async function answerTeacher(text) {
+    answering(false);
+    try { await sendLetter(text); status(''); }
+    catch (e) { $('scText').value = text; answering(true); status(e.message); }
+  }
+
+  /** 선생님께 하는 말 같으면 보낼지 먼저 고르게 한다. 고르기 전에는 어디에도 보내지 않는다. */
+  function offerTeacher(text, feature) {
+    const mine = addLog('me', text), box = addLog('codi', '선생님께 보낼까? 글은 학원에 보관돼.'), row = document.createElement('div');
+    row.className = 'sc-row';
+    addButton(row, '선생님께 보내기', async () => {
+      row.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      try { await sendLetter(text); mine.remove(); box.remove(); status(''); }
+      catch (e) { status(e.message); row.querySelectorAll('button').forEach(b => { b.disabled = false; }); }
+    });
+    addButton(row, '코디에게 묻기', () => { mine.remove(); box.remove(); ask(feature, text); }, true);
+    box.appendChild(row);
+    box.scrollIntoView({ block: 'nearest' });
+  }
+
+  // 「하는 중」은 오늘 하루만 접어 둔다. 내일이면 다시 묻는다.
+  const doingKey = h => [today(), h.date, h.text].join('|');
+  function showHomework(h) {
+    $('scHomeworkText').textContent = h.text || '';
+    $('scHomeworkWhen').textContent = SC.homeworkWhen(h.date, today());
+    $('scHomeworkState').textContent = h.text && h.state ? '숙제 ' + h.text + ' · ' + SC.homeworkState(h.state) : '';
+    setNow({ homework: h.text && !h.state && saved('scDoing') !== doingKey(h) ? h : null });
+  }
+
+  /** 앱을 켜 둔 채 날이 바뀌어도 오늘 것만 보이게, 화면에 돌아올 때마다 다시 읽는다. */
+  function loadAttendance() {
+    return home && home.consented && !alone() ? call('/attendance').then(showAttendance).catch(() => { /* 다음에 다시 읽는다 */ }) : null;
+  }
+
+  function showAttendance(day) {
+    $('scNowDone').textContent = SC.attendanceText(day);
+    document.querySelectorAll('[data-attendance]').forEach(b => {
+      b.disabled = false;
+      b.hidden = (b.dataset.attendance === 'CHECK_IN') === !!day.checkIn;
+    });
+    setNow({ classDay: day.classDay, checkIn: day.checkIn, checkOut: day.checkOut, asked: false });
+  }
+
+  async function markAttendance(button) {
+    const label = button.textContent;
+    button.disabled = true;
+    await askPush();
+    if (!window.confirm('지금 「' + label + '」으로 표시할까?')) { button.disabled = false; return; }
+    try { showAttendance(await call('/attendance', json('POST', { eventType: button.dataset.attendance }))); }
+    catch (e) { button.disabled = false; status(e.message); }
+  }
+
+  function showHome() {
+    render();
+    showWrongCount();
+    if (!home.consented) return;
+    Promise.all(alone() ? [now.exams, now.drills] : [loadAttendance(), loadLetters(), loadLogs(), now.exams, now.drills]).then(() => { now.ready = true; renderNow(); });
+    now.member = alone();
+    if (home.member) MemberApp.loadOrders(order => setNow({ order })).catch(() => { /* 의뢰 칸을 열면 다시 읽는다 */ });
+    if (!alone()) loadRecords();
+    loadMirror();
+    if (!alone()) showPush().then(autoPush).catch(() => {});
+    if (SC.featureOn(home, 'ADMISSIONS')) loadNews();
+    $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
+    $('scCoach').hidden = !SC.featureOn(home, 'COACH');
+    // 원장이 끈 기능의 탭은 숨긴다. 앱은 늘 홈에서 연다.
+    $('scTabAdmissions').hidden = !SC.featureOn(home, 'ADMISSIONS');
+    $('scTabAcademy').hidden = $('scMaterials').hidden && $('scCoach').hidden;
+    const from = document.querySelector('.sc-tile[data-go="' + $('scHome').dataset.on + '"]');
+    if (from && from.hidden) showTab('home');
+    if (!$('scMaterials').hidden) loadMaterials();
+    report('HOME', 'OK');
   }
 
   async function load() {
     try {
-      home = await call('/home');
-      render();
-      showWrongCount();
-      if (home.consented && SC.featureOn(home, 'ADMISSIONS')) loadNews();
-      if (home.consented) {
-        $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
-        $('scCoach').hidden = !SC.featureOn(home, 'COACH');
-        // 원장이 끈 기능의 탭은 숨긴다. 앱은 늘 홈(사진 찍기)에서 연다.
-        $('scTabAdmissions').hidden = !SC.featureOn(home, 'ADMISSIONS');
-        $('scTabAcademy').hidden = $('scMaterials').hidden && $('scCoach').hidden;
-        const shown = document.querySelector('.sc-tab[data-go="' + $('scHome').dataset.on + '"]');
-        if (!shown || shown.hidden) showTab('home');
-        if (!$('scMaterials').hidden) loadMaterials();
-      }
-      if (home.consented) report('HOME', 'OK');
+      const mine = await call('/home');
+      if (mine.member && !(await MemberApp.sameMember(mine.member))) { MemberApp.enter(load); return; }
+      if (mine.moved) { await call('/academy', { method: 'POST' }); return load(); } // 원장님이 받은 뒤 처음 연 때: 학원 자리로 옮겨 탄다
+      home = mine;
+      showHome();
     } catch (e) {
-      status(e.status === 401 ? '원장님이 보낸 초대 링크로 다시 들어와 줘.' : e.message, e.status === 401 ? null : load);
+      if (e.status === 401) {
+        // 로그인이 풀린 재원생에게는 전처럼 받은 링크를 안내한다.
+        if (await MemberApp.enter(load)) status('F2R 학원 학생은 ' + SC.LOGIN_LOST);
+        return;
+      }
+      status(e.message, load);
     }
   }
 
+  /** 예전에 나눠 준 QR(#code=…)로 열면 그대로 들어가게 한다. */
+  async function loginByCode(raw) {
+    const code = SC.loginCode(raw);
+    if (!code) { $('scStatusText').textContent = '코드는 8글자야(예: AB12-CD34).'; return; }
+    try {
+      const res = await fetch('/api/naesintest/app/login', Object.assign({ credentials: 'same-origin' }, json('POST', { code })));
+      if (!res.ok) { $('scStatusText').textContent = SC.LOGIN_LOST; return; }
+      try { sessionStorage.removeItem('scInviteKey'); } catch (e) { /* 다른 학생 링크로 아이콘이 만들어지지 않게 지운다 */ }
+      inviteKey = '';
+      status('');
+      await load();
+    } catch (e) { $('scStatusText').textContent = SC.failureText(0); }
+  }
+
+  async function boot() {
+    const code = /^#code=/.test(location.hash) ? location.hash : '';
+    wire();
+    if (code) window.history.replaceState(null, '', location.pathname + location.search); // 코드를 주소창에 남기지 않는다
+    await load();
+    if (code) await loginByCode(code);
+  }
+
   function wire() {
-    document.querySelectorAll('.sc-tab').forEach(b => b.addEventListener('click', () => { showTab(b.dataset.go); window.scrollTo(0, 0); }));
-    $('scTypeFocus').addEventListener('click', () => { $('scText').focus(); $('scText').scrollIntoView({ block: 'center' }); });
+    document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => openView(b.dataset.go)));
+    $('scDisconnect').addEventListener('click', async () => {
+      if (!window.confirm(home.connected + ' 연결을 끊을까?')) return;
+      try { await call('/academy', { method: 'DELETE' }); location.reload(); } catch (e) { status(e.message); }
+    });
+    $('scNowNext').addEventListener('click', () => { now.at++; renderNow(); });
+    $('scLetterSeen').addEventListener('click', seenLetter);
+    $('scToTeacher').addEventListener('click', () => { answering(false); $('scText').focus(); });
+    $('scLetterReply').addEventListener('click', () => {
+      if (!now.letter) return;
+      seenLetter(); answering(true); $('scText').focus();
+    });
     // 코디 비서실장 칸: 이미 있는 기능을 그대로 부른다(보내기·저장은 학생이 직접).
-    $('scChiefHandoff').addEventListener('click', () => { $('scHandoff').click(); $('scHandoff').scrollIntoView({ block: 'center' }); });
+    renderAssistants();
+    $('scChiefHandoff').addEventListener('click', () => { showTab('home'); $('scHandoff').click(); });
     $('scChiefCompare').addEventListener('click', () => {
       showTab('study');
       $('scCompare').open = true;
@@ -1269,7 +2301,7 @@
     $('scMatForm').addEventListener('submit', ev => { ev.preventDefault(); sendMaterials(); });
     $('scMatPhotos').addEventListener('change', () => showThumbs('scMatPhotos', 'scMatThumbs'));
     $('scCoachPhoto').addEventListener('change', () => showThumbs('scCoachPhoto', 'scCoachThumbs'));
-    document.querySelectorAll('textarea.sc-comp-text').forEach(t => t.addEventListener('input', () => autoGrow(t)));
+    document.querySelectorAll('textarea.sc-comp-text, #scIdeaText').forEach(t => t.addEventListener('input', () => autoGrow(t)));
     // 입시 질문 칸: 엔터로 보내고 Shift+엔터는 줄바꿈(Claude 앱과 같음). 한글 조합 중 엔터는 무시.
     $('scAdmText').addEventListener('keydown', ev => {
       if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $('scAdmForm').requestSubmit(); }
@@ -1289,18 +2321,63 @@
       $('scAdmText').value = '';
       askAdmissions(text);
     });
-    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
+    $('scDayLogForm').addEventListener('submit', ev => { ev.preventDefault(); sendLog(); });
+    $('scDayLogPhotos').addEventListener('change', () => showThumbs('scDayLogPhotos', 'scDayLogThumbs'));
+    $('scDayLogFix').addEventListener('click', fixLog);
+    $('scHomeworkDone').addEventListener('click', async e => {
+      e.target.disabled = true;
+      try {
+        showHomework(await call('/messages/homework', { method: 'POST' })); drawLetters(await call('/messages')); status('');
+        $('scNowDone').textContent = '선생님께 알렸어';
+      } catch (err) { status(err.message); }
+      finally { e.target.disabled = false; }
+    });
+    $('scHomeworkStuck').addEventListener('click', () => { runFeature('PHOTO_SOLVE'); stuckHomework = now.homework && now.homework.text; });
+    $('scHomeworkDoing').addEventListener('click', async e => {
+      const h = now.homework;
+      if (!h) return;
+      e.target.disabled = true;
+      try { await sendLetter('숙제 하는 중이에요: ' + h.text); saved('scDoing', doingKey(h)); showHomework(h); $('scNowDone').textContent = '선생님께 알렸어'; status(''); }
+      catch (err) { status(err.message); }
+      finally { e.target.disabled = false; }
+    });
+    $('scLetterForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const body = $('scLetterText').value.trim(), button = e.target.querySelector('.sc-send');
+      if (!body || button.disabled) return;
+      button.disabled = true;
+      try { await sendLetter(body); $('scLetterText').value = ''; status(''); }
+      catch (err) { status(err.message); }
+      finally { button.disabled = false; }
+    });
+    SC.codiButton($('scLetterCodi'), $('scLetterText'), $('scLetterLog'), async () => loadLetters(), t => { $('scLetterHint').textContent = t || LETTER_HINT; },
+      { wait: '코디가 읽고 있어…', none: '지금은 코디가 답하지 못했어. 선생님께는 갔어' });
+    try { $('scTeacherBack').hidden = !localStorage.getItem('scTeacher'); } catch (e) { /* 저장소가 막힌 브라우저 */ }
+    $('scPushBtn').addEventListener('click', togglePush);
+    $('scTalk').addEventListener('click', talkGrading);
+    $('scTalkVoice').addEventListener('click', speakGrading);
+    linkAppleIcon();
+    document.querySelectorAll('[data-attendance]').forEach(b => b.addEventListener('click', () => markAttendance(b)));
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; showInstall(); });
+    window.addEventListener('appinstalled', () => {
+      deferredInstall = null;
+      $('scInstallText').textContent = '아이콘을 만들었어! 이제 바탕화면의 「학원 코디」를 누르면 바로 들어와.';
+      $('scInstallBtn').hidden = true;
+    });
+    $('scInstallBtn').addEventListener('click', install);
+    showInstall();
     $('scRetry').addEventListener('click', () => { const again = lastAction; status(''); if (again) again(); });
     document.querySelectorAll('input[name="scAge"]').forEach(r => r.addEventListener('change', () => {
       $('scGuardianRow').hidden = r.value !== 'under14' || !r.checked;
     }));
     $('scConsentBtn').addEventListener('click', async () => {
       const age = document.querySelector('input[name="scAge"]:checked');
-      if (!age) { status('나이를 골라 줘.'); return; }
+      const missing = SC.consentMissing(age && age.value, $('scGuardian').checked);
+      if (missing) { status(missing); $('scStatus').scrollIntoView({ block: 'center' }); return; }
       try {
         home = await call('/consent', json('POST', { age14Plus: age.value === '14plus', guardianConfirmed: $('scGuardian').checked }));
         status('');
-        render();
+        showHome();
       } catch (e) { status(e.message); }
     });
     document.querySelectorAll('[data-feature]').forEach(b => b.addEventListener('click', () => runFeature(b.dataset.feature)));
@@ -1309,7 +2386,9 @@
     $('scPhoto').addEventListener('change', e => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
-      if (file) ask('PHOTO_SOLVE', null, file);
+      const homework = stuckHomework;
+      stuckHomework = null;
+      if (file) ask('PHOTO_SOLVE', null, file, homework);
     });
     $('scPhoto').addEventListener('cancel', () => report('PHOTO_SOLVE', 'ABANDON', Date.now() - photoOpened));
     $('scAskForm').addEventListener('submit', e => {
@@ -1317,19 +2396,19 @@
       const text = $('scText').value.trim();
       if (!text) return;
       $('scText').value = '';
-      ask($('scText').dataset.voice ? 'ASK_VOICE' : 'ASK_TYPED', text);
+      const feature = $('scText').dataset.voice ? 'ASK_VOICE' : 'ASK_TYPED';
       delete $('scText').dataset.voice;
+      if (toTeacher) answerTeacher(text); else if (!alone() && SC.forTeacher(text)) offerTeacher(text, feature); else ask(feature, text);
     });
-    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (Speech) {
+    const mic = SC.mic(status, blob => call('/dictation', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }));
+    const listen = mic.listen;
+    if (mic.usable) {
+      $('scDayLogMic').hidden = false;
+      $('scDayLogMic').addEventListener('click', () => listen($('scDayLogMic'), $('scDayLogText'), t => { $('scDayLogText').value = ($('scDayLogText').value + ' ' + t).trim(); }));
+      $('scLetterMic').hidden = false;
+      $('scLetterMic').addEventListener('click', () => listen($('scLetterMic'), $('scLetterText'), t => { $('scLetterText').value = ($('scLetterText').value + ' ' + t).trim(); }));
       $('scMic').hidden = false;
-      $('scMic').addEventListener('click', () => {
-        const rec = new Speech();
-        rec.lang = 'ko-KR';
-        rec.onresult = ev => { $('scText').value = ev.results[0][0].transcript; $('scText').dataset.voice = '1'; $('scAskForm').requestSubmit(); };
-        rec.onerror = () => status('말을 잘 못 들었어. 다시 눌러 줘.');
-        rec.start();
-      });
+      $('scMic').addEventListener('click', () => listen($('scMic'), $('scText'), t => { $('scText').value = t; $('scText').dataset.voice = '1'; $('scAskForm').requestSubmit(); }));
     }
     $('scExamForm').addEventListener('submit', async e => {
       e.preventDefault();
@@ -1345,6 +2424,7 @@
         const brief = await call('/handoff');
         $('scHandoffText').textContent = brief.text;
         $('scHandoffBox').hidden = false;
+        $('scHandoffBox').scrollIntoView({ block: 'nearest' });
       } catch (e) { status(e.message, () => $('scHandoff').click()); }
     });
     $('scHandoffNo').addEventListener('click', () => { $('scHandoffBox').hidden = true; report('HANDOFF', 'ABANDON'); });
@@ -1367,6 +2447,7 @@
       try {
         await call('/ideas', json('POST', { kind: $('scIdeaKind').value, text: $('scIdeaText').value, rating: pendingRating }));
         $('scIdeaText').value = '';
+        autoGrow($('scIdeaText'));
         pendingRating = null;
         status('고마워! 원장님이 보고 반영하면 「내가 한 기여」에 떠.');
         loadMine();
@@ -1378,10 +2459,10 @@
       catch (e) { status(e.message); }
     });
     $('scDelete').addEventListener('click', async () => {
-      if (!confirm('내 사용 기록과 제안을 지울까? 학원 통계 숫자는 남아.')) return;
+      if (!confirm('내 사용 기록과 제안을 지울까? 학원 통계 숫자와 이미 회의방에 올라간 의견은 남아.')) return;
       try { await call('/records', { method: 'DELETE' }); status('지웠어.'); loadMine(); } catch (e) { status(e.message); }
     });
-    document.querySelector('[data-feature-link]').addEventListener('click', () => report('EXAM_APP', 'OK'));
+    document.querySelectorAll('[data-feature-link]').forEach(a => a.addEventListener('click', () => report('EXAM_APP', 'OK')));
     $('scGuideClose').addEventListener('click', () => { guideSeen(true); $('scGuide').hidden = true; });
     $('scCompare').addEventListener('toggle', () => { if ($('scCompare').open) renderCompareSend(); });
     $('scCmpGo').addEventListener('click', compare);
@@ -1410,5 +2491,5 @@
     }, over);
   }
 
-  document.addEventListener('DOMContentLoaded', () => { wire(); load(); });
+  document.addEventListener('DOMContentLoaded', boot);
 })();

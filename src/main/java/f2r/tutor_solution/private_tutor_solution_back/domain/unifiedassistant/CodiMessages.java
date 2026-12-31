@@ -82,9 +82,14 @@ class CodiMessages implements AutoCloseable {
    * 순서가 턴마다 같아 캐시 앞부분이 유지된다. 마지막 도구에 캐시 지점을 둔다.
    */
   static List<BetaToolUnion> tools(CodiAgentMcp.Turn turn) {
+    return tools(turn, true);
+  }
+
+  /** web=false: 공급자가 요청을 거절했을 때 웹 검색·웹 읽기만 빼고 다시 묻는다(2026-12-26 실사용). */
+  static List<BetaToolUnion> tools(CodiAgentMcp.Turn turn, boolean web) {
     var out = new ArrayList<BetaToolUnion>();
-    out.add(BetaToolUnion.ofWebSearchTool20260318(BetaWebSearchTool20260318.builder().maxUses(CodiLimits.WEB_USES).build()));
-    out.add(BetaToolUnion.ofWebFetchTool20260318(BetaWebFetchTool20260318.builder().maxUses(CodiLimits.WEB_USES)
+    if (web) out.add(BetaToolUnion.ofWebSearchTool20260318(BetaWebSearchTool20260318.builder().maxUses(CodiLimits.WEB_USES).build()));
+    if (web) out.add(BetaToolUnion.ofWebFetchTool20260318(BetaWebFetchTool20260318.builder().maxUses(CodiLimits.WEB_USES)
         .citations(BetaCitationsConfigParam.builder().enabled(true).build()).build()));
     out.add(BetaToolUnion.ofBetaTool(phoneTool()));
     if (turn == null) return out;
@@ -140,6 +145,11 @@ class CodiMessages implements AutoCloseable {
     this.client = client;
     this.deep = deep;
     this.clock = clock;
+  }
+
+  /** Claude를 부를 열쇠가 있는가. */
+  boolean available() {
+    return client != null;
   }
 
   /**
@@ -210,26 +220,31 @@ class CodiMessages implements AutoCloseable {
 
   MessageCreateParams request(List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn,
       String userContent, String model) {
+    return request(history, question, photos, turn, userContent, model, true);
+  }
+
+  private MessageCreateParams request(List<Exchange> history, String question, CodiGradingPhotos photos, CodiAgentMcp.Turn turn,
+      String userContent, String model, boolean web) {
     var cache = BetaCacheControlEphemeral.builder().build();
     var system = systemBlocks(turn != null);
     var b = MessageCreateParams.builder().model(model).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
         .thinking(BetaThinkingConfigAdaptive.builder().build()).systemOfBetaTextBlockParams(system);
     // 캐시 지점은 요청당 4개까지다(시스템·도구·요약·최근 답). 도구 앞부분은 마지막 도구 묶음 한 곳에서 함께 캐시된다.
     if (turn != null) b.addBeta("mcp-client-2025-11-20").mcpServers(servers(turn));
-    b.tools(tools(turn));
+    b.tools(tools(turn, web));
     // 자동 압축 요약은 맨 앞(시스템 바로 뒤)에 두고 캐시해, 요약이 바뀌기 전까지 앞부분이 그대로 재사용된다.
     boolean summarized = !history.isEmpty() && CodiCompaction.LABEL.equals(history.getFirst().question());
     for (int n = 0; n < history.size(); n++) {
       var exchange = history.get(n);
-      if (exchange.images().isEmpty()) b.addUserMessage(exchange.question());
+      if (exchange.images().isEmpty()) b.addUserMessage(said(exchange.question(), NO_WORDS));
       else {
         // 지난 턴 사진: 그 턴 자리에 그대로 둔다. 앞부분이 바뀌지 않으므로 마지막 답의 캐시 지점까지 함께 캐시된다.
         var earlier = new ArrayList<BetaContentBlockParam>();
         for (var p : exchange.images()) earlier.add(imageBlock(p.bytes(), p.mediaType().asString(), false));
-        earlier.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(exchange.question()).build()));
+        earlier.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(said(exchange.question(), NO_WORDS)).build()));
         b.addUserMessageOfBetaContentBlockParams(earlier);
       }
-      var reply = BetaTextBlockParam.builder().text(exchange.answer());
+      var reply = BetaTextBlockParam.builder().text(said(exchange.answer(), NO_ANSWER));
       if (summarized && n == 0 || photos == null && n + 1 == history.size()) reply.cacheControl(cache);
       b.addAssistantMessageOfBetaContentBlockParams(
           List.of(BetaContentBlockParam.ofText(reply.build())));
@@ -239,7 +254,7 @@ class CodiMessages implements AutoCloseable {
       for (var p : photos.items()) {
         blocks.add(imageBlock(p.bytes(), p.mediaType().asString(), blocks.size() + 1 == photos.items().size()));
       }
-    blocks.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(userContent).build()));
+    blocks.add(BetaContentBlockParam.ofText(BetaTextBlockParam.builder().text(said(userContent, NO_WORDS)).build()));
     return b.addUserMessageOfBetaContentBlockParams(blocks).build();
   }
 
@@ -317,6 +332,14 @@ class CodiMessages implements AutoCloseable {
     return withinContext(history, question, photos, turn, preview, userContent, phoneReady, model);
   }
 
+  /** 단추만 누른 차례·코디가 먼저 올린 결과는 사용자 말이 비어 있다. Claude는 빈 말이 하나라도 있으면 대화 전체를 거절한다(2026-12-26 실사용). */
+  static final String NO_WORDS = "(말 없이 이어진 차례)";
+  static final String NO_ANSWER = "(답 없이 끝난 차례)";
+
+  static String said(String text, String empty) {
+    return text == null || text.isBlank() ? empty : text;
+  }
+
   private static ResponseStatusException notConfigured(String model) {
     CodiFailureLog.warn(503, "config", "not_configured", CodiFailureLog.Call.before("Claude", model), null, null, null);
     return new CodiFailureLog.Logged("코디 AI 연결을 확인해 주세요.");
@@ -346,6 +369,9 @@ class CodiMessages implements AutoCloseable {
   /** 도구 결과까지 넣으면 끝내 넘칠 때 마지막으로 도구 없이 답할 때 붙이는 한 줄. */
   static final String WITHOUT_TOOLS_NOTE = "\n\n(F2R·Wiki 도구 결과가 한 번에 읽을 수 있는 분량을 넘어, 이번 답은 도구 없이"
       + " 위 내용으로 합니다. 답 끝에 이 점과, 시험 하나나 문항 범위처럼 범위를 좁혀 다시 말하면 도구 자료까지 대조한다는 것을 한 줄로 알려 주세요.)";
+  /** 도구가 붙은 요청이 거절돼 도구 없이 답할 때 붙이는 한 줄. 기록·조회를 한 것처럼 말하지 않게 한다. */
+  static final String REJECTED_NOTE = "\n\n(지금은 F2R·Wiki 도구를 쓸 수 없습니다. 학원 자료를 찾거나 기록해야 하는 일이면 지금은 할 수 없다고"
+      + " 한 줄로 알리고, 그 밖의 질문은 아는 대로 답해 주세요.)";
   /** 이번 사진이 이만큼 이상이면 처음부터 한 장씩 먼저 읽어 요약한 뒤 그 글로 분석한다(넘침 예방). */
   static final int PARTS_FROM = 5;
   /** 사진 읽기를 동시에 몇 개까지 보낼지. */
@@ -376,10 +402,20 @@ class CodiMessages implements AutoCloseable {
       return withinContext(history, question, null, turn, preview, userContent + read, phoneReady, model);
     }
     boolean noted = false;
+    boolean web = true;
     while (true) {
-      var params = request(history, question, photos, turn, userContent, model);
+      var params = request(history, question, photos, turn, userContent, model, web);
       try {
         return receive(params, turn, preview, phoneReady, model);
+      } catch (ModelFailure refused) {
+        // 답을 시작하기 전에 요청이 거절되면 웹 도구를 빼고, 그래도 거절되면 F2R·Wiki 도구 없이 답한다.
+        if (!refused.rejected) throw refused;
+        if (web) web = false;
+        else if (turn != null) {
+          turn.restart();
+          turn = null;
+          userContent += REJECTED_NOTE;
+        } else throw refused;
       } catch (ContextFull overflow) {
         if (overflow.continued && turn != null) turn.restart();
         var smaller = smaller(history, overflow.continued);
@@ -556,7 +592,7 @@ class CodiMessages implements AutoCloseable {
         if (turn != null && !stop.equals(BetaStopReason.REFUSAL)) {
           var groups = turn.takeGradingPhotos();
           if (!groups.isEmpty()) {
-            params = withGradingImages(params.toBuilder().addMessage(response.toParam()).build(), groups, model);
+            params = withGradingImages(params.toBuilder().addMessage(sendBack(response)).build(), groups, model);
             text.setLength(0);
             continued = true;
             continue;
@@ -586,7 +622,7 @@ class CodiMessages implements AutoCloseable {
             // 값이 맞지 않으면(방 이름 없음·연락처·학원 자료 포함 등) 모델이 걸린 말을 보고 다시 쓰거나 원장에게 묻게 한다. 기기에는 아무것도 넘기지 않는다.
             var result = BetaToolResultBlockParam.builder().toolUseId(use.id()).isError(true)
                 .content(rejected.getMessage()).build();
-            params = params.toBuilder().addMessage(response.toParam())
+            params = params.toBuilder().addMessage(sendBack(response))
                 .addUserMessageOfBetaContentBlockParams(List.of(BetaContentBlockParam.ofToolResult(result))).build();
             text.setLength(0);
             continued = true;
@@ -595,7 +631,7 @@ class CodiMessages implements AutoCloseable {
         }
         if (!stop.equals(BetaStopReason.PAUSE_TURN) && !stop.equals(BetaStopReason.MAX_TOKENS))
           throw new Incomplete("stop_" + stop.asString());
-        var next = params.toBuilder().addMessage(response.toParam());
+        var next = params.toBuilder().addMessage(sendBack(response));
         if (stop.equals(BetaStopReason.MAX_TOKENS)) next.addUserMessage("앞 답변이 끊긴 곳부터 이어 주세요.");
         params = next.build();
         continued = true;
@@ -611,7 +647,8 @@ class CodiMessages implements AutoCloseable {
       String type = error.path("type").asText(body == null ? "" : body.path("type").asText(""));
       String request = e.headers().values("request-id").stream().findFirst().orElse(null);
       if (CodiQuota.claudeExhausted(code)) throw CodiQuota.exhausted("Claude", code, call, type, request);
-      throw new ModelFailure(code, turn != null, call, type, request, e);
+      if (e.statusCode() == 400) LOG.warn("Codi model rejected reason={}", safeReason(detail));
+      throw new ModelFailure(code, turn != null, call, type, request, e, e.statusCode() == 400 && !continued && !code.endsWith("_mcp_connection"));
     } catch (com.anthropic.errors.AnthropicIoException e) {
       throw new ModelFailure("provider_connection", turn != null, call,
           CodiFailureLog.timedOut(e) ? "provider_timeout" : "io", null, e);
@@ -619,6 +656,71 @@ class CodiMessages implements AutoCloseable {
       throw new ModelFailure("incomplete_response", turn != null, call,
           e instanceof Incomplete incomplete ? incomplete.kind : null, null, e);
     }
+  }
+
+  /** 이어서 물을 때 되돌려 보내는 앞 답. 값이 없는 도구 호출은 스트림에서 input이 빠진 채 모여 그대로 보내면 거절되므로 빈 값 {}을 채운다. */
+  static BetaMessageParam sendBack(BetaMessage response) {
+    java.util.function.UnaryOperator<com.anthropic.core.JsonValue> filled =
+        input -> com.anthropic.core.JsonValue.from(CodiPhonePlanner.args(input));
+    return response.toBuilder().content(response.content().stream().map(block ->
+        block.toolUse().map(use -> BetaContentBlock.ofToolUse(use.toBuilder().input(filled.apply(use._input())).build()))
+            .or(() -> block.mcpToolUse().map(use -> BetaContentBlock.ofMcpToolUse(use.toBuilder().input(filled.apply(use._input())).build())))
+            .or(() -> block.serverToolUse().map(use -> BetaContentBlock.ofServerToolUse(use.toBuilder().input(filled.apply(use._input())).build())))
+            .orElse(block)).toList()).build().toParam();
+  }
+
+  /** 코디 시험지 한 문제(CodiExam). 실제 코디와 같은 시스템 글·도구 정의를 쓰고, 도구 결과는 desk가 준다. */
+  CodiExam.Solved exam(String model, String context, CodiExam.Question question, List<Map<String, Object>> tools, CodiExam.Desk desk) {
+    if (client == null) throw notConfigured(model);
+    var cache = BetaCacheControlEphemeral.builder().build();
+    var b = MessageCreateParams.builder().model(model).maxTokens(CodiLimits.DEEP_OUTPUT_TOKENS)
+        .thinking(BetaThinkingConfigAdaptive.builder().build())
+        .systemOfBetaTextBlockParams(List.of(
+            BetaTextBlockParam.builder().text(system(CLAUDE, true)).cacheControl(cache).build(),
+            BetaTextBlockParam.builder().text(context).build()))
+        .tools(tools.stream().map(t -> BetaToolUnion.ofBetaTool(localTool(t))).toList());
+    for (var past : question.exchanges()) b.addUserMessage(past.question()).addAssistantMessage(past.answer());
+    var params = b.addUserMessage(question.question()).build();
+    var calls = new ArrayList<CodiExam.Call>();
+    var tokens = new ArrayList<CodiExam.Tokens>();
+    long began = System.nanoTime();
+    String text = "";
+    for (int round = 0; round < CodiExam.ROUNDS; round++) {
+      var accumulator = BetaMessageAccumulator.create();
+      try (var stream = client.beta().messages().createStreaming(params)) {
+        stream.stream().forEach(accumulator::accumulate);
+      }
+      var response = accumulator.message();
+      var usage = response.usage();
+      tokens.add(new CodiExam.Tokens(usage.inputTokens(), usage.outputTokens(), usage.cacheReadInputTokens().orElse(0L),
+          usage.cacheCreationInputTokens().orElse(0L)));
+      text = response.content().stream().flatMap(block -> block.text().stream()).map(BetaTextBlock::text)
+          .collect(java.util.stream.Collectors.joining());
+      var uses = response.content().stream().flatMap(block -> block.toolUse().stream()).toList();
+      if (uses.isEmpty()) break;
+      var results = new ArrayList<BetaContentBlockParam>();
+      for (var use : uses) {
+        Map<String, Object> args = CodiPhonePlanner.args(use._input());
+        calls.add(new CodiExam.Call(use.name(), args));
+        results.add(BetaContentBlockParam.ofToolResult(
+            BetaToolResultBlockParam.builder().toolUseId(use.id()).content(desk.result(use.name(), args)).build()));
+      }
+      params = params.toBuilder().addMessage(sendBack(response)).addUserMessageOfBetaContentBlockParams(results).build();
+    }
+    return new CodiExam.Solved(calls, text, tokens, (System.nanoTime() - began) / 1_000_000);
+  }
+
+  /** 거절 이유에서 개인정보가 될 수 있는 것(한글 글, 주소, 메일, 숫자열, 열쇠 같은 긴 글자)을 뺀 영어 문장만 남긴다. */
+  static String safeReason(String detail) {
+    String text = detail.replaceAll("\\S+(://|@)\\S+", "*").replaceAll("[^\\x20-\\x7E]+", "*");
+    var out = new StringBuilder();
+    for (String word : text.split(" +")) {
+      boolean name = word.matches("[\\W]*[a-z0-9]+([_.-][a-z0-9]+)*[\\W]*");
+      boolean secret = word.length() > 48 || word.length() > 20 && !name || word.matches(".*\\d{9,}.*") || word.contains("sk-");
+      out.append(secret ? "*" : word).append(' ');
+    }
+    String safe = out.toString().strip();
+    return safe.length() > 300 ? safe.substring(0, 300) : safe;
   }
 
   // Provider validation errors can quote a prompt or a credential. Expose only fixed categories.
@@ -642,14 +744,22 @@ class CodiMessages implements AutoCloseable {
 
   static final class ModelFailure extends ResponseStatusException {
     final String code;
+    /** 답을 시작하기 전에 공급자가 요청 자체를 거절했는가(400). 도구를 줄여 다시 물을 수 있다. */
+    final boolean rejected;
     ModelFailure(String code, boolean withMcp) {
       this(code, withMcp, null, null, null, null);
     }
 
     /** call·detail·request·cause: 실패 한 줄(CodiFailureLog)에만 쓰인다. 화면 문구·code 는 그대로다. */
     ModelFailure(String code, boolean withMcp, CodiFailureLog.Call call, String detail, String request, Throwable cause) {
+      this(code, withMcp, call, detail, request, cause, false);
+    }
+
+    ModelFailure(String code, boolean withMcp, CodiFailureLog.Call call, String detail, String request, Throwable cause,
+        boolean rejected) {
       super(HttpStatus.BAD_GATEWAY, "코디 답변을 완료하지 못했습니다.");
       this.code = code;
+      this.rejected = rejected;
       CodiFailureLog.warn(502, withMcp ? "mcp" : "general", code, call, detail, request, cause);
     }
   }

@@ -19,6 +19,131 @@ class CodiAgentMcpTest {
   final CodiAgentMcp bridge = new CodiAgentMcp(oauth, gateway, access, json, Clock.systemUTC());
 
   @Test
+  void givenHandOnAnotherPhoneAndIphoneShared_whenReadingScreen_thenIphoneIsSeenAndHandIsNotAsked() {
+    // given
+    var phone = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    when(phone.offered(owner.userId())).thenReturn(true);
+    var view = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneView.class);
+    when(view.seen(owner.userId())).thenReturn(new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneView.Seen(
+        java.util.List.of(new byte[] {1}), java.util.List.of(3L)));
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", phone);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneView", view);
+    // when
+    var reply = bridge.external(new McpOAuth.Identity("grant", owner, Set.of("coord:draft")), "codi_phone_screen", json.createObjectNode());
+    // then
+    assertThat(reply.toString()).contains("VIEW_ONLY");
+    org.mockito.Mockito.verify(phone, org.mockito.Mockito.never()).readScreen(org.mockito.ArgumentMatchers.anyLong());
+  }
+
+  @Test
+  void givenIphoneSharedScreens_whenReplying_thenViewOnlyWithPicturesInOrder() {
+    // given
+    var seen = new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneView.Seen(
+        java.util.List.of(new byte[] {1}, new byte[] {2}), java.util.List.of(9L, 1L));
+    // when
+    var reply = (McpGateway.MultiImageBlocks) CodiAgentMcp.viewReply(seen);
+    // then
+    assertThat(reply.images()).hasSize(2);
+    assertThat(reply.toString()).contains("VIEW_ONLY", "[9, 1]", "누르거나 입력할 수는 없습니다");
+  }
+
+  @Test
+  void givenSteps_whenExternalAssistantCalls_thenReportsProgressAndRejectsMixedArguments() {
+    // given
+    var phone = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    when(phone.offered(owner.userId())).thenReturn(true);
+    var read = new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.ScreenRead(
+        f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "", false, "홈", "home", "홈", List.of(), null);
+    when(phone.directStep(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyBoolean()))
+        .thenAnswer(call -> new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.DirectStep(
+            read, "screen".equals(call.getArgument(4)) ? "READY" : "ACTED", "id", List.of()));
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", phone);
+    var identity = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
+
+    // when
+    var reply = (Map<?, ?>) bridge.external(identity, "codi_phone_step",
+        json.readTree("{\"steps\":[{\"action\":\"home\"},{\"action\":\"scroll\",\"value\":\"down\"}],\"includeScreenshot\":false}"));
+
+    // then
+    assertThat(reply.get("stepOutcome")).isEqualTo("STEPS_DONE");
+    assertThat(reply.get("completed")).isEqualTo(2L);
+    assertThat(reply.get("modelCalls")).isEqualTo(0);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> bridge.external(identity, "codi_phone_step",
+        json.readTree("{\"steps\":[{\"action\":\"home\"}],\"action\":\"home\"}"))).hasMessageContaining("invalid_phone_steps");
+    // 빈 글은 칸 비우기로 받고, 빈칸만 있는 글은 거절한다
+    var cleared = (Map<?, ?>) bridge.external(identity, "codi_phone_step",
+        json.readTree("{\"screenId\":\"id\",\"action\":\"type\",\"value\":\"\",\"includeScreenshot\":false}"));
+    assertThat(cleared.get("stepOutcome")).isEqualTo("ACTED");
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> bridge.external(identity, "codi_phone_step",
+        json.readTree("{\"screenId\":\"id\",\"action\":\"type\",\"value\":\" \"}"))).hasMessageContaining("invalid_phone_step");
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenMemberPhone_whenAssistantCalls_thenOffStopsAndOnUsesPickedAppsOnly() {
+    // given
+    var member = new AuthenticatedPrincipal(70L, "member", "STUDENT");
+    var phone = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    when(phone.offered(70L)).thenReturn(true);
+    var read = new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.ScreenRead(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "", false, "메시지", "a.b", "대화", List.of(), null);
+    when(phone.memberDirectStep(org.mockito.ArgumentMatchers.eq(70L), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(Map.of("a.b", "메시지"))))
+        .thenAnswer(call -> new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.DirectStep(read, switch ((String) call.getArgument(4)) {
+          case "screen" -> "READY";
+          case "tap" -> "HUMAN_REQUIRED";
+          default -> "ACTED";
+        }, "id", List.of()));
+    var picks = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone.class);
+    org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone> provider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(picks);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", phone);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "memberPhone", provider);
+    when(oauth.base()).thenReturn("https://feel2real.co.kr");
+    var identity = new McpOAuth.Identity("grant", member, Set.of("phone:member"));
+
+    // when: 꺼져 있을 때
+    when(picks.allowed(member)).thenReturn(Map.of());
+    var off = (Map<String, Object>) bridge.member(identity, json.createObjectNode());
+    // when: 켜고 앱을 고른 뒤
+    when(picks.allowed(member)).thenReturn(Map.of("a.b", "메시지"));
+    var tap = (Map<String, Object>) bridge.member(identity, json.readTree("{\"screenId\":\"id\",\"node\":3,\"includeScreenshot\":true}"));
+    var steps = (Map<String, Object>) bridge.member(identity, json.readTree("{\"steps\":[{\"action\":\"open_app\",\"value\":\"메시지\"},{\"action\":\"scroll\",\"value\":\"down\"}]}"));
+
+    // then
+    assertThat(off).containsEntry("status", "OFF").containsEntry("setupUrl", "https://feel2real.co.kr/codi/phone");
+    assertThat(tap).containsEntry("stepOutcome", "HUMAN_REQUIRED").containsEntry("allowedApps", List.of("메시지"));
+    assertThat(tap.get("note").toString()).contains("직접 눌러");
+    assertThat(steps).containsEntry("stepOutcome", "STEPS_DONE");
+    org.mockito.Mockito.verify(phone, org.mockito.Mockito.never()).directStep(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any(),
+        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyBoolean());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void givenMemberTurn_whenCheckingPhone_thenUnscopedPhoneToolsAreNotOffered() {
+    // given
+    var phone = mock(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.class);
+    when(phone.offered(1L)).thenReturn(true);
+    when(phone.snapshot(1L)).thenReturn(f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Snapshot.of(true));
+    var picks = mock(f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone.class);
+    org.springframework.beans.factory.ObjectProvider<f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberPhone> provider = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(picks);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "phoneTasks", phone);
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "memberPhone", provider);
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(new McpOAuth.Identity("grant", owner, Set.of("coord:draft")));
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    // when / then
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      assertThat(bridge.phoneHelper(turn)).isNotNull();
+    }
+    when(picks.member(owner)).thenReturn(true);
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      assertThat(bridge.phoneHelper(turn)).isNull();
+    }
+  }
+
+  @Test
   void givenNoticeWithTransportFields_whenProposedOrReopened_thenCardShowsOnlyTitleAndBody() throws Exception {
     String name = McpGateway.SAVE_PARENT_NOTICE_DRAFT;
     var identity = new McpOAuth.Identity("grant", owner, Set.of("parent-notice:draft"));
@@ -1047,7 +1172,31 @@ class CodiAgentMcpTest {
     assertThat((String) reply.get("note")).contains("글만");
   }
 
-  // ===== 주입 방지 관문(보안 리뷰 2026-12-13): 남의 글을 읽은 연결·턴 =====
+  @Test
+  void givenGeminiInsideGoogleApp_whenBuildingScreenReadReply_thenNamedGeminiButGoogleSearchStaysGoogle() {
+    // given
+    String google = "com.google.android.googlequicksearchbox";
+    var agent = List.of("[버튼] 탐색 메뉴", "[입력칸] (Gemini에게 물어보세요)", "[버튼] 마이크");
+    var chat = List.of("[입력칸] (다음 단계)", "[버튼] Gemini Live 열기");
+    var menu = List.of("Gemini", "[버튼] 채팅 검색", "[버튼] 사이드바 닫기", "[버튼] 에이전트");
+    var written = List.of("채팅", "[버튼] 태스크", "[입력칸] 12 곱하기 12는?", "[버튼] 보내기", "[버튼] 사이드바 열기");
+    var search = List.of("[버튼] AI 모드", "검색", "Gemini 소식");
+    var searching = List.of("[입력칸] (검색)", "Gemini 사용법");
+
+    // when
+    java.util.function.Function<List<String>, java.util.Map<String, Object>> reply = lines -> CodiAgentMcp.screenReadReply(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.ScreenRead(
+            f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneTaskRunner.Status.DONE, "", false, "Google", google, "", lines, null));
+
+    // then
+    for (var lines : List.of(agent, chat, menu, written))
+      assertThat(reply.apply(lines)).containsEntry("app", "Gemini").containsEntry("package", "com.google.android.apps.bard");
+    for (var lines : List.of(search, searching))
+      assertThat(reply.apply(lines)).containsEntry("app", "Google").containsEntry("package", google);
+    assertThat(CodiAgentMcp.geminiInGoogleApp("com.android.chrome", agent)).isFalse();
+  }
+
+  // ===== 외부 연결의 대화 확인(원장 지시 2026-12-24)과 코디 턴의 주입 방지(보안 리뷰 2026-12-13) =====
 
   final AuthenticatedPrincipal admin = new AuthenticatedPrincipal(1L, "owner", "ADMIN");
   final McpOAuth.Identity external = new McpOAuth.Identity("ext", admin, Set.of(McpOAuth.COORD_DRAFT));
@@ -1070,22 +1219,22 @@ class CodiAgentMcpTest {
   }
 
   @Test
-  void givenOwnerAsksInClaudeAppWithoutReadingOthers_whenConfirming_thenRunsAsTodayAndOwnerGetsUndoCard() throws Exception {
-    // given: 원장이 Claude 앱에서 「출석 기록해」 → 초안 → 대화 동의 (남의 글을 읽지 않음)
+  void givenConnectorReadAnotherAssistantsPost_whenOwnerAgreesInChat_thenNoApprovalCardOnlyNoticeWithUndo() throws Exception {
+    // given: 원장이 Claude 앱에서 「출석 기록해」 → 초안 → 대화 동의. 같은 연결이 앞서 다른 AI의 비서방 글도 읽었다
     var inbox = inboxFor(bridge);
     when(access.requireAcademy(admin)).thenReturn(12L);
-    bridge.connectorObserve(external, "f2r_attendance_mark", json.createObjectNode(),
+    bridge.connectorObserve(external, McpAssistantRoomTools.READ, roomWith("AI_CONNECTOR"));
+    bridge.connectorObserve(external, "f2r_attendance_mark",
         Map.of("jobId", "job-1", "planHash", "hash-1", "status", "review_required"));
 
     // when
-    Object gate = bridge.connectorGate(external, "f2r_confirm", confirmArgs());
-    bridge.connectorObserve(external, "f2r_confirm", confirmArgs(), Map.of("jobId", "job-1", "status", "completed",
+    bridge.connectorObserve(external, "f2r_confirm", Map.of("jobId", "job-1", "status", "completed",
         "summary", Map.of("student", "김○수", "occurredAt", "2026-12-13T15:00", "eventType", "CHECK_IN"),
         "message", "기록했습니다. 10분 안에는 f2r_undo로 취소할 수 있습니다."));
 
-    // then: 관문은 비켜 서고(그대로 실행), 원장 코디 화면에 알림과 「기록 취소」 카드가 올라간다
-    assertThat(gate).isNull();
+    // then: 승인 카드는 없고(대화에서 끝), 원장 코디 화면에 알림과 「기록 취소」 카드만 올라간다
     verify(inbox, never()).store(any(), anyLong(), any(), any(), any());
+    verify(inbox, never()).store(any(), anyLong(), any());
     verify(inbox).post(eq(admin), eq(12L), argThat(text -> text.contains("연결한 AI가 대화에서 확인받아 기록했어요")
             && text.contains("김○수") && text.contains("10분")),
         argThat(cards -> cards.size() == 1 && cards.getFirst().tool().equals(CodiAgentMcp.UNDO_CARD)
@@ -1094,125 +1243,34 @@ class CodiAgentMcpTest {
   }
 
   @Test
-  void givenConnectorReadAnotherAssistantsPost_whenConfirming_thenHeldForOwnerCardAndNotExecuted() throws Exception {
-    // given: 외부 연결이 다른 AI의 비서방 글을 읽은 뒤 초안을 만들었다
-    var inbox = inboxFor(bridge);
-    when(access.requireAcademy(admin)).thenReturn(12L);
-    when(oauth.base()).thenReturn("https://example.invalid");
-    bridge.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("AI_CONNECTOR"));
-    bridge.connectorObserve(external, "f2r_attendance_mark", json.createObjectNode(),
-        Map.of("jobId", "job-1", "planHash", "hash-1"));
-    when(gateway.execute(eq(external), eq("f2r_job_status"), any())).thenReturn(Map.of("jobId", "job-1",
-        "status", "review_required", "summary", Map.of("title", "출결 초안"), "approvalUrl", "https://example.invalid/a"));
+  void givenInviteArgs_whenPreparedForServer_thenOnlyServerDecidesOwnerCardAndOtherToolsAreUntouched() {
+    // given
+    var args = json.createObjectNode().put("classId", 3).put("ownerCard", true);
 
     // when
-    var held = json.valueToTree(bridge.connectorGate(external, "f2r_confirm", confirmArgs()));
-
-    // then: 기록하지 않고, 같은 jobId·planHash의 확인을 원장 승인 카드로 올린다
-    assertThat(held.path("status").asText()).isEqualTo("AWAITING_OWNER_BUTTON");
-    assertThat(held.path("recorded").asBoolean(true)).isFalse();
-    assertThat(held.path("message").asText()).contains("코디 앱", "기록하지 않았");
-    verify(gateway, never()).execute(any(), eq("f2r_confirm"), any());
-    verify(inbox).store(eq(admin), eq(12L), argThat(cards -> cards.size() == 1
-        && cards.getFirst().tool().equals("f2r_confirm") && cards.getFirst().grant().equals("ext")
-        && cards.getFirst().arguments().equals(confirmArgs())), anyString(), anyString());
-  }
-
-  @Test
-  void givenConnectorReadOthersPost_whenItDraftsExamAssignment_thenOwnerCardAppearsAtOnceAndConfirmDoesNotDuplicateIt() throws Exception {
-    // given: 다른 AI의 비서방 글을 읽은 외부 연결 (실사용 2026-12-12: f2r_confirm 전에는 카드가 없었다)
-    var inbox = inboxFor(bridge);
-    when(access.requireAcademy(admin)).thenReturn(12L);
-    when(oauth.base()).thenReturn("https://example.invalid");
-    bridge.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("AI_CONNECTOR"));
-
-    // when: 시험 배정 초안을 만든다(아직 f2r_confirm 없음)
-    bridge.connectorObserve(external, "f2r_exam_assign", json.createObjectNode(), Map.of("jobId", "job-1", "planHash", "hash-1",
-        "status", "review_required", "summary", Map.of("title", "예비고1 반 · 예비고1 모의고사 1부 · 2명")));
-
-    // then: 같은 jobId·planHash의 확인 카드가 바로 올라간다
-    verify(inbox).store(eq(admin), eq(12L), argThat(cards -> cards.size() == 1
-        && cards.getFirst().tool().equals("f2r_confirm") && cards.getFirst().arguments().equals(confirmArgs())),
-        anyString(), anyString());
-
-    // when: 나중에 AI가 f2r_confirm을 부른다
-    when(gateway.execute(eq(external), eq("f2r_job_status"), any())).thenReturn(Map.of("jobId", "job-1",
-        "status", "review_required", "summary", Map.of("title", "예비고1 반 · 예비고1 모의고사 1부 · 2명")));
-    var held = json.valueToTree(bridge.connectorGate(external, "f2r_confirm", confirmArgs()));
-
-    // then: 여전히 원장 버튼을 기다리고, 카드는 하나뿐이다
-    assertThat(held.path("status").asText()).isEqualTo("AWAITING_OWNER_BUTTON");
-    assertThat(held.path("reviewUrl").asText()).isEqualTo("https://example.invalid/codi");
-    verify(inbox, org.mockito.Mockito.times(1)).store(any(), anyLong(), any(), any(), any());
-    verify(gateway, never()).execute(any(), eq("f2r_confirm"), any());
-  }
-
-  @Test
-  void givenUntaintedConnection_whenItDrafts_thenNoOwnerCardIsPosted() throws Exception {
-    // given: 남의 글을 읽지 않은 연결
-    var inbox = inboxFor(bridge);
-
-    // when
-    bridge.connectorObserve(external, "f2r_exam_assign", json.createObjectNode(),
-        Map.of("jobId", "job-1", "planHash", "hash-1", "status", "review_required"));
-
-    // then: 평소처럼 대화 동의 → f2r_confirm 흐름(카드 없음)
-    verifyNoInteractions(inbox);
-  }
-
-  @Test
-  void givenConnectorReadLinkAssistantPost_whenConfirmingLater_thenNeverSelfConfirms() throws Exception {
-    // given: 비서 링크(AI_LINK) 글을 읽고 20분 뒤 초안을 만들고, 읽은 지 31분(연결 표시가 풀린 뒤)에 확인하려 한다
-    var now = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-12-13T01:00:00Z"));
-    var timed = new CodiAgentMcp(oauth, gateway, access, json, now::get);
-    var inbox = inboxFor(timed);
-    when(access.requireAcademy(admin)).thenReturn(12L);
-    timed.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("AI_LINK"));
-    now.set(now.get().plus(Duration.ofMinutes(20)));
-    timed.connectorObserve(external, "f2r_attendance_mark", json.createObjectNode(), Map.of("jobId", "job-1", "planHash", "hash-1"));
-    now.set(now.get().plus(Duration.ofMinutes(11)));
-    when(gateway.execute(eq(external), eq("f2r_job_status"), any())).thenReturn(Map.of("jobId", "job-1",
-        "status", "review_required", "summary", Map.of("title", "출결 초안")));
-
-    // when
-    var held = json.valueToTree(timed.connectorGate(external, "f2r_confirm", confirmArgs()));
+    var plain = CodiAgentMcp.inviteArgs("f2r_student_invite", args, false);
+    var tainted = CodiAgentMcp.inviteArgs("f2r_student_invite", args, true);
 
     // then
-    assertThat(held.path("status").asText()).isEqualTo("AWAITING_OWNER_BUTTON");
-    verify(inbox).store(eq(admin), eq(12L), argThat(cards -> cards.getFirst().tool().equals("f2r_confirm")), anyString(), anyString());
-    verify(gateway, never()).execute(any(), eq("f2r_confirm"), any());
+    assertThat(plain.has("ownerCard")).isFalse();
+    assertThat(tainted.path("ownerCard").asBoolean()).isTrue();
+    assertThat(CodiAgentMcp.inviteArgs("f2r_exam_assign", args, true)).isSameAs(args);
   }
 
   @Test
-  void givenHeldDraftAlreadyHandled_whenConfirming_thenNoCardAndNormalConfirmAnswers() throws Exception {
-    // given: 읽음 상태지만 초안은 이미 기록·만료됨 → 원래 확인 흐름(이미 기록됨·만료 안내)에 맡긴다
-    var inbox = inboxFor(bridge);
-    bridge.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("RELAYED"));
-    when(gateway.execute(eq(external), eq("f2r_job_status"), any())).thenReturn(Map.of("jobId", "job-1", "status", "completed"));
-
-    // when
-    Object gate = bridge.connectorGate(external, "f2r_confirm", confirmArgs());
-
-    // then
-    assertThat(gate).isNull();
-    verifyNoInteractions(inbox);
-  }
-
-  @Test
-  void givenOtherToolsOrCodiCardApproval_whenGateChecked_thenOnlyConnectorConfirmIsGated() throws Exception {
-    // given: 읽음 상태의 외부 연결
-    bridge.connectorObserve(external, McpAssistantRoomTools.READ, json.createObjectNode(), roomWith("AI_CONNECTOR"));
-
-    // when / then: 확인이 아닌 도구는 관문이 없다
-    assertThat(bridge.connectorGate(external, "f2r_student_search", json.createObjectNode())).isNull();
-    // when / then: 원장이 코디 카드에서 누른 확인은 관문 없이 실행된다(approve → gateway.execute)
+  void givenCodiCard_whenOwnerApproves_thenConfirmRuns() throws Exception {
+    // given: 원장의 코디 대화에 올라온 확인 카드
     when(oauth.refreshTicketIdentity("ext")).thenReturn(external);
     when(access.requireAcademy(admin)).thenReturn(12L);
     var scoped = new McpOAuth.Identity("ext", admin.forCodiAcademy(12L), external.scopes());
     when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", "f2r_confirm")));
     when(gateway.execute(scoped, "f2r_confirm", confirmArgs())).thenReturn(Map.of("status", "completed"));
     when(gateway.redact(any())).thenAnswer(call -> call.getArgument(0));
+
+    // when
     bridge.approve(admin, 12, "ext", new CodiAgentMcp.Decision("d1", "ext", "f2r_confirm", confirmArgs(), "출결"));
+
+    // then
     verify(gateway).execute(scoped, "f2r_confirm", confirmArgs());
   }
 
@@ -1922,5 +1980,56 @@ class CodiAgentMcpTest {
       assertThat(sent).containsExactly("read", "click");
     }
     assertThat(bridge.tools(null, identity)).noneSatisfy(t -> assertThat(t.get("name")).isEqualTo("browser_open"));
+  }
+
+  @Test
+  void givenStoredTextbookGrading_whenCodiCallsIt_thenSavesWithoutCardUnlessTheTurnReadOutsideText() throws Exception {
+    // given
+    var id = new McpOAuth.Identity("grant", owner, Set.of("coord:draft"));
+    var scoped = new McpOAuth.Identity("grant", owner.forCodiAcademy(12L), id.scopes());
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(id);
+    when(access.requireAcademy(owner)).thenReturn(12L);
+    when(gateway.tools(scoped)).thenReturn(List.of(Map.of("name", McpGateway.TEXTBOOK_GRADE)));
+    var args = json.readTree("{\"studentId\":7}");
+    when(gateway.execute(scoped, McpGateway.TEXTBOOK_GRADE, args)).thenReturn(Map.of("saved", true));
+
+    // when / then: 원장 결정(2026-12-25) — 승인 카드 없이 바로 올린다
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      bridge.call(turn, McpGateway.TEXTBOOK_GRADE, args);
+      assertThat(turn.decisions()).isEmpty();
+      verify(gateway).execute(scoped, McpGateway.TEXTBOOK_GRADE, args);
+    }
+
+    // when / then: 남의 글을 읽은 턴이면 카드로 묻는다
+    try (var turn = bridge.open(owner, 12, "grant")) {
+      turn.markTainted("web");
+      bridge.call(turn, McpGateway.TEXTBOOK_GRADE, args);
+      assertThat(turn.decisions()).hasSize(1);
+      verify(gateway, times(1)).execute(scoped, McpGateway.TEXTBOOK_GRADE, args);
+    }
+  }
+
+  @Test
+  void givenMemberWithoutAcademy_whenTurnOpens_thenBrowserToolsAreOfferedWithoutAcademyCheck() throws Exception {
+    // given
+    var browser = new f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserTools(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.BrowserLinks());
+    org.springframework.test.util.ReflectionTestUtils.setField(bridge, "browser", browser);
+    var member = new AuthenticatedPrincipal(1L, "member", "STUDENT");
+    var identity = new McpOAuth.Identity("grant", member, Set.of("newstart:read"));
+    when(oauth.refreshTicketIdentity("grant")).thenReturn(identity);
+    when(gateway.tools(identity)).thenReturn(List.of(Map.of("name", "newstart_case_search")));
+    // when
+    try (var turn = bridge.open(member, 0L, "grant")) {
+      var names = bridge.tools(turn, identity).stream().map(t -> t.get("name")).toList();
+      var opened = json.valueToTree(bridge.call(turn, "browser_open", json.createObjectNode().put("url", "https://www.fss.or.kr/")));
+      // then
+      assertThat(turn.personal()).isTrue();
+      assertThat(names.contains("newstart_case_search") && names.contains("browser_open") && names.contains("browser_type")).isTrue();
+      assertThat(opened.path("status").asText()).isEqualTo("browser_not_connected");
+    }
+    verify(access, never()).requireAcademy(any());
+    assertThatThrownBy(() -> bridge.open(new AuthenticatedPrincipal(2L, "other", "STUDENT"), 0L, "grant"))
+        .hasMessageContaining("403");
   }
 }

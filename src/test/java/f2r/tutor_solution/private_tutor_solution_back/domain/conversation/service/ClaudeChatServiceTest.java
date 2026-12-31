@@ -55,7 +55,7 @@ class ClaudeChatServiceTest {
         .contains("[학생 정보]")
         .contains("이름: 홍길동")
         .contains("학교: 00중학교")
-        .contains("학년: 3학년")
+        .contains("학년: 중3")
         .contains("학부모: 홍부모님");
   }
 

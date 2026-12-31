@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberChat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * NewStart 채무 이미지 분석 API — Credit4U 채무내역 스크린샷을 서버 Vision(Meta Muse Spark, Luna 모드면 OpenAI Luna)으로
@@ -32,9 +34,11 @@ public class NewStartDebtImageController {
   private static final Logger log = LoggerFactory.getLogger(NewStartDebtImageController.class);
 
   private final NewStartDebtImageService debtImageService;
+  private final CodiMemberChat member;
 
-  public NewStartDebtImageController(NewStartDebtImageService debtImageService) {
+  public NewStartDebtImageController(NewStartDebtImageService debtImageService, CodiMemberChat member) {
     this.debtImageService = debtImageService;
+    this.member = member;
   }
 
   /**
@@ -51,13 +55,22 @@ public class NewStartDebtImageController {
       return ResponseEntity.badRequest().body(new ErrorResponse("파일을 선택해 주세요."));
     }
     try {
-      List<DebtImageItem> debts = debtImageService.analyze(
-          file.getBytes(), file.getContentType(), file.getOriginalFilename());
+      byte[] bytes = file.getBytes();
+      List<DebtImageItem> debts = member.use(principal, "DEBT_PHOTO", true,
+          () -> {
+            try {
+              return debtImageService.analyze(bytes, file.getContentType(), file.getOriginalFilename());
+            } catch (IOException e) {
+              throw new java.io.UncheckedIOException(e);
+            }
+          }, found -> !found.isEmpty());
       log.info("debt image analyzed: userId={} debts={}", principal.userId(), debts.size());
       return ResponseEntity.ok(new AnalyzeResponse(debts));
+    } catch (ResponseStatusException e) {
+      return ResponseEntity.status(e.getStatusCode()).body(new ErrorResponse(e.getReason())); // 하루 무료와 포인트를 다 씀
     } catch (IllegalArgumentException e) {
       return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
-    } catch (IOException e) {
+    } catch (IOException | java.io.UncheckedIOException e) {
       log.warn("debt image analyze failed: userId={} error={}", principal.userId(), e.getMessage());
       return ResponseEntity.internalServerError().body(new ErrorResponse("이미지 분석에 실패했습니다."));
     }

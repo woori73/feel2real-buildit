@@ -26,7 +26,7 @@
       + '<div class="nt-sheet">'
       + NT.questionHtml(it, number, examCode, data.examTitle, '', data.images)
       + '</div>'
-      + '<div class="nt-exp">' + (data.images ? NT.sheetHtml(it.explanation, n + '번 해설', '', data.images) : NT.expHtml(it.explanation)) + '</div></article>';
+      + '<div class="nt-exp">' + (data.images ? NT.sheetHtml(it.explanation, n + '번 해설', '', data.images) : NT.expHtml(it.explanation, it)) + '</div></article>';
   }
 
   function render() {
@@ -56,6 +56,7 @@
       + (data.versionHash ? '<p class="nt-msg">시험 버전 ' + NT.esc(data.versionHash.slice(0, 8)) + '</p>' : '')
       + '<div class="nt-review-actions"><button type="button" class="nt-btn" id="nt-again">이 회차 다시 풀기</button><a class="nt-btn nt-btn-line" id="nt-list" href="' + NT.pageBase() + '">' + (NT.isApp() ? '내 시험 목록' : '다른 회차 고르기') + '</a></div>';
 
+    NT.typeset($('review'));
     $('review').querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { filter = b.dataset.filter; render(); }));
     $('review').querySelectorAll('[data-jump]').forEach(b => b.addEventListener('click', () => {
       const n = Number(b.dataset.jump);
@@ -91,7 +92,7 @@
       $('review').innerHTML = '<p class="nt-msg">채점 결과를 열 수 없습니다. ' + NT.esc(e.message) + '</p><p class="nt-msg"><a class="nt-btn" href="' + NT.pageBase() + '">목록으로</a></p>';
       return;
     }
-    if (data.kind !== 'NAESIN') { location.replace(NT.pageBase()); return; }
+    if (!NT.isOurs(data.kind)) { location.replace(NT.pageBase()); return; }
     // 채점 결과에는 시험 코드가 없어 응시 기록에서 찾는다(학교 페이지로 돌아가기·다시 풀기에 쓴다).
     if (!fixed()) {
       try { const me = (await NT.api(NT.attemptsApi())).find(h => h.attemptId === data.attemptId); examCode = me && me.examCode; } catch (e) { /* 목록 주소는 기본값 */ }

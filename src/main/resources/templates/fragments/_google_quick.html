@@ -4,6 +4,7 @@
 <th:block th:fragment="quick(buttonClass)">
   <a th:if="${codiAppLogin == true}" th:class="${buttonClass}" href="/auth/app-login/start?via=google">Google 간편 로그인</a>
   <form th:unless="${codiAppLogin == true}" method="post" action="/auth/google/quick">
+    <input type="hidden" name="returnUrl">
     <button type="submit" name="confirm14" value="true" th:class="${buttonClass}">Google 간편 로그인</button>
     <p class="login-modal-social-note">가입 시 만 14세 이상임을 확인하고 <a href="/policies/privacy">계정 정보 이용</a>에 동의합니다.</p>
   </form>
@@ -12,5 +13,10 @@
     <p><a href="/auth/google/options">학생·강사로 가입</a> · <a href="/auth/google/enrolled">만 14세 미만 승인 코드</a></p>
   </details>
 </th:block>
+<!-- 초대 링크 화면(원장 2026-12-27 「네이버, 카카오, 구글 모두 쓰기. 지금 우리 홈페이지처럼」). -->
+<form th:fragment="start(url)" th:if="${googleSignup == true}" class="tj-social" method="post" action="/auth/google/quick">
+  <input type="hidden" name="returnUrl" th:value="${url}">
+  <button class="na-btn is-line sc-wide tj-google" type="submit" name="confirm14" value="true">구글로 시작하기</button>
+</form>
 </body>
 </html>

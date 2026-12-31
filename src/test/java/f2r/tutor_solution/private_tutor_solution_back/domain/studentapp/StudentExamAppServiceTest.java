@@ -56,8 +56,10 @@ class StudentExamAppServiceTest {
   private final EasyLessonRecordService lessonRecords = mock(EasyLessonRecordService.class);
   private final EasyStudentRepository students = mock(EasyStudentRepository.class);
   private final ExamAssignments versioned = mock(ExamAssignments.class);
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.OpenExamPoints prices =
+      mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.OpenExamPoints.class);
   private final StudentExamAppService service = new StudentExamAppService(codes, assignments, results, testPrep, exams,
-      questions, attempts, lessonRecords, students, new ObjectMapper(), versioned);
+      questions, attempts, lessonRecords, students, new ObjectMapper(), versioned, prices);
 
   private final StudentAppCode code = code();
   private final AuthenticatedPrincipal p = StudentAppPrincipals.of(code);
@@ -80,8 +82,44 @@ class StudentExamAppServiceTest {
     when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
     when(assignments.findByBusinessIdAndStudentIdAndExamCode(1L, 7L, "X")).thenReturn(Optional.empty());
     // when / then
-    assertThatThrownBy(() -> service.start(p, "X")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("배정");
+    assertThatThrownBy(() -> service.start(p, "X", null)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("배정");
     verify(testPrep, never()).start(any(), any());
+  }
+
+  @Test
+  @DisplayName("given 학원 예상문제 when 시작하면 then 배정받은 학생만 전용 길로 시작하고, 배정이 없으면 403이다")
+  void start_studyPackNeedsAssignment() {
+    // given
+    String pack = "PACK-0f8fad5b-d9cb-469f-a165-70867728950e";
+    var view = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptView.class);
+    when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
+    when(assignments.findByBusinessIdAndStudentIdAndExamCode(1L, 7L, pack))
+        .thenReturn(Optional.empty(), Optional.of(new StudentExamAssignment(1L, 7L, pack, 9L, LocalDateTime.now())));
+    when(testPrep.startStudyPack(p, pack)).thenReturn(Optional.of(view));
+    // when / then
+    assertThatThrownBy(() -> service.start(p, pack, null)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("배정");
+    verify(testPrep, never()).startStudyPack(any(), any());
+    assertThat(service.start(p, pack, null)).isSameAs(view);
+    verify(testPrep, never()).start(any(), any());
+  }
+
+  @Test
+  @DisplayName("given 배정이 없는 학생 when 토플·SAT 세트를 고르면 then 바로 시작하고, 목록에는 마지막 결과가 보인다")
+  void openExams_startWithoutAssignment() {
+    // given
+    var view = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptView.class);
+    when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
+    when(assignments.findByBusinessIdAndStudentIdAndExamCode(1L, 7L, "TP-2")).thenReturn(Optional.empty());
+    when(exams.findByExamCodeAndStatus("TP-2", "PUBLISHED")).thenReturn(Optional.of(TpExam.create("TP-2", "PRACTICE", "Set 02", null, null, 5400, "PUBLISHED")));
+    when(testPrep.start(eq(p), any())).thenReturn(view);
+    when(testPrep.listExams("PRACTICE")).thenReturn(List.of(new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ExamListItem(
+        1L, "TP-2", "PRACTICE", "Set 02", null, null, null, 5400, 120)));
+    when(testPrep.history(p)).thenReturn(List.of(new AttemptSummary(5L, "TP-2", "PRACTICE", "Set 02", "SUBMITTED", "", "2026-12-27 10:00", 4.5, 70.0,
+        120, null, null, 70, 107)));
+    // when / then
+    assertThat(service.start(p, "TP-2", null)).isSameAs(view);
+    assertThat(service.openExams(p)).singleElement()
+        .satisfies(e -> assertThat(List.of(e.state(), e.attemptId(), e.band())).isEqualTo(List.of("DONE", 5L, 4.5)));
   }
 
   @Test
@@ -93,7 +131,7 @@ class StudentExamAppServiceTest {
     when(codes.activeSession(3L, 7L)).thenReturn(Optional.of(code));
     when(assignments.findByBusinessIdAndStudentIdAndExamCode(1L, 7L, "X")).thenReturn(Optional.of(a));
     // when / then
-    assertThatThrownBy(() -> service.start(p, "X")).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> service.start(p, "X", null)).isInstanceOf(ResponseStatusException.class);
   }
 
   @Test
@@ -289,7 +327,7 @@ class StudentExamAppServiceTest {
     assignedExam("NT-1");
     when(testPrep.closeExpiredUnversioned(p, 60L)).thenReturn(TestPrepService.CLOSED_ABANDONED);
     // when
-    service.start(p, "NT-1");
+    service.start(p, "NT-1", null);
     // then
     verify(testPrep).start(eq(p), any());
     verify(testPrep, never()).resume(any(), any());
@@ -304,7 +342,7 @@ class StudentExamAppServiceTest {
     assignedExam("NT-1");
     when(testPrep.closeExpiredUnversioned(p, 60L)).thenReturn(null);
     // when
-    service.start(p, "NT-1");
+    service.start(p, "NT-1", null);
     // then
     verify(testPrep).resume(p, 60L);
     verify(testPrep, never()).start(any(), any());

@@ -5,7 +5,8 @@ buildit:
     public-key: ${CODI_PHONE_DEMO_PUBLIC_KEY:}
   codi-chat:
     model: ${BUILDIT_CODICHAT_MODEL:claude-haiku-5-5}
-    grading-model: ${BUILDIT_CODICHAT_GRADING_MODEL:claude-sonnet-5-5}
+    # 원장 지시 2026-12-26: 코디는 모두 하이쿠로 답한다. 학생 앱의 어려운 질문·사진 풀이·비슷한 문제만 29일부터 소넷(student-codi.haiku-sol-from·strong-model).
+    grading-model: ${BUILDIT_CODICHAT_GRADING_MODEL:claude-haiku-5-5}
   # 코디 「먼저 알리기」의 새 소식 카드(코디 앱 새 버전·새 비서 앱). "키|제목(코디 말투)|링크"를 쉼표로. 비우면 없음.
   codi-alerts:
     releases: ${CODI_ALERT_RELEASES:}
@@ -26,14 +27,31 @@ buildit:
     # 개인 비서(업무 공간 0) 전체 끄기 / 계정별 끄기(쉼표 id)
     personal-enabled: ${CODI_APP_PERSONAL_ENABLED:true}
     disabled-user-ids: ${CODI_APP_DISABLED_USER_IDS:}
+    # 감사회원의 코디 대화를 하이쿠로 답하기 시작하는 한국 날짜(원장 지시 2026-12-22). 비우면 끈다.
+    member-haiku-from: ${CODI_MEMBER_HAIKU_FROM:2026-12-29}
+    # 회원 앱에서 코디가 답하거나 만들어 주는 하루 무료 횟수(한국 시간 0시에 새로 시작). 넘으면 포인트로 쓴다(원장 확정 2026-12-26).
+    member-daily-limit: ${CODI_MEMBER_DAILY_LIMIT:20} # 감사회원
+    general-daily-limit: ${CODI_GENERAL_DAILY_LIMIT:5} # 일반회원
+    # 회원 앱 실증 숫자에서 뺄 회원 번호(원장·시험 계정, 쉼표).
+    numbers-exclude: ${CODI_NUMBERS_EXCLUDE:}
+    # 감사회원이 아닌 일반회원에게 회원 앱을 여는 한국 날짜(원장 지시 2026-12-26). 비우면 닫는다.
+    general-from: ${CODI_GENERAL_FROM:2026-12-29}
+    # 회원 앱의 「불편한 점·바라는 기능」이 올라갈 비서방 번호(원장 지시 2026-12-23).
+    feedback-room-id: ${CODI_FEEDBACK_ROOM_ID:1}
+    # 회원용 코디 손을 날짜보다 먼저 열어 줄 회원 id(쉼표, *는 감사회원 모두). 열려도 회원이 직접 켜야 움직인다.
+    member-phone-users: ${CODI_MEMBER_PHONE_USERS:}
+    # 이 한국 날짜부터 감사회원 모두에게 코디 손을 연다(원장 지시 2026-12-23). 미루려면 날짜를 바꾸고, 닫으려면 멀리 둔다.
+    member-phone-from: ${CODI_MEMBER_PHONE_FROM:2026-12-29}
     # 휴대폰당 1계정(원장 확정 2026-12-16): 초대·관리자 켬이 아닌 원장 계정도 열되, 한 휴대폰에서는 처음 연 계정 하나만.
     open-all: ${CODI_APP_OPEN_ALL:true}
     # 운영자 계정(쉼표 id)은 휴대폰당 1계정에서 빠진다. ADMIN 역할은 항상 빠진다.
     operator-user-ids: ${CODI_APP_OPERATOR_USER_IDS:}
   # F2R 학원 전용 코디(재원생 파일럿, 2026-12-26~). 학생은 무료, 결제·한도 구매 화면 없음.
   student-codi:
-    # 학생 1명 하루 AI 질문 수(사진 풀이 포함). 원장 확정 2026-12-13: 30회.
-    daily-limit: ${STUDENT_CODI_DAILY_LIMIT:30}
+    # 원장용 앱(/teacher) 「학생 화면 보기」가 여는 연습 학생 번호(실제 학생이 아님).
+    preview-student-id: ${STUDENT_CODI_PREVIEW_STUDENT_ID:50}
+    # 학생 1명 하루 AI 질문 수(사진 풀이 포함). 원장 확정 2026-12-24: 50회(하루·한 달 비용 한도는 그대로).
+    daily-limit: ${STUDENT_CODI_DAILY_LIMIT:50}
     # 원본 사용 기록 보관: 파일럿 끝 + retention-days. 주간 집계 숫자는 남는다.
     pilot-end: ${STUDENT_CODI_PILOT_END:2027-02-28}
     retention-days: ${STUDENT_CODI_RETENTION_DAYS:90}
@@ -43,14 +61,27 @@ buildit:
     # 학원 월 상한(monthly-cost-cap-krw)은 「학생 월 한도 × 코디 쓰는 학생 수」보다 작아지지 않는다.
     student-daily-cost-krw: ${STUDENT_CODI_DAILY_COST_KRW:700}
     student-monthly-cost-krw: ${STUDENT_CODI_MONTHLY_COST_KRW:20000}
-    # 1인당 AI 비용 추정 단가(100만 토큰당 원). light = 대화, deep = 사진 풀이.
+    # 이날(한국 날짜)부터 글 질문은 하이쿠가 먼저 답하고, 어려운 질문·사진 풀이·비슷한 문제는 클로드 소넷이 답한다(원장 지시 2026-12-22·12-25). 날짜는 개인정보 처리방침의 Anthropic 위탁 시작일과 같다.
+    # 하이쿠·소넷을 못 쓰면 예전 자리(codi.tier.*)가 이어서 답한다. 비우면 예전 그대로.
+    haiku-sol-from: ${STUDENT_CODI_HAIKU_SOL_FROM:2026-12-29}
+    strong-model: ${STUDENT_CODI_STRONG_MODEL:claude-sonnet-5-6}
+    # 1인당 AI 비용 추정 단가(100만 토큰당 원). haiku = 하이쿠 5.5(공식 $0.10/$0.50, 1달러 1,500원, 2026-12-24 확인), light = 대화(예전 자리), deep = 사진 풀이.
     won-per-mtok:
+      haiku-input: ${STUDENT_CODI_WON_HAIKU_IN:150}
+      haiku-output: ${STUDENT_CODI_WON_HAIKU_OUT:750}
       light-input: ${STUDENT_CODI_WON_LIGHT_IN:1500}
       light-output: ${STUDENT_CODI_WON_LIGHT_OUT:7500}
       deep-input: ${STUDENT_CODI_WON_DEEP_IN:4500}
       deep-output: ${STUDENT_CODI_WON_DEEP_OUT:22500}
     # 첫 화면 「수행평가 도와줘」 버튼. 겨울방학(수행평가 없음)에는 숨긴다(기능은 그대로). 학기 중에는 true.
     performance-chip: ${STUDENT_CODI_PERFORMANCE_CHIP:false}
+    # 과목 개념 답변(study_topic). 원장이 표본을 확인한 과목만 쉼표로 적는다(예: 국어,수학). 그 전에는 시험 학생만 쓴다.
+    topic-subjects: ${STUDENT_CODI_TOPIC_SUBJECTS:}
+    topic-test-students: ${STUDENT_CODI_TOPIC_TEST_STUDENTS:50}
+    # 「코디와 연습」의 단계별 힌트 묶음(제작소에서 승인된 판). true로 열기 전에는 위 시험 학생에게만 보인다.
+    step-hint-open: ${STUDENT_CODI_STEP_HINT_OPEN:false}
+    # 영어 지문 해설 답변(passage_guide). 원장이 확인한 뒤 true. 그 전에는 위 시험 학생만 쓴다.
+    passage-open: ${STUDENT_CODI_PASSAGE_OPEN:false}
   # 기록 보관 기간(원장 승인 2026-12-13). 한 시간마다 기간이 지난 줄을 batch-size씩, 표마다 max-batches 번까지 지운다.
   retention:
     assistant-room-posts-days: ${RETENTION_ASSISTANT_ROOM_POSTS_DAYS:365}   # 비서방 글(RELAYED 포함). 방은 남긴다
@@ -148,6 +179,8 @@ codi:
     cap-seconds: ${CODI_ASK_CAP_SECONDS:180}
   # 내 폰 연결(원장 확정 2026-12-12, docs/codi/CODI_PHONE_PORTAL_r1.md): 휴대폰의 「코디 도우미」가 /ws/phone-portal로 붙는다. 비밀값 없음.
   phone-portal:
+    model-planning-enabled: ${CODI_PHONE_MODEL_PLANNING_ENABLED:false} # 외부 비서가 판단하고 코디 손은 동작만 수행
+    spoken-daily-limit: ${CODI_PHONE_SPOKEN_DAILY_LIMIT:30} # 떠 있는 코디에 말로 시킨 일, 한 사람 하루(원장 확정 2026-12-25). 위가 꺼져 있어도 하이쿠로만 한다
     enabled: true                 # 서버 전체 끄기(관리자 스위치와 AND)
     max-connections: 2000         # 전체 동시 연결 상한(사용자당 1)
     command-timeout-seconds: 20
@@ -180,7 +213,8 @@ codi:
   # 세 자리(chat=자유대화, light=일반 업무·백그라운드·학생 공부, work=학원 핵심 업무)의 공급자. 원장 결정 2026-12-10(CODI_MODEL_POLICY_r1 §3-1).
   # default-brain(chatgpt|claude)은 세 자리를 한 번에 정하는 지름길. 자리별 provider(openai|claude)를 적으면 그 값이 이긴다(빈 값 = 지름길을 따름).
   # 화면에서 Claude/ChatGPT를 직접 고르면 그 턴은 모든 자리가 그 공급자다. 학생 코디는 chat·light만 쓴다.
-  default-brain: ${CODI_DEFAULT_BRAIN:chatgpt}
+  # 원장 지시 2026-12-26: OpenAI 잔액이 떨어져 기본을 claude로 바꾼다.
+  default-brain: ${CODI_DEFAULT_BRAIN:claude}
   tier:
     chat:
       provider: ${CODI_CHAT_PROVIDER:}

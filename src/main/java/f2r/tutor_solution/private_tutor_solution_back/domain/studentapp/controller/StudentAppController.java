@@ -1,5 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.controller;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.OpenExamPoints;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.OpenExamPoints.Wallet;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ToeflAiScores;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtProperties;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
@@ -12,9 +15,11 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAppService.AppMe;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamReviewService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamReviewService.StudentNote;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AiScore;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptSummary;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.AttemptView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ReviewView;
+import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.RewriteRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.SaveAnswerRequest;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.Scorecard;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.SubmitRequest;
@@ -47,15 +52,20 @@ public class StudentAppController {
   private final JwtTokenProvider tokenProvider;
   private final JwtProperties jwtProperties;
   private final StudentExamReviewService reviews;
+  private final ToeflAiScores toeflScores;
+  private final OpenExamPoints points;
 
   public StudentAppController(StudentAppCodeService codes, StudentExamAppService app, StudentAppLoginThrottle throttle,
-      JwtTokenProvider tokenProvider, JwtProperties jwtProperties, StudentExamReviewService reviews) {
+      JwtTokenProvider tokenProvider, JwtProperties jwtProperties, StudentExamReviewService reviews,
+      ToeflAiScores toeflScores, OpenExamPoints points) {
     this.codes = codes;
     this.app = app;
     this.throttle = throttle;
     this.tokenProvider = tokenProvider;
     this.jwtProperties = jwtProperties;
     this.reviews = reviews;
+    this.toeflScores = toeflScores;
+    this.points = points;
   }
 
   public record LoginRequest(String code) {}
@@ -91,14 +101,21 @@ public class StudentAppController {
     return me;
   }
 
-  public record StartRequest(String examCode, Long assignmentId) {
-    public StartRequest(String examCode) { this(examCode, null); }
+  /** 배정 없이 골라 푸는 토플·SAT 세트와 내 마지막 결과. */
+  @GetMapping("/open-exams")
+  public List<StudentExamAppService.OpenExam> openExams(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return app.openExams(require(p));
+  }
+
+  /** price: 토플·SAT처럼 포인트가 드는 세트에서 학생이 보고 누른 값. */
+  public record StartRequest(String examCode, Long assignmentId, Integer price) {
+    public StartRequest(String examCode) { this(examCode, null, null); }
   }
 
   @PostMapping("/attempts")
   public AttemptView start(@AuthenticationPrincipal AuthenticatedPrincipal p, @RequestBody StartRequest req) {
     if (req != null && req.assignmentId() != null) return app.startAssigned(require(p), req.assignmentId());
-    return app.start(require(p), req == null ? null : req.examCode());
+    return app.start(require(p), req == null ? null : req.examCode(), req == null ? null : req.price());
   }
 
   @GetMapping("/attempts")
@@ -123,12 +140,30 @@ public class StudentAppController {
   public Scorecard submit(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId,
       @RequestBody(required = false) SubmitRequest req) {
     closeIfExpired(require(p), attemptId);
-    return app.submit(p, attemptId, req);
+    Scorecard card = app.submit(p, attemptId, req);
+    if (card != null && "PRACTICE".equals(card.kind())) toeflScores.attach(app.review(p, attemptId));
+    return card;
   }
 
   @GetMapping("/attempts/{attemptId}/review")
   public ReviewView review(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId) {
-    return app.review(require(p), attemptId);
+    return toeflScores.attach(app.review(require(p), attemptId));
+  }
+
+  /** 토플 쓰기 답안을 고쳐 다시 낸 점수와 첨삭. 저장된 점수는 바꾸지 않는다. */
+  @PostMapping("/attempts/{attemptId}/rewrite/{questionId}")
+  public AiScore rewrite(@AuthenticationPrincipal AuthenticatedPrincipal p, @PathVariable Long attemptId,
+      @PathVariable Long questionId, @RequestBody RewriteRequest req) {
+    points.requireRewrite(require(p), req.price());
+    AiScore score = toeflScores.rewrite(app.review(p, attemptId), questionId, req.text());
+    points.chargeRewrite(p);
+    return score;
+  }
+
+  /** 쓰기를 고쳐 다시 채점받는 값과 남은 포인트. */
+  @GetMapping("/points")
+  public Wallet points(@AuthenticationPrincipal AuthenticatedPrincipal p) {
+    return points.wallet(require(p));
   }
 
   /** 강사가 남긴 틀린 문항 점검(오답 이유·메모·점검 완료) — 내 응시만, 읽기 전용. */
@@ -170,5 +205,12 @@ public class StudentAppController {
   private static ResponseCookie cookie(String value, long maxAge, boolean secure) {
     return ResponseCookie.from(StudentAppTokenFilter.COOKIE, value).httpOnly(true).secure(secure)
         .sameSite("Lax").path("/").maxAge(maxAge).build();
+  }
+
+  /** 거절한 까닭(포인트 부족·배정 안 됨 등)을 화면에 그대로 보여 준다. */
+  @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+  public ResponseEntity<java.util.Map<String, Object>> refused(org.springframework.web.server.ResponseStatusException e) {
+    return ResponseEntity.status(e.getStatusCode())
+        .body(java.util.Map.of("message", e.getReason() == null ? "열지 못했습니다. 화면을 새로 고쳐 주세요." : e.getReason()));
   }
 }

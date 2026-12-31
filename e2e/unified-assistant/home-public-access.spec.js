@@ -11,10 +11,15 @@ test('given an anonymous mobile visitor when opening the home then student entry
   await page.goto('/');
 
   // then
-  await expect(page.locator('h1')).toHaveText('내 일을 해주는 AI 코디');
+  await expect(page.locator('.fr-brand')).toHaveText('Feel to Real (F2R)');
+  await expect(page.locator('h1')).toHaveText(/학원과 학생을\s*앱 하나로 잇습니다/);
   await expect(page.locator('#connect, a[href$="#connect"]')).toHaveCount(0);
   expect(await page.locator('main > section').evaluateAll(items => items.map(item => item.id)))
-    .toEqual(['coordinator', 'intro', 'gather', 'how', 'tech', 'proof', 'students', 'contact']);
+    .toEqual(['start', 'high', 'day', 'real', 'parent', 'coordinator', 'naesin', 'play', 'weekly', 'board', 'lecture', 'students', 'price', 'newstart', 'contact']);
+  expect(await page.locator('main > details').evaluateAll(items => items.map(item => [item.open, ...[...item.querySelectorAll(':scope > section')].map(s => s.id)])))
+    .toEqual([[false, 'intro', 'gather'], [false, 'how'], [false, 'tech'], [false, 'proof']]);
+  await page.getByRole('link', { name: '코디 미리 보기', exact: true }).click();
+  await expect(page.locator('#codi-app')).toBeVisible();
   await expect(page.locator('[data-account-menu]')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 

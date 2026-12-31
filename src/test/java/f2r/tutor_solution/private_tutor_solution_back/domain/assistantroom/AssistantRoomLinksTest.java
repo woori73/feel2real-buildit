@@ -72,6 +72,37 @@ class AssistantRoomLinksTest {
   }
 
   @Test
+  void givenLinkToken_whenDownloading_thenOnlyThatRoomsSharedFileIsAsked() {
+    // given
+    var files = mock(AssistantRoomAttachments.class);
+    var file = new AssistantRoomAttachments.Stored(9L, 1L, 3L, "안내문.hwpx", "application/hwp+zip", 5, "k");
+    when(files.sharedFile(1L, 9L)).thenReturn(file);
+    sut.setAttachments(files);
+    String token = issuedToken();
+    // when / then
+    assertThat(sut.file(token, 9L)).isEqualTo(file);
+    assertThatThrownBy(() -> sut.file("x".repeat(43), 9L)).isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
+  void givenSignedFilePath_whenOpened_thenWorksForAnHourAndRejectsChangedKey() {
+    // given
+    var files = mock(AssistantRoomAttachments.class);
+    var file = new AssistantRoomAttachments.Stored(9L, 1L, 3L, "안내문.pdf", "application/pdf", 5, "k");
+    when(files.sharedFile(1L, 9L)).thenReturn(file);
+    sut.setAttachments(files);
+    String key = sut.filePath(1L, 9L).substring("/r/file/".length());
+    var later = new AssistantRoomLinks(new AssistantRoomService(rooms, posts,
+        Clock.fixed(Instant.parse("2026-12-10T06:03:01Z"), ZoneOffset.UTC)), rooms, links, posts, new byte[32]);
+    later.setAttachments(files);
+    // when / then
+    assertThat(sut.fileByKey(key)).isEqualTo(file);
+    for (String bad : List.of(key.replaceFirst("1\\.9", "1.8"), key.substring(0, key.length() - 1), "x", ""))
+      assertThatThrownBy(() -> sut.fileByKey(bad)).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> later.fileByKey(key)).isInstanceOf(ResponseStatusException.class);
+  }
+
+  @Test
   void givenIssuedLink_whenPageOpened_thenRoomPostsAndFormNonceAreGiven() {
     // given
     String token = issuedToken();
@@ -375,21 +406,33 @@ class AssistantRoomLinksTest {
   }
 
   @Test
-  void givenDisallowedOrFakeFile_whenLinkPosts_thenRejectedAndNoPostCreated() throws Exception {
-    // given
+  void givenHwpxAndPdf_whenLinkPosts_thenBothSaved() throws Exception {
+    // given: 원장 실사용 2026-12-23 — 버드가 한글 파일을 올리지 못했다
     var stored = new java.util.HashMap<String, byte[]>();
     wireAttachments(stored);
     String token = issuedToken();
     String nonce = sut.nonce(AssistantRoomLinks.hash(token), REQUEST);
 
+    // when
+    var saved = sut.post(token, REQUEST, nonce, "의견", List.of(upload("신청서.hwpx", "PK".getBytes()), upload("참고.pdf", "%PDF-1".getBytes())));
+
+    // then
+    assertThat(saved.attachments()).extracting(a -> a.filename()).containsExactly("신청서.hwpx", "참고.pdf");
+    assertThat(stored).hasSize(2);
+  }
+
+  @Test
+  void givenTooManyFiles_whenLinkPosts_thenRejectedAndNoPostCreated() throws Exception {
+    // given
+    var stored = new java.util.HashMap<String, byte[]>();
+    wireAttachments(stored);
+    String token = issuedToken();
+    String nonce = sut.nonce(AssistantRoomLinks.hash(token), REQUEST);
+    var many = java.util.stream.IntStream.range(0, 21).mapToObj(n -> (org.springframework.web.multipart.MultipartFile) upload(n + ".pdf", "%PDF-1".getBytes())).toList();
+
     // when / then
-    assertThatThrownBy(() -> sut.post(token, REQUEST, nonce, "파일", List.of(upload("virus.exe", new byte[] {1}))))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("xlsx");
-    assertThatThrownBy(() -> sut.post(token, REQUEST, nonce, "파일", List.of(upload("a.pdf", "MZ".getBytes()))))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("맞지 않습니다");
-    var six = java.util.stream.IntStream.range(0, 6).mapToObj(n -> (org.springframework.web.multipart.MultipartFile) upload(n + ".pdf", "%PDF-1".getBytes())).toList();
-    assertThatThrownBy(() -> sut.post(token, REQUEST, nonce, "파일", six))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("5개");
+    assertThatThrownBy(() -> sut.post(token, REQUEST, nonce, "파일", many))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("20개");
     verify(posts, never()).saveAndFlush(any());
     assertThat(stored).isEmpty();
   }

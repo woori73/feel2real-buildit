@@ -148,19 +148,17 @@ test('given 비서방 시트 when 시트 바깥 어두운 곳을 누르면 then 
 const room = require('../../main/resources/static/js/codi_assistant_room.js');
 const MB = 1024 * 1024;
 
-test('given 영상·문서 파일 when 고른 파일을 검사하면 then 영상 300MB·그 밖 10MB·5개 규칙을 지킨다', () => {
+test('given 영상·문서 파일 when 고른 파일을 검사하면 then 종류는 가리지 않고 300MB·20개 규칙을 지킨다', () => {
   // given
-  const ok = [{ name: '화면녹화.MP4', size: 250 * MB }, { name: '카드.xlsx', size: 2 * MB }];
+  const ok = [{ name: '화면녹화.MP4', size: 250 * MB }, { name: '신청서.hwpx', size: 12 * MB }, { name: '확장자없음', size: 1 }];
   const bigVideo = [{ name: 'a.mov', size: 301 * MB }];
-  const bigPdf = [{ name: 'a.pdf', size: 11 * MB }];
-  const six = Array.from({ length: 6 }, (_, i) => ({ name: i + '.png', size: 1 }));
-  const wrong = [{ name: 'a.exe', size: 1 }];
+  const bigPdf = [{ name: 'a.pdf', size: 301 * MB }];
+  const many = Array.from({ length: 21 }, (_, i) => ({ name: i + '.png', size: 1 }));
   // when / then
   assert.equal(room.checkFiles(ok), '');
   assert.match(room.checkFiles(bigVideo), /300MB/);
-  assert.match(room.checkFiles(bigPdf), /10MB/);
-  assert.match(room.checkFiles(six), /5개/);
-  assert.match(room.checkFiles(wrong), /영상/);
+  assert.match(room.checkFiles(bigPdf), /300MB/);
+  assert.match(room.checkFiles(many), /20개/);
   assert.match(room.checkFiles([{ name: 'a.webm', size: 0 }]), /빈 파일/);
 });
 
@@ -211,14 +209,11 @@ test('given 큰 파일·나누기 실패 상태 when 안내를 고르면 then �
   assert.match(room.failure(503), /잠시 후/);
 });
 
-test('given 원장 📎 고르기 창 when accept 목록을 보면 then 영상 형식(MIME)이 들어 있어 안드로이드가 영상을 숨기지 않는다', () => {
+test('given 원장 📎 고르기 창 when accept 목록을 보면 then 모든 파일을 고를 수 있다', () => {
   // given
   const { ACCEPT, VIDEO_ACCEPT } = require('../../main/resources/static/js/codi_assistant_room.js');
-  // when
-  const types = ACCEPT.split(',');
-  // then
-  for (const type of ['video/*', 'video/mp4', 'video/quicktime', 'video/webm', 'image/jpeg', 'application/pdf', 'text/csv', '.xlsx', '.mp4'])
-    assert.ok(types.includes(type), type);
+  // when / then
+  assert.equal(ACCEPT, '*/*');
   assert.equal(VIDEO_ACCEPT, 'video/*');
 });
 
@@ -244,7 +239,7 @@ test('given 확장자 없는 갤러리 영상 when 올릴 이름을 만들고 �
   assert.equal(uploadName({ name: '', type: 'video/webm' }), 'video.webm');
   assert.equal(uploadName({ name: 'a.mov', type: 'video/quicktime' }), 'a.mov');
   assert.equal(checkFiles([file]), '');
-  assert.match(checkFiles([{ name: 'clip.3gp', type: 'video/3gpp', size: 10 }]), /mp4·mov·webm/);
+  assert.equal(checkFiles([{ name: 'clip.3gp', type: 'video/3gpp', size: 10 }]), '');
 });
 
 test('given 30MB보다 큰 영상과 작은 사진 when 올린 뒤 나눌 대상을 고르면 then 큰 영상의 첨부 번호만', () => {

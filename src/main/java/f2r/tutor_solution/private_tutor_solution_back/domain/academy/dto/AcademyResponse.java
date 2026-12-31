@@ -94,7 +94,7 @@ public record AcademyResponse(
   }
 
   /** 공개 페이지 URL. base-domain+handle 있으면 서브도메인, 없으면 경로형(전환기·로컬). */
-  private static String publicUrl(Academy academy, String baseDomain) {
+  public static String publicUrl(Academy academy, String baseDomain) {
     String handle = academy.getHandle();
     if (baseDomain != null && !baseDomain.isBlank() && handle != null && !handle.isBlank()) {
       return "https://" + handle + "." + baseDomain + "/";

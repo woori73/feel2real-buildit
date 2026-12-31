@@ -939,6 +939,42 @@ class CoordinatorServiceTest {
   }
 
   @Test
+  void givenStudyPackDraft_whenApproved_thenShowsPaperOnlyNumbersFirstAndMakesTheExamOnlyAfterConsent() {
+    // given: 앱으로 갈 1문항과 종이로 풀 1문항이 있는 자료
+    var exams = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentExamAdminService.class);
+    var assignments = mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.class);
+    var packs = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudyPackAppExams.class);
+    var accounts = mock(CodiProductionUsage.class);
+    for (var field : Map.of("studentExamAdmin", exams, "examAssignments", assignments, "studyPackExams", packs, "academyAccounts", accounts)
+        .entrySet()) org.springframework.test.util.ReflectionTestUtils.setField(service, field.getKey(), field.getValue());
+    when(accounts.account(ADMIN)).thenReturn(new CodiProductionUsage.Account(8L, 3L));
+    when(packs.draft(3L, 8L, "pack-1", 20)).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudyPackAppExams.Draft("pack-1", "PACK-pack-1",
+            "3과 예상문제", "영어", 1, 20, List.of(new f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service
+                .StudyPackAppExams.PaperOnly("서답 1", "서답형")), true));
+    when(assignments.appTarget(any(), any())).thenReturn(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.AppTarget(
+            "중3 반", List.of(11L), List.of("김○수")));
+    when(packs.ensure(3L, "PACK-pack-1", 20)).thenReturn(Optional.of(
+        mock(f2r.tutor_solution.private_tutor_solution_back.domain.testprep.entity.TpExam.class)));
+    var request = new f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.ExamAssignments.Request(
+        3L, null, 5L, null, null, null, null);
+    // when
+    var draft = service.requestStudyPackAssignment(ADMIN, "grant-1", REQ, "pack-1", 20, request, false, "https://f2r.test");
+    // then
+    assertThat(draft.toString()).contains("앱 1문항", "제한 시간 20분", "종이로 풀기 1문항(서답 1)", "한 문항 1점", "timeLimitMinutes=20");
+    verify(packs, never()).ensure(anyLong(), anyString(), any());
+    // when
+    String jobId = (String) draft.get("jobId");
+    var out = service.approve(ADMIN, jobId, store.get(jobId).getPlanHash(), "");
+    // then
+    assertThat(out.get("status")).isEqualTo(CoordJob.COMPLETED);
+    var order = org.mockito.Mockito.inOrder(packs, exams);
+    order.verify(packs).ensure(3L, "PACK-pack-1", 20);
+    order.verify(exams).assign(3L, 11L, "PACK-pack-1", 1L);
+  }
+
+  @Test
   void givenStudentInviteDraft_whenOwnerPressesApproveOnApprovalsPage_thenCreatesInviteCard() {
     // given
     var invites = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentInvites.class);

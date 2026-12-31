@@ -23,7 +23,7 @@ class WemadeKisWebSocketApprovalTest {
     @BeforeEach
     void setUp() {
         kisClient = mock(WemadeKisClient.class);
-        socket = new WemadeKisWebSocket(kisClient, new ObjectMapper(), now::get);
+        socket = new WemadeKisWebSocket(kisClient, new ObjectMapper(), null, now::get);
     }
 
     @Test

@@ -92,6 +92,86 @@ class CodiMessagesTest {
     } finally { server.stop(0); }
   }
 
+  /** refusals번은 400으로 거절하고 그 다음은 답하는 서버로 한 번 묻는다. */
+  private List<String> askRefusing(int refusals, java.util.function.Consumer<CodiMessages.Reply> answered) throws Exception {
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var bodies = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    server.createContext("/v1/messages", exchange -> {
+      bodies.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+      if (bodies.size() > refusals) {
+        CodiAgentTransportTest.sendStream(exchange, false);
+        return;
+      }
+      var error = "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"not supported\"}}"
+          .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().set("Content-Type", "application/json");
+      exchange.sendResponseHeaders(400, error.length);
+      try (var out = exchange.getResponseBody()) { out.write(error); }
+    });
+    var turn = mock(CodiAgentMcp.Turn.class);
+    when(turn.url()).thenReturn("https://example.invalid/mcp");
+    when(turn.bearer()).thenReturn("synthetic-turn");
+    when(turn.visibleTools()).thenReturn(visible(true));
+    server.start();
+    try (var transport = new CodiMessages(com.anthropic.client.okhttp.AnthropicOkHttpClient.builder()
+        .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).apiKey("synthetic").build(),
+        "quick", "deep", clock)) {
+      answered.accept(transport.answer(List.of(), "교정해 줘", null, turn));
+    } finally { server.stop(0); }
+    return bodies;
+  }
+
+  @Test
+  void givenRequestRejectedOnce_whenAsking_thenAnswersWithoutWebToolsButKeepsAcademyTools() throws Exception {
+    // given / when
+    var bodies = askRefusing(1, reply -> assertThat(reply.text()).isEqualTo("최종 결과"));
+    // then
+    assertThat(bodies).hasSize(2);
+    assertThat(bodies.get(0)).contains("web_search_20260318", "mcp_servers");
+    assertThat(bodies.get(1)).contains("mcp_servers").doesNotContain("web_search_20260318", "web_fetch_20260318");
+  }
+
+  @Test
+  void givenRequestRejectedTwice_whenAsking_thenAnswersWithoutToolsAndSaysSo() throws Exception {
+    // given / when
+    var bodies = askRefusing(2, reply -> assertThat(reply.text()).isEqualTo("최종 결과"));
+    // then
+    assertThat(bodies).hasSize(3);
+    assertThat(bodies.get(2)).contains("도구를 쓸 수 없습니다").doesNotContain("mcp_servers", "web_search_20260318");
+  }
+
+  @Test
+  void givenAlwaysRejected_whenAsking_thenStopsAfterThreeTries() {
+    // given / when / then
+    assertThatThrownBy(() -> askRefusing(9, reply -> {})).isInstanceOf(CodiMessages.ModelFailure.class);
+  }
+
+  @Test
+  void givenRejectionQuotingPrivateText_whenLogging_thenOnlyPlainEnglishReasonRemains() {
+    // given
+    String detail = "tools.0: web search is not enabled 가상학생 a@b.co 01000000000 https://x.kr/s sk-ant-abc QUJDREVGR0hJSktMTU5PUFFSU1RVVg";
+    // when
+    var safe = CodiMessages.safeReason(detail);
+    // then
+    assertThat(safe).startsWith("tools.0: web search is not enabled")
+        .doesNotContain("가상", "a@b.co", "01000000000", "x.kr", "sk-ant", "QUJDREV");
+  }
+
+  @Test
+  void givenPastTurnsWithoutWords_whenBuildingRequest_thenNoMessageIsEmpty() {
+    // given: 단추만 누른 차례(사용자 말 없음)와 답이 비어 남은 차례
+    var history = List.of(new CodiMessages.Exchange("", "휴대폰 결과입니다."), new CodiMessages.Exchange("안녕", " "));
+    try (var transport = new CodiMessages(null, "quick", "deep", clock)) {
+      // when
+      var messages = transport.request(history, "두 줄로 알려 줘", null, null).messages();
+      // then
+      assertThat(messages).hasSize(5);
+      assertThat(messages.get(0).content().asString()).isEqualTo(CodiMessages.NO_WORDS);
+      assertThat(messages.get(2).content().asString()).isEqualTo("안녕");
+      assertThat(messages.get(3).content().asBetaContentBlockParams().getFirst().asText().text()).isEqualTo(CodiMessages.NO_ANSWER);
+    }
+  }
+
   @Test
   void givenTextOnlyConnectorResult_whenPhotosArePending_thenSendCachedImagesAndReturnOnlyFinalAnswer() throws Exception {
     var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);

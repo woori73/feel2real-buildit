@@ -44,6 +44,10 @@ public class WikiExamOriginal extends BaseEntity {
   @Column(name = "doc_type", nullable = false, length = 20)
   private WikiExamOriginalDocType docType;
 
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
+  private WikiExamSubject subject = WikiExamSubject.ENGLISH;
+
   @Column(name = "original_file_name", nullable = false, length = 255)
   private String originalFileName;
 
@@ -85,6 +89,10 @@ public class WikiExamOriginal extends BaseEntity {
     this.visible = visible;
     this.examYear = examYear;
     this.examMonth = examMonth;
+  }
+
+  public void changeSubject(WikiExamSubject subject) {
+    this.subject = subject;
   }
 
   public String replaceFile(String originalFileName, String storageKey, Long fileSize) {

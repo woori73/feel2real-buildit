@@ -409,6 +409,30 @@ public class WemadeKisClient {
         }
     }
 
+    // Server-side research only. Restrict transport to two fixed read-only TRs.
+    Optional<JsonNode> futuresMinutePage(String code, String date, String time) {
+        return getJson("/uapi/domestic-futureoption/v1/quotations/inquire-time-fuopchartprice",
+                Map.of("FID_COND_MRKT_DIV_CODE", "F", "FID_INPUT_ISCD", code,
+                       "FID_HOUR_CLS_CODE", "60", "FID_PW_DATA_INCU_YN", "Y",
+                       "FID_FAKE_TICK_INCU_YN", "N", "FID_INPUT_DATE_1", date,
+                       "FID_INPUT_HOUR_1", time), "FHKIF03020200");
+    }
+
+    Optional<JsonNode> futuresBook(String code) {
+        return getJson("/uapi/domestic-futureoption/v1/quotations/inquire-asking-price",
+                Map.of("FID_COND_MRKT_DIV_CODE", "F", "FID_INPUT_ISCD", code),
+                "FHMIF10010000");
+    }
+
+    /** 옵션 전광판(콜·풋 행사가별 가격과 미결제약정). 조회만 하며 1초에 한 번보다 자주 부르지 않는다. */
+    Optional<JsonNode> optionBoard(String series, String expiry) {
+        return getJson("/uapi/domestic-futureoption/v1/quotations/display-board-callput",
+                Map.of("FID_COND_MRKT_DIV_CODE", "O", "FID_COND_SCR_DIV_CODE", "20503",
+                       "FID_MRKT_CLS_CODE", "CO", "FID_MTRT_CNT", expiry,
+                       "FID_MRKT_CLS_CODE1", "PO", "FID_COND_MRKT_CLS_CODE", series),
+                "FHPIF05030100");
+    }
+
     // ---- OAuth ----
 
     private Optional<String> accessToken() {

@@ -101,14 +101,14 @@ class CrefiaCardSalesFileParserTest {
   }
 
   @Test
-  void givenHtmlDisguisedAsXls_whenParse_thenAskToResaveInsteadOfGuessing() {
+  void givenHtmlXlsWithoutTable_whenParse_thenAskToDownloadAgain() {
     // given
-    byte[] file = "<html><table><tr><td>승인일자</td></tr></table></html>".getBytes(StandardCharsets.UTF_8);
+    byte[] file = "<html><body>로그인이 필요합니다</body></html>".getBytes(StandardCharsets.UTF_8);
 
     // when / then
     assertThatThrownBy(() -> CrefiaCardSalesFileParser.parse(file, "승인내역.xls"))
         .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("다시 저장");
+        .hasMessageContaining("다시 내려받아");
   }
 
   @Test

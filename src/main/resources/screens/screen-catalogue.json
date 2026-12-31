@@ -744,10 +744,10 @@
   {
    "id": "student-app",
    "path": "/easy/student-app",
-   "name": "재원생 앱 관리",
-   "purpose": "학생마다 접속 코드를 만들고 시험을 배정합니다.",
+   "name": "학생 앱 보내기",
+   "purpose": "학생에게 앱 링크를 카톡으로 보내고 시험을 배정합니다.",
    "actions": [
-    "접속 코드 만들기",
+    "앱 링크 보내기",
     "시험 배정",
     "결과 보기"
    ],
@@ -757,8 +757,10 @@
    "group": "exams",
    "keywords": [
     "재원생 앱",
-    "접속 코드",
     "학생 앱",
+    "학생 앱 보내기",
+    "앱 링크",
+    "접속 코드",
     "초대"
    ],
    "related": [
@@ -871,9 +873,8 @@
    "id": "naesintest-app",
    "path": "/naesintest/app",
    "name": "학생 디지털 모의고사 앱",
-   "purpose": "학생이 접속 코드로 들어가 배정받은 시험을 풀고 결과를 봅니다.",
+   "purpose": "학생이 배정받은 시험을 풀고 결과를 봅니다.",
    "actions": [
-    "접속 코드로 시작",
     "배정된 시험 풀기",
     "내 응시 기록 보기"
    ],
@@ -894,8 +895,39 @@
     "student-app"
    ],
    "steps": [
-    "원장님께 받은 초대 링크를 누르거나 이 주소를 엽니다.",
-    "「접속 코드로 시작하기」에 코드를 넣습니다."
+    "학생 앱(/student)에 초대 링크로 들어갑니다.",
+    "「배정된 시험」을 누릅니다."
+   ]
+  },
+  {
+   "id": "naesintest-global",
+   "path": "/naesintest/app/global",
+   "name": "토플·SAT·토익 모의고사(학생)",
+   "purpose": "학생이 토플·SAT·토익 세트를 골라 풀고, 토플은 쓰기·말하기 예상 점수와 첨삭까지 받습니다.",
+   "actions": [
+    "토플·SAT·토익 세트 풀기",
+    "쓰기·말하기 예상 점수와 첨삭 보기",
+    "쓰기 답을 고쳐 다시 채점받기"
+   ],
+   "roles": [
+    "STUDENT"
+   ],
+   "group": "exams",
+   "keywords": [
+    "토플",
+    "TOEFL",
+    "iBT",
+    "SAT",
+    "말하기 채점",
+    "쓰기 채점"
+   ],
+   "related": [
+    "naesintest-app",
+    "naesintest-review"
+   ],
+   "steps": [
+    "학생 앱(/student)에서 「공부」를 엽니다.",
+    "「토플·SAT·토익」을 눌러 세트를 고릅니다."
    ]
   },
   {
@@ -921,14 +953,14 @@
     "naesintest-app"
    ],
    "steps": [
-    "학생 앱(/naesintest/app)을 엽니다.",
+    "학생 앱(/student)을 엽니다.",
     "「내 응시 기록」에서 시험을 누르면 채점 결과가 열립니다."
    ]
   },
   {
    "id": "naesintest-codi",
-   "path": "/naesintest/app/codi",
-   "name": "학생 코디(공부 비서)",
+   "path": "/student",
+   "name": "학생 앱(공부 비서 코디)",
    "purpose": "학생이 자기 공부를 코디에게 묻고 도움을 받습니다.",
    "actions": [
     "질문하기",
@@ -946,8 +978,191 @@
     "naesintest-app"
    ],
    "steps": [
-    "학생 앱(/naesintest/app)을 엽니다.",
-    "「학원 전용 코디」를 누릅니다."
+    "학생 앱(/student)을 엽니다.",
+    "홈에서 궁금한 것을 묻거나 사진을 찍습니다."
+   ]
+  },
+  {
+   "id": "teacher-app",
+   "path": "/teacher",
+   "name": "원장용 앱",
+   "purpose": "학생 앱 화면을 보고 학생과 글을 주고받습니다.",
+   "actions": [
+    "학생 화면 보기",
+    "학생에게 글 보내기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "원장용 앱",
+    "학생과 이야기",
+    "학생 메시지"
+   ],
+   "related": [
+    "naesintest-codi"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "학생을 누르고 글을 써서 보냅니다."
+   ]
+  },
+  {
+   "id": "teacher-attendance",
+   "path": "/teacher/attendance",
+   "name": "원장·강사 앱 출결",
+   "purpose": "오늘 온 학생을 한 번 눌러 적습니다.",
+   "actions": [
+    "등원·하원·지각·결석 누르기",
+    "학생 등록"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "출결"
+   ],
+   "related": [
+    "naesintest-codi"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "「출결」을 누릅니다."
+   ]
+  },
+  {
+   "id": "teacher-tuition",
+   "path": "/teacher/tuition",
+   "name": "원장·강사 앱 수납",
+   "purpose": "이번 달 수강료를 낸 학생을 한 번 눌러 적습니다.",
+   "actions": [
+    "냈어요 누르기",
+    "수강료 적기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "수납"
+   ],
+   "related": [
+    "naesintest-codi"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "「수납」을 누릅니다."
+   ]
+  },
+  {
+   "id": "admin-charges",
+   "path": "/admin/charges",
+   "name": "회원 충전",
+   "purpose": "통장에서 확인한 입금을 눌러 회원 포인트로 충전합니다.",
+   "actions": [
+    "충전",
+    "신청 취소"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "money",
+   "keywords": [
+    "회원 충전",
+    "포인트 충전",
+    "입금 확인"
+   ],
+   "related": [],
+   "steps": [
+    "코디 앱을 엽니다.",
+    "「회원 충전」을 누릅니다."
+   ]
+  },
+  {
+   "id": "teacher-students",
+   "path": "/teacher/students",
+   "name": "학생 초대",
+   "purpose": "학원 초대 링크를 보내고, 신청한 학생을 받아 앱에 연결합니다.",
+   "actions": [
+    "초대 링크 보내기",
+    "신청한 학생 받기",
+    "연결 끊기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "학생 초대",
+    "학생 연결",
+    "초대 링크"
+   ],
+   "related": [
+    "teacher-staff"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "「학생 초대」를 누릅니다."
+   ]
+  },
+  {
+   "id": "teacher-academy",
+   "path": "/teacher/academy",
+   "name": "학원 이름",
+   "purpose": "학원 이름을 등록하거나 고칩니다.",
+   "actions": [
+    "학원 이름 등록",
+    "학원 이름 고치기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "학원 이름",
+    "학원 등록"
+   ],
+   "related": [
+    "teacher-students"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "「학원 이름 등록하기」를 누릅니다."
+   ]
+  },
+  {
+   "id": "teacher-staff",
+   "path": "/teacher/staff",
+   "name": "선생님 초대·권한",
+   "purpose": "선생님을 앱에 초대하고 출결·수납을 켜 줍니다.",
+   "actions": [
+    "초대 링크 만들기",
+    "출결·수납 켜기",
+    "끊기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "students",
+   "keywords": [
+    "선생님 초대",
+    "강사 초대",
+    "강사 권한"
+   ],
+   "related": [
+    "naesintest-codi"
+   ],
+   "steps": [
+    "원장용 앱(/teacher)을 엽니다.",
+    "「선생님 초대·권한」을 누릅니다."
    ]
   },
   {
@@ -1581,6 +1796,34 @@
    ]
   },
   {
+   "id": "ledger-collect",
+   "path": "/ledger/collect",
+   "name": "장부 수집",
+   "purpose": "여신금융협회에서 직접 받은 카드매출 엑셀을 확인하고 장부에 넣습니다.",
+   "actions": [
+    "엑셀 건수·합계 확인",
+    "카드매출 장부에 넣기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "money",
+   "keywords": [
+    "장부 수집",
+    "카드매출 넣기",
+    "여신협회",
+    "카드매출 엑셀"
+   ],
+   "related": [
+    "ledger",
+    "transactions"
+   ],
+   "steps": [
+    "코디의 「카드매출을 장부에 넣을 때가 됐어요」 알림에서 「장부 수집하기」를 누릅니다."
+   ]
+  },
+  {
    "id": "transactions",
    "path": "/easy/transactions",
    "name": "거래 관리",
@@ -2157,6 +2400,28 @@
    "related": [
     "codi",
     "codi-setup"
+   ]
+  },
+  {
+   "id": "codi-pc",
+   "path": "/codi/pc",
+   "name": "PC 코디 연결",
+   "purpose": "Windows 프로그램 코디를 내 F2R 계정과 잇습니다. 프로그램의 로그인 단추로 열립니다.",
+   "actions": [
+    "이 PC에서 코디 쓰기"
+   ],
+   "roles": [
+    "ADMIN"
+   ],
+   "group": "settings",
+   "keywords": [
+    "PC 코디",
+    "컴퓨터",
+    "윈도우",
+    "연결"
+   ],
+   "related": [
+    "codi"
    ]
   },
   {

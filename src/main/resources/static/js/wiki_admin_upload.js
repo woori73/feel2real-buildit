@@ -143,6 +143,7 @@
   function fillOriginal(form, it) {
     setVal(form, 'title', it.title);
     setVal(form, 'grade', it.grade);
+    setVal(form, 'subject', it.subject);
     setVal(form, 'docType', it.docType);
     setVal(form, 'year', it.examYear);
     setVal(form, 'examMonth', it.examMonth);
@@ -222,6 +223,7 @@
     var fd = new FormData();
     fd.set('title', val(form, 'title'));
     fd.set('grade', val(form, 'grade'));
+    fd.set('subject', val(form, 'subject'));
     fd.set('docType', val(form, 'docType'));
     // 회차는 연도·월로 보낸다 — exam_label은 서버가 "{연도} {월}월 모의고사"로 합성한다.
     fd.set('examYear', val(form, 'year'));

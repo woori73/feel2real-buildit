@@ -49,7 +49,7 @@
       top.className = 'row';
       const name = document.createElement('span');
       name.className = 't';
-      name.textContent = s.name + (s.school ? ' · ' + s.school + (s.grade ? ' ' + s.grade + '학년' : '') : '');
+      name.textContent = s.name + (s.school ? ' · ' + s.school + (s.grade ? ' ' + StudentGrade.label(s.school, s.grade) : '') : '');
       const badge = document.createElement('span');
       badge.className = 'badge';
       badge.textContent = STATUS_LABEL[s.status] || s.status;
@@ -132,7 +132,7 @@
     document.getElementById('fName').value = s.name || '';
     document.getElementById('fStatus').value = s.status || 'ENROLLED';
     document.getElementById('fSchool').value = s.school || '';
-    document.getElementById('fGrade').value = s.grade || '';
+    document.getElementById('fGrade').value = StudentGrade.value(s.school, s.grade) || '';
     document.getElementById('fPhone').value = s.phone || '';
     document.getElementById('fParentPhone').value = s.parentPhone || '';
     document.getElementById('fEnrolledOn').value = s.enrolledOn || '';
@@ -155,7 +155,7 @@
     const s = d.student;
     document.getElementById('detailName').textContent = s.name;
     const info = [];
-    if (s.school) info.push(s.school + (s.grade ? ' ' + s.grade + '학년' : ''));
+    if (s.school) info.push(s.school + (s.grade ? ' ' + StudentGrade.label(s.school, s.grade) : ''));
     info.push(STATUS_LABEL[s.status] || s.status);
     if (s.phone) info.push(s.phone);
     if (s.parentPhone) info.push('학부모 ' + s.parentPhone);

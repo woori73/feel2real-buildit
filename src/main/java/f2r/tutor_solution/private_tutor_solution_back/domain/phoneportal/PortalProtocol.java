@@ -24,6 +24,9 @@ public final class PortalProtocol {
   static final int GLOBAL_BACK = 1;
   /** Android AccessibilityService.GLOBAL_ACTION_HOME. */
   static final int GLOBAL_HOME = 2;
+  /** Android AccessibilityService.GLOBAL_ACTION_RECENTS(최근 앱)·GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN(분할화면). */
+  static final int GLOBAL_RECENTS = 3;
+  static final int GLOBAL_SPLIT_SCREEN = 7;
   /** Android AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS(알림창)·GLOBAL_ACTION_QUICK_SETTINGS(빠른 설정창). */
   static final int GLOBAL_NOTIFICATIONS = 4;
   static final int GLOBAL_QUICK_SETTINGS = 5;
@@ -70,6 +73,16 @@ public final class PortalProtocol {
     return new Command("global", ordered("action", quick ? GLOBAL_QUICK_SETTINGS : GLOBAL_NOTIFICATIONS));
   }
 
+  /** 최근 앱 화면을 연다. */
+  static Command recents() {
+    return new Command("global", ordered("action", GLOBAL_RECENTS));
+  }
+
+  /** 앞 앱을 분할화면으로 바꾼다(다시 부르면 끝낸다). */
+  static Command splitScreen() {
+    return new Command("global", ordered("action", GLOBAL_SPLIT_SCREEN));
+  }
+
   /** 읽기만 하는 명령인가(다시 보내도 휴대폰 화면이 바뀌지 않는다). 연결이 바뀌는 순간 끊긴 명령은 이것만 다시 보낸다. */
   static boolean readOnly(Command command) {
     return switch (command.method()) {
@@ -93,6 +106,25 @@ public final class PortalProtocol {
         ordered("base64_text", Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)), "clear", true));
   }
 
+  static Command inputFocused(PhoneScreen screen, PhoneScreen.Node field, String value) {
+    return new Command("keyboard/input_focused", ordered("package", screen.packageName(),
+        "left", field.left(), "top", field.top(), "right", field.right(), "bottom", field.bottom(),
+        "type", field.type(), "resourceId", field.resourceId(),
+        "base64_text", Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8)), "clear", true,
+        "chosen", screen.nodes().stream().filter(PhoneScreen.Node::editable).count() > 1));
+  }
+
+  static Command approvedSend(PhoneScreen screen, PhoneScreen.Node button, String draft) {
+    return new Command("button/send_approved", ordered("package", screen.packageName(),
+        "left", button.left(), "top", button.top(), "right", button.right(), "bottom", button.bottom(),
+        "resourceId", button.resourceId(), "label", button.actionText().isBlank() ? (button.hint().isBlank() ? "전송" : button.hint()) : button.actionText(),
+        "draft", draft));
+  }
+
+  static Command focusAt(PhoneScreen screen, int x, int y) {
+    return new Command("keyboard/focus_at", ordered("package", screen.packageName(), "x", x, "y", y));
+  }
+
   /** 지금 입력칸에서 엔터(키보드 실행 키)를 누른다(코디 손 0.4.57+, 블로그 주소 끝 엔터로 링크 만들기). 옛 휴대폰은 모르는 명령이라 거절한다. */
   static Command enter() {
     return new Command("keyboard/enter", Map.of());
@@ -110,6 +142,16 @@ public final class PortalProtocol {
   /** 「코디 도우미」 화면 조작 권한(접근성) 상태. 도우미 0.8.12+는 접근성이 꺼져 있어도 답한다. */
   static Command accessibility() {
     return new Command("codi/a11y", Map.of());
+  }
+
+  /** 위험 화면 경고를 휴대폰 알림으로 띄운다(코디 앱 0.4.67+). 종류만 보내고 화면 글은 보내지 않는다. */
+  static Command risk(java.util.List<PhoneRisk.Kind> kinds, String id) {
+    return new Command("codi/risk", ordered("kind", kinds.stream().map(Enum::name).collect(java.util.stream.Collectors.joining(",")), "id", id));
+  }
+
+  /** 사용자가 그 경고 알림에서 「직접 확인했어요」를 눌렀는가("allowed"). */
+  static Command riskAllowed(String id) {
+    return new Command("codi/risk_allowed", ordered("id", id));
   }
 
   static Command packages() {

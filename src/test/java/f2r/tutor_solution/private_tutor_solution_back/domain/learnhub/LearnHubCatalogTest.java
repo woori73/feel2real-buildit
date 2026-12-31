@@ -119,6 +119,8 @@ class LearnHubCatalogTest {
 
     // then
     Section apm2 = section(naesin, "apgujeong-m2");
+    // 재원생 앱은 학원이 보낸 링크로만 들어간다: 공개 화면에 두지 않는다(원장 지시 2026-12-25)
+    assertThat(naesin.sections()).extracting(Section::key).doesNotContain("naesin-app");
     assertThat(apm2.school()).isEqualTo("압구정중학교");
     assertThat(apm2.grade()).isEqualTo("중2");
     assertThat(apm2.rows()).hasSize(1);
@@ -184,6 +186,21 @@ class LearnHubCatalogTest {
     publish("SAT", exam(20, "SAT", "TP-SAT-01", "Digital SAT Practice 01", "RW · Math", 8040),
         exam(21, "SAT", "TP-SAT-02", "Digital SAT Practice 02", "RW · Math", 8040));
     assertThat(catalog.memberOpenExamCodes()).containsExactly("TP-PRACTICE-01", "TP-SAT-01");
+  }
+
+  @Test
+  @DisplayName("given 토익 실전 1세트와 10문제 연습 when TOEIC 탭 then 연습은 맨 위 따로 보이고 실전 세트 목록에는 섞이지 않는다")
+  void toeicDrillsAreSeparate() throws Exception {
+    // given
+    publish("TOEIC",
+        exam(31, "TOEIC", "TP-TOEIC-FULL-01", "TOEIC Practice Test 01", "sub", 7200),
+        exam(41, "TOEIC", "TP-TOEIC-DRILL-01", "토익 연습 1 · 동사의 시제와 태", "sub", 600));
+    // when
+    Tab tab = tab("toeic");
+    // then
+    assertThat(tab.sections().get(0).key()).isEqualTo("toeic-drill");
+    assertThat(tab.sections().get(0).rows()).hasSize(1);
+    assertThat(tab.sections().get(tab.sections().size() - 1).rows()).extracting(r -> r.title()).containsExactly("TOEIC Practice Test 01");
   }
 
   @Test

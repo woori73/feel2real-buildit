@@ -11,6 +11,14 @@ import org.springframework.data.repository.query.Param;
 interface AssistantRoomLinkRepository extends JpaRepository<AssistantRoomLink, Long> {
   Optional<AssistantRoomLink> findByTokenHash(String tokenHash);
 
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT l FROM AssistantRoomLink l WHERE l.tokenHash = :hash")
+  Optional<AssistantRoomLink> lockByTokenHash(@Param("hash") String hash);
+
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT l FROM AssistantRoomLink l WHERE l.id = :id")
+  Optional<AssistantRoomLink> lockById(@Param("id") Long id);
+
   Optional<AssistantRoomLink> findByIdAndRoomId(Long id, Long roomId);
 
   List<AssistantRoomLink> findTop30ByRoomIdOrderByIdDesc(Long roomId);

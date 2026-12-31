@@ -4,6 +4,7 @@ import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.controller.AdmissionsRateLimiter;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsArticleService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsChatService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.StudentGrade;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,19 +63,9 @@ public class StudentCodiAdmissions {
     return (series + " " + episode).strip();
   }
 
-  /**
-   * 한국식 학년 이름(중2·고3). 학년은 1~12(초1=1, 중1=7, 고1=10)로도, 학교 안 학년(1~6)으로도 들어온다.
-   * 7~12면 그대로 바꾸고, 1~6이면 학교 이름(○○중·○○고)으로 판단한다. 모르면 「N학년」.
-   */
+  /** 한국식 학년 이름(중2·고3). 규칙은 {@link StudentGrade}. */
   static String gradeLabel(String school, Integer grade) {
-    if (grade == null) return null;
-    if (grade >= 10 && grade <= 12) return "고" + (grade - 9);
-    if (grade >= 7 && grade <= 9) return "중" + (grade - 6);
-    String name = school == null ? "" : school.strip();
-    if (name.endsWith("고") || name.contains("고등")) return "고" + grade;
-    if (name.endsWith("중") || name.contains("중학")) return "중" + grade;
-    if (name.endsWith("초") || name.contains("초등")) return "초" + grade;
-    return grade + "학년";
+    return StudentGrade.label(school, grade);
   }
 
   /** 고3이면 올해 입시(2027), 아니면 2028. 질문에 학년도를 적으면 그것을 먼저 쓴다. */
@@ -93,7 +84,7 @@ public class StudentCodiAdmissions {
     String label = gradeLabel(me.student().getSchool(), me.grade());
     Integer year = year(question, requestedYear, label);
     if (year == null) throw new IllegalArgumentException("2027학년도와 2028학년도를 따로 나눠서 물어봐 줘.");
-    int used = codi.checkLimits(me);
+    int used = codi.checkLimits(me, MemberCodi.Kind.STRONG);
     if (!limiter.tryAcquireDaily()) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "오늘 입시상담 요청이 다 찼어. 내일 다시 물어봐 줘.");
     }
@@ -116,6 +107,8 @@ public class StudentCodiAdmissions {
     out.put("sources", sources);
     out.put("usedToday", used + 1);
     out.put("dailyLimit", codi.dailyLimit());
+    var member = codi.charged(me, MemberCodi.Kind.STRONG);
+    if (member != null) out.put("member", member);
     return out;
   }
 }

@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import com.anthropic.models.messages.MessageCreateParams;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudentStatus;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyStudentRepository;
@@ -182,17 +183,72 @@ class StudentCodiServiceTest {
   }
 
   @Test
-  @DisplayName("given 학생 1명 오늘 몫(700원)을 다 씀 when 묻거나 답 비교를 하면 then 429 「오늘 코디 몫」이고 모델을 부르지 않는다")
+  @DisplayName("given 학생 1명 오늘 몫(700원)을 다 씀 when 사진 풀이나 답 비교를 하면 then 429 「오늘 코디 몫」이고 모델을 부르지 않는다")
   void studentDailyCost() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
     when(usage.costTodayMilliwon("anon1234abcd")).thenReturn(700_000L);
     // when / then
-    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.TODAY, null, List.of(), null))
+    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.PHOTO, null, List.of(), new byte[] {1}))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("429").hasMessageContaining("오늘 코디 몫");
     assertThatThrownBy(() -> service.compare(student(ME, CODE), null))
         .isInstanceOf(ResponseStatusException.class).hasMessageContaining("오늘 코디 몫");
     verifyNoInteractions(models);
+  }
+
+  @Test
+  @DisplayName("given 오늘 몫(700원)을 다 씀 when 글로 물으면 then 막지 않고 하이쿠만 답한다")
+  void dayCostFullFallsBackToHaiku() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(usage.costTodayMilliwon("anon1234abcd")).thenReturn(700_000L);
+    when(models.replyWithClaude(eq(StudentCodiService.COACH_MODEL), any(), any())).thenReturn(tier("하이쿠 답", "haiku"));
+    // when
+    var answer = service.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("하이쿠 답");
+    verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
+    verify(models, never()).replyStrong(any(), any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 오늘 몫을 다 쓰고 하이쿠도 못 씀 when 글로 물으면 then 비싼 자리로 넘어가지 않고 429")
+  void dayCostFullWithoutHaikuStops() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(usage.costTodayMilliwon("anon1234abcd")).thenReturn(700_000L);
+    // when / then
+    assertThatThrownBy(() -> service.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("오늘 코디 몫");
+    verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 테라가 답하지 못함 when 글로 물으면 then 하이쿠가 이어서 답한다")
+  void blockedTerraFallsBackToHaiku() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(models.reply(any(), any(), any(), any(), any(), any(), any()))
+        .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY, "막힘"));
+    when(models.replyWithClaude(eq(StudentCodiService.COACH_MODEL), any(), any())).thenReturn(tier("하이쿠 답", "haiku"));
+    // when
+    var answer = service.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("하이쿠 답");
+  }
+
+  @Test
+  @DisplayName("given 테라(light)가 답함 when 비용을 적으면 then 사진 풀이 단가가 아니라 대화 단가로 센다")
+  void terraTextUsesLightRate() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenReturn(tier("답", "light"));
+    // when
+    service.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
+    // then
+    var event = ArgumentCaptor.forClass(StudentCodiUsage.Event.class);
+    verify(usage).record(event.capture());
+    assertThat(event.getValue().costMilliwon()).isEqualTo(9000);
   }
 
   @Test
@@ -275,6 +331,20 @@ class StudentCodiServiceTest {
     assertThat(answer.text()).contains("비슷한 문제 2개");
     assertThat(answer.cards()).singleElement().satisfies(c -> assertThat(c).containsEntry("type", "PRACTICE"));
     verify(models, org.mockito.Mockito.times(2)).reply(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 내 거울의 약한 유형 when 비슷한 문제 then 푼 문제 없이 그 유형으로 만들고 정답을 다시 확인한다")
+  void similarFromWeakType() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(models.reply(any(), any(), any(), any(), any(), any(), any()))
+        .thenReturn(reply(StudentCodiPracticeTest.MADE)).thenReturn(reply("{\"answers\":[\"2\",\"4\",\"1\"]}"));
+    // when
+    var answer = service.ask(student(ME, CODE), StudentCodiFeatures.SIMILAR, "영어 「가주어」 (고1)", List.of(), null);
+    // then
+    assertThat(answer.text()).contains("비슷한 문제 2개");
+    verify(models).reply(any(), any(), org.mockito.ArgumentMatchers.contains("영어 「가주어」 (고1)"), any(), any(), any(), any());
   }
 
   @Test
@@ -379,6 +449,17 @@ class StudentCodiServiceTest {
   }
 
   @Test
+  @DisplayName("given 여러 줄로 길게 쓴 의견 when 다듬으면 then 줄바꿈까지 그대로 두고 1,000자에서만 자른다")
+  void ideaTextKeepsWhatStudentWrote() {
+    // given
+    String written = " 글씨가 작아요.\n둘째 줄 " + "가".repeat(300) + " ";
+    // when / then
+    assertThat(StudentCodiService.ideaText(written)).isEqualTo(written.strip());
+    assertThat(StudentCodiService.ideaText("나".repeat(1200))).hasSize(1000);
+    assertThat(StudentCodiService.ideaText(" ")).isNull();
+  }
+
+  @Test
   @DisplayName("given 비서 앱에 맡기기 when 맥락을 정리하면 then 시험·범위·약점은 있고 이름은 없으며 학생 승인이 필요하다")
   void handoffHasNoName() {
     // given
@@ -441,7 +522,7 @@ class StudentCodiServiceTest {
   void performanceChipShownWhenEnabled() {
     // given
     profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
-    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 1500, 7500, 4500, 22500, true, 700, 20000);
+    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 150, 750, 1500, 7500, 4500, 22500, true, 700, 20000, "", "strong-model");
     var svc = new StudentCodiService(codes, profiles, students, records, exams, usage, report, on, models,
         Clock.systemDefaultZone());
     // when
@@ -449,6 +530,21 @@ class StudentCodiServiceTest {
     // then
     assertThat(on.performanceChip).isTrue();
     assertThat(home.get("performanceChip")).isEqualTo(true);
+  }
+
+  @Test
+  @DisplayName("given 학원이 연결된 학생 when 첫 화면을 열면 then 자기 학원 홈페이지 주소가 내려간다")
+  void homeCarriesOwnAcademyUrl() {
+    // given
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    var homepage = mock(StudentAcademyHomepage.class);
+    when(homepage.url(BUSINESS)).thenReturn("https://other.feel2real.co.kr/");
+    var svc = new StudentCodiService(codes, profiles, students, records, exams, usage, report,
+        StudentCodiSettings.defaults(), models, null, homepage, Clock.systemDefaultZone());
+    // when
+    var home = svc.home(student(ME, CODE));
+    // then
+    assertThat(home.get("academyUrl")).isEqualTo("https://other.feel2real.co.kr/");
   }
 
   @Test
@@ -462,7 +558,7 @@ class StudentCodiServiceTest {
         mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamResultRepository.class),
         records, exams, new com.fasterxml.jackson.databind.ObjectMapper());
     var withTools = new StudentCodiService(codes, profiles, students, records, exams, usage, report,
-        StudentCodiSettings.defaults(), models, tools, Clock.systemDefaultZone());
+        StudentCodiSettings.defaults(), models, tools, null, Clock.systemDefaultZone());
     when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
       var turn = (CodiStudentModels.Tools) inv.getArgument(6);
       assertThat(turn.specs()).extracting(CodiStudentModels.ToolSpec::name)
@@ -509,5 +605,180 @@ class StudentCodiServiceTest {
 
   static CodiStudentModels.Result reply(String text) {
     return new CodiStudentModels.Result(text, "fixture", "chat", 1200, 300, 3000);
+  }
+
+  private static CodiStudentModels.Result tier(String text, String tier) {
+    return new CodiStudentModels.Result(text, "fixture", tier, 1000, 1000, 0);
+  }
+
+  /** 하이쿠→솔 전환 서비스: 2026-12-29(한국 날짜)부터, 지금은 주어진 시각. */
+  private StudentCodiService haikuSolAt(String instant) {
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    var on = new StudentCodiSettings(60, "2027-02-28", 90, 30000, 150, 750, 1500, 7500, 4500, 22500, false, 700, 20000,
+        "2026-12-29", "strong-model");
+    return new StudentCodiService(codes, profiles, students, records, exams, usage, report, on, models,
+        Clock.fixed(java.time.Instant.parse(instant), java.time.ZoneOffset.UTC));
+  }
+
+  @Test
+  @DisplayName("given 한국 시간 12월 28일 밤 when 글로 물으면 then 아직 예전 자리가 답한다")
+  void beforeSwitchDayUsesOldSeat() {
+    // given
+    var svc = haikuSolAt("2026-12-28T14:59:00Z");
+    when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenReturn(reply("예전 자리"));
+    // when
+    var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("예전 자리");
+    verify(models, never()).replyWithClaude(any(), any(), any());
+    verify(models, never()).replyStrong(any(), any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  @DisplayName("given 한국 시간 12월 29일 0시 when 쉬운 글 질문이면 then 넘기기 약속을 받은 하이쿠만 답한다")
+  void haikuAnswersEasyText() {
+    // given
+    var svc = haikuSolAt("2026-12-28T15:00:00Z");
+    when(models.replyWithClaude(eq(StudentCodiService.COACH_MODEL), any(), any())).thenAnswer(inv -> {
+      var params = ((BiFunction<String, String, MessageCreateParams>) inv.getArgument(1)).apply("haiku-model", null);
+      assertThat(params.system().orElseThrow().toString()).contains("[넘기기]");
+      return tier("affect는 동사야.", "haiku");
+    });
+    // when
+    var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("affect는 동사야.");
+    verify(models, never()).replyStrong(any(), any(), any(), any(), any(), any(), any(), any());
+    verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 전환 뒤 어려운 문제 when 하이쿠가 넘기면 then 솔이 답하고 표시는 안 보이며 두 비용을 모두 적는다")
+  void haikuHandsHardQuestionToSol() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    when(models.replyWithClaude(any(), any(), any())).thenReturn(tier("[[어려움]]", "haiku"));
+    when(models.replyStrong(eq("strong-model"), any(), any(), any(), any(), any(), any(), any())).thenReturn(tier("정답은 e-2", "sonnet"));
+    // when
+    var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "x^2 e^x 적분", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("정답은 e-2");
+    var event = ArgumentCaptor.forClass(StudentCodiUsage.Event.class);
+    verify(usage).record(event.capture());
+    assertThat(event.getValue().costMilliwon()).isEqualTo(18000 + 900);
+    assertThat(event.getValue().inputTokens()).isEqualTo(2000);
+  }
+
+  /** 회원 학생으로 바꾸고 값 매기기를 붙인다. */
+  private MemberCodi asMember(StudentCodiService svc) {
+    var member = EasyStudent.builder().name("김하늘").school("가명중").grade((byte) 2).status(EasyStudentStatus.MEMBER).build();
+    ReflectionTestUtils.setField(member, "studentId", ME);
+    when(students.findById(ME)).thenReturn(Optional.of(member));
+    var price = mock(MemberCodi.class);
+    svc.setMemberCodi(price);
+    return price;
+  }
+
+  @Test
+  @DisplayName("given 회원 학생 when 하이쿠가 바로 답하면 대화 값, 솔에게 넘기면 센 모델 값 then 그 값으로 한 번만 센다")
+  void memberPaysByWhoAnswered() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    var price = asMember(svc);
+    when(models.replyWithClaude(any(), any(), any())).thenReturn(tier("쉬운 답", "haiku"), tier("[[어려움]]", "haiku"));
+    when(models.replyStrong(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(tier("정답은 e-2", "sonnet"));
+    // when
+    svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "affect 뜻", List.of(), null);
+    svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "x^2 e^x 적분", List.of(), null);
+    // then
+    verify(price).charge(ME, MemberCodi.Kind.TALK);
+    verify(price).charge(ME, MemberCodi.Kind.STRONG);
+  }
+
+  @Test
+  @DisplayName("given 포인트가 모자란 회원 when 어려워서 넘기면 then 솔을 부르지 않고 세지도 않는다")
+  void memberWithoutPointsStopsBeforeSol() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    var price = asMember(svc);
+    org.mockito.Mockito.doThrow(new ResponseStatusException(org.springframework.http.HttpStatus.PAYMENT_REQUIRED, "모자람"))
+        .when(price).require(ME, MemberCodi.Kind.STRONG);
+    when(models.replyWithClaude(any(), any(), any())).thenReturn(tier("[[어려움]]", "haiku"));
+    // when / then
+    assertThatThrownBy(() -> svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "x^2 e^x 적분", List.of(), null))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("402");
+    verify(models, never()).replyStrong(any(), any(), any(), any(), any(), any(), any(), any());
+    verify(price, never()).charge(anyLong(), any());
+  }
+
+  @Test
+  @DisplayName("given 전환 뒤 하이쿠가 넘겼는데 솔·테라가 모두 막힘 when 물으면 then 하이쿠가 넘기지 않고 직접 답한다")
+  void blockedSolAndTerraReturnToHaiku() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    when(models.replyWithClaude(any(), any(), any())).thenReturn(tier("[[어려움]]", "haiku"), tier("하이쿠 답", "haiku"));
+    when(models.reply(any(), any(), any(), any(), any(), any(), any()))
+        .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "막힘"));
+    // when
+    var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "x^2 e^x 적분", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("하이쿠 답");
+    var event = ArgumentCaptor.forClass(StudentCodiUsage.Event.class);
+    verify(usage).record(event.capture());
+    assertThat(event.getValue().costMilliwon()).isEqualTo(900 + 900);
+  }
+
+  @Test
+  @DisplayName("given 전환 뒤 하이쿠·솔이 모두 실패 when 물으면 then 예전 자리가 이어서 답한다")
+  void oldSeatIsLastResort() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    when(models.reply(any(), any(), any(), any(), any(), any(), any())).thenReturn(reply("이어서 답할게"));
+    // when
+    var answer = svc.ask(student(ME, CODE), StudentCodiFeatures.TYPED, "안녕", List.of(), null);
+    // then
+    assertThat(answer.text()).isEqualTo("이어서 답할게");
+    verify(models).replyWithClaude(any(), any(), any());
+    verify(models).replyStrong(any(), any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 전환 뒤 when 비슷한 문제를 누르면 then 만들기와 검산 모두 솔이 하고 하이쿠는 부르지 않는다")
+  void similarGoesStraightToSol() {
+    // given
+    var svc = haikuSolAt("2026-12-29T03:00:00Z");
+    when(models.replyStrong(any(), any(), any(), any(), any(), any(), any(), any()))
+        .thenReturn(tier(StudentCodiPracticeTest.MADE, "sonnet"))
+        .thenReturn(tier("{\"answers\":[\"2\",\"4\",\"1\"]}", "sonnet"));
+    // when
+    svc.ask(student(ME, CODE), StudentCodiFeatures.SIMILAR, null,
+        List.of(new StudentCodiService.Turn("📷 사진 풀이", "정답은 2야")), null);
+    // then
+    verify(models, org.mockito.Mockito.times(2)).replyStrong(any(), any(), any(), any(), any(), any(), any(), any());
+    verify(models, never()).replyWithClaude(any(), any(), any());
+    verify(models, never()).reply(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("given 동의한 학생 when 방에서 코디를 부르면 then 하이쿠 답을 주고 한도에 세며, 조용·한도 초과·동의 전이면 빈 값")
+  void roomReplyCountsAndStaysQuiet() {
+    // given
+    var before = service.roomReply(BUSINESS, ME, "학생: 수행평가요");
+    profile.consent(StudentCodiProfile.SELF, LocalDateTime.now());
+    when(models.replyWithClaude(any(), any(), any())).thenReturn(
+        new CodiStudentModels.Result("주제부터 정해 볼까?", "m", "haiku", 100, 20, 0), new CodiStudentModels.Result("[[조용]]", "m", "haiku", 100, 5, 0));
+    // when
+    var spoke = service.roomReply(BUSINESS, ME, "학생: 수행평가요");
+    var quiet = service.roomReply(BUSINESS, ME, "학생: 선생님 감사합니다");
+    when(usage.aiCallsToday("anon1234abcd")).thenReturn(StudentCodiSettings.defaults().dailyLimit);
+    var full = service.roomReply(BUSINESS, ME, "학생: 수행평가요");
+    // then
+    assertThat(before).isEmpty();
+    assertThat(spoke).contains("주제부터 정해 볼까?");
+    assertThat(quiet).isEmpty();
+    assertThat(full).isEmpty();
+    verify(models, org.mockito.Mockito.times(2)).replyWithClaude(any(), any(), any());
+    verify(usage, org.mockito.Mockito.times(2)).record(org.mockito.ArgumentMatchers.argThat(e -> "ROOM_CODI".equals(e.feature()) && "OK".equals(e.outcome())));
   }
 }

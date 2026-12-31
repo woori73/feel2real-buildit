@@ -64,7 +64,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
         view(registry, "/tutor/academy/posts/new", "tutor/tutor_academy_post_editor");
         view(registry, "/tutor/academy/posts/{postId}", "tutor/tutor_academy_post_editor");
         view(registry, "/builder", "tutor/academy_builder");
-        view(registry, "/academies", "public/academies");
+        // 2026-12-27: 공개 학원 목록은 내렸다(원장 지시). 학원별 주소 /academies/{slug}는 그대로 연다.
+        registry.addRedirectViewController("/academies", "/")
+                .setStatusCode(HttpStatus.MOVED_PERMANENTLY);
         view(registry, "/academy-posts", "public/academy_posts");
         view(registry, "/community", "public/community");
         view(registry, "/community/posts/new", "public/community_new");
@@ -141,6 +143,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
         // 원장용 Easy 대화 장부의 운영 주소. 데이터/변경은 /api/tutor/easy/** 권한 검증을 거친다.
         view(registry, "/ledger", "easy/tutor_agent");
+        // 장부 수집(원장 2026-12-24): 직접 로그인해 받은 카드매출 엑셀을 넣는 화면. 일주일에 한 번 코디 알림이 연다.
+        view(registry, "/ledger/collect", "easy/ledger_collect");
         // 기존 북마크 호환: 원장 장부의 공식 주소는 /ledger로 단일화한다.
         registry.addRedirectViewController("/tutor/easy", "/ledger")
                 .setStatusCode(HttpStatus.MOVED_PERMANENTLY);

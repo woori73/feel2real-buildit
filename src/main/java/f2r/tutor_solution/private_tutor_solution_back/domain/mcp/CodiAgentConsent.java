@@ -81,14 +81,38 @@ class CodiAgentConsent {
         if (failure.getStatusCode().value() != 401) throw failure;
       }
     }
+    issue(p, academy, scopes);
+    return Map.of("connected", true);
+  }
+
+  /**
+   * 카페 감사회원의 앱 대화에 도구를 이어 준다: 지피지기 읽기 하나(앱 안 브라우저는 대화 턴이 스스로 붙인다).
+   * 회원에게는 연결 카드가 없어, 이것이 없으면 「금감원 민원 같이 내기」에서 코디가 화면을 열 수 없다(원장 휴대폰 2026-12-25).
+   * 끝난 연결은 새로 잇는다. 돌려주는 값은 이 대화의 연결 번호.
+   */
+  @org.springframework.transaction.annotation.Transactional
+  public String memberGrant(AuthenticatedPrincipal p) {
+    String existing = db.queryForObject("SELECT grant_id FROM codi_agent_rooms WHERE owner_id=? AND academy_id=? FOR UPDATE",
+        String.class, p.userId(), CodiAppAccess.PERSONAL);
+    if (existing != null) {
+      try {
+        oauth.refreshTicketIdentity(existing);
+        return existing;
+      } catch (org.springframework.web.server.ResponseStatusException failure) {
+        if (failure.getStatusCode().value() != 401) throw failure;
+      }
+    }
+    return issue(p, CodiAppAccess.PERSONAL, java.util.Set.of("newstart:read"));
+  }
+
+  private String issue(AuthenticatedPrincipal p, long academy, java.util.Set<String> scopes) {
     var flow = new Login(p.userId(), academy, McpOAuth.random(), McpOAuth.random());
     var query = Map.of("client_id", CLIENT, "redirect_uri", oauth.base() + CALLBACK,
         "response_type", "code", "code_challenge_method", "S256", "code_challenge", McpOAuth.challenge(flow.verifier()),
         "resource", oauth.resource(), "state", flow.state(), "scope", String.join(" ", scopes));
     var redirect = oauth.authorize(p, oauth.pending(p, query), java.util.Set.copyOf(scopes), true);
     var code = UriComponentsBuilder.fromUriString(redirect).build().getQueryParams().getFirst("code");
-    bind(p, academy, flow, code);
-    return Map.of("connected", true);
+    return bind(p, academy, flow, code);
   }
 
   @GetMapping(CALLBACK)
@@ -109,7 +133,7 @@ class CodiAgentConsent {
     return "redirect:/codi";
   }
 
-  private void bind(AuthenticatedPrincipal p, long academy, Login flow, String code) {
+  private String bind(AuthenticatedPrincipal p, long academy, Login flow, String code) {
     var token =
         oauth.token(
             Map.of(
@@ -135,5 +159,6 @@ class CodiAgentConsent {
         p.userId(),
         academy,
         identity.grantId());
+    return identity.grantId();
   }
 }

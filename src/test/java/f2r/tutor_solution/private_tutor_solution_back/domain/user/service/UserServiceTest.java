@@ -46,7 +46,8 @@ class UserServiceTest {
     studentRepository = mock(StudentRepository.class);
     passwordEncoder = mock(PasswordEncoder.class);
     entityManager = mock(EntityManager.class);
-    service = new UserService(userRepository, studentRepository, passwordEncoder, mock(AcademyService.class));
+    service = new UserService(userRepository, studentRepository, passwordEncoder, mock(AcademyService.class),
+        mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.MemberStudents.class));
     ReflectionTestUtils.setField(service, "entityManager", entityManager);
   }
 

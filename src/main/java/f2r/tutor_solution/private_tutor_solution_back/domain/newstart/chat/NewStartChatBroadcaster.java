@@ -2,12 +2,17 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.newstart.chat;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider;
 import java.io.IOException;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.web.socket.PingMessage;
 import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 /**
@@ -22,6 +27,8 @@ import org.springframework.web.socket.WebSocketSession;
 public class NewStartChatBroadcaster {
 
   private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
+  /** 살아 있는지 묻고 아직 답을 못 받은 연결. */
+  private final Set<String> waiting = ConcurrentHashMap.newKeySet();
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   public void register(WebSocketSession session) {
@@ -30,6 +37,7 @@ public class NewStartChatBroadcaster {
 
   public void unregister(WebSocketSession session) {
     WebSocketSession removed = sessions.remove(session.getId());
+    waiting.remove(session.getId());
     if (removed != null && removed.isOpen()) {
       try {
         removed.close();
@@ -45,7 +53,7 @@ public class NewStartChatBroadcaster {
     if (json == null) {
       return;
     }
-    send(session, json);
+    send(session, new TextMessage(json));
   }
 
   /** 방 전체에 이벤트를 JSON으로 보낸다. 직렬화 실패는 조용히 버린다(로그만). */
@@ -54,22 +62,58 @@ public class NewStartChatBroadcaster {
     if (json == null) {
       return;
     }
-    sessions.values().forEach(session -> send(session, json));
+    sessions.values().forEach(session -> send(session, new TextMessage(json)));
+  }
+
+  /** 지금 들어와 있는 회원 수를 방 전체에 알린다(원장 지시 2026-12-27 「숫자만 만들기」). 누구인지는 보내지 않는다. */
+  public void announceOnline() {
+    broadcast(Map.of("type", "online", "count", onlineCount()));
+  }
+
+  /** 한 회원이 휴대폰과 PC로 함께 들어와도 한 명으로 센다. */
+  int onlineCount() {
+    return (int) sessions.values().stream().filter(WebSocketSession::isOpen)
+        .map(s -> s.getAttributes().get(NewStartChatHandshakeInterceptor.CHAT_PRINCIPAL_ATTR))
+        .filter(JwtTokenProvider.AuthenticatedPrincipal.class::isInstance)
+        .map(p -> ((JwtTokenProvider.AuthenticatedPrincipal) p).userId()).distinct().count();
+  }
+
+  /** 살아 있다는 답(pong)을 받았다. */
+  void alive(WebSocketSession session) {
+    waiting.remove(session.getId());
+  }
+
+  /**
+   * 25초마다 살아 있는지 묻고, 지난번 물음에 답이 없던 연결은 뺀다. 휴대폰이 꺼지거나 통신이 끊기면 닫힘 신호가 오지 않아
+   * 나간 사람이 계속 세어지기 때문이다. 새 숫자도 함께 알린다.
+   */
+  @Scheduled(fixedDelay = 25_000)
+  void checkAlive() {
+    if (sessions.isEmpty()) return;
+    for (WebSocketSession session : sessions.values()) {
+      if (!waiting.add(session.getId())) {
+        unregister(session);
+        continue;
+      }
+      send(session, new PingMessage());
+    }
+    announceOnline();
   }
 
   public int sessionCount() {
     return sessions.size();
   }
 
-  private void send(WebSocketSession session, String json) {
+  private void send(WebSocketSession session, WebSocketMessage<?> message) {
     if (!session.isOpen()) {
       sessions.remove(session.getId());
+      waiting.remove(session.getId());
       return;
     }
     try {
       // sendMessage는 동시 호출 시 스레드 안전하지 않다 — 세션 단위로 직렬화한다.
       synchronized (session) {
-        session.sendMessage(new TextMessage(json));
+        session.sendMessage(message);
       }
     } catch (IOException | IllegalStateException e) {
       log.debug("newstart chat broadcast skip session {}", session.getId());

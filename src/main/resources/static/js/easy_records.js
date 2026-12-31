@@ -59,7 +59,7 @@
     const rows = res.ok ? await res.json() : [];
     const sel = $('student');
     sel.replaceChildren(new Option('학생을 고르세요', ''));
-    rows.forEach(r => sel.add(new Option(r.name + (r.school ? ' · ' + r.school : '') + (r.grade ? ' · ' + r.grade + '학년' : ''), String(r.studentId))));
+    rows.forEach(r => sel.add(new Option(r.name + (r.school ? ' · ' + r.school : '') + (r.grade ? ' · ' + StudentGrade.label(r.school, r.grade) : ''), String(r.studentId))));
   }
 
   function renderGrading(g) {
@@ -128,7 +128,7 @@
 
   function renderLesson(l) {
     const box = el('div', 'rec');
-    box.appendChild(el('h4', null, V.day(l.lessonDate) + (l.source === 'MCP' ? ' · AI 기록' : '')));
+    box.appendChild(el('h4', null, V.day(l.lessonDate) + (l.source === 'MCP' ? ' · AI 기록' : l.source === 'STUDENT' ? ' · 학생이 적음' : '')));
     const ul = el('ul');
     V.lessonLines(l).forEach(t => ul.appendChild(el('li', null, t)));
     box.appendChild(ul);
@@ -146,7 +146,7 @@
     const cards = ['summaryCard', 'weakCard', 'addCard', 'gradingCard', 'lessonCard'].map($).filter(Boolean);
     if (!sid()) { cards.forEach(card => { card.hidden = true; }); return; }
     const book = await call('GET', '/students/' + sid());
-    $('studentTitle').textContent = book.name + (book.school ? ' · ' + book.school : '') + (book.grade ? ' · ' + book.grade + '학년' : '');
+    $('studentTitle').textContent = book.name + (book.school ? ' · ' + book.school : '') + (book.grade ? ' · ' + StudentGrade.label(book.school, book.grade) : '');
     $('topics').textContent = V.topicsText(book.wrongTopics);
     const att = $('attendance'); att.replaceChildren();
     if (!book.attendance.length) att.appendChild(el('span', 'muted', '출결 기록 없음'));

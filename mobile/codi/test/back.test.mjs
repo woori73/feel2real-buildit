@@ -15,7 +15,7 @@ test('given the Codi activity when Android back is pressed then it is handled by
   assert.ok(registered, 'back callback must be registered in onCreate');
   assert.match(body, /BackNavigation\.onBack\(view != null && view\.canGoBack\(\), onError\)/);
   assert.match(body, /CodiErrorPage\.isShowing\(view\.getUrl\(\)/, 'an error screen goes back to Codi, not to the failed screen');
-  assert.match(body, /Action\.TO_CODI\) view\.loadUrl\(codiOrigin\(\) \+ "\/codi"\)/);
+  assert.match(body, /Action\.TO_CODI\) view\.loadUrl\(codiOrigin\(\) \+ BuildConfig\.ENTRY_PATH\)/);
   assert.match(body, /view\.goBack\(\)/);
   assert.match(body, /moveTaskToBack\(true\)/, 'with no history the app goes to background instead of closing');
   assert.ok(!/\bfinish\(\)/.test(body));

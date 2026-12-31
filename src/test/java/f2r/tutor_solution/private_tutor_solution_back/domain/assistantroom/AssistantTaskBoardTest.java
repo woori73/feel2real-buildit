@@ -65,7 +65,7 @@ class AssistantTaskBoardTest {
   }
 
   static AssistantRoomPost post(long id, AssistantRoomPost.AuthorKind kind, String body, Long replyTo) {
-    var post = AssistantRoomPost.of(1L, "비서", kind, null, body, replyTo, null, null, NOW);
+    var post = AssistantRoomPost.of(1L, "피클", kind, null, body, replyTo, null, null, NOW);
     ReflectionTestUtils.setField(post, "id", id);
     return post;
   }
@@ -96,6 +96,12 @@ class AssistantTaskBoardTest {
     assertThatThrownBy(() -> board.assign(owner, null, "Pickle", withPassword, "TEXT", null, REQUEST))
         .isInstanceOf(ResponseStatusException.class);
     verify(rooms, never()).postAsCodi(any(), anyLong(), any(), any(), any());
+  }
+
+  static AssistantRoomPost byline(long id, String label, AssistantRoomPost.AuthorKind kind, String body, Long replyTo) {
+    var post = AssistantRoomPost.of(1L, label, kind, null, body, replyTo, null, null, NOW);
+    ReflectionTestUtils.setField(post, "id", id);
+    return post;
   }
 
   @Test
@@ -131,6 +137,35 @@ class AssistantTaskBoardTest {
 
     // then
     assertThat(answered).isTrue();
+  }
+
+  @Test
+  void givenOtherAssistantCopiesMark_whenPosted_thenTaskStaysOpenUntilAssigneePosts() {
+    // given: 피클에게 맡긴 가상 작업 1건
+    var task = assigned();
+    when(tasks.findByRoomIdAndStatusIn(1L, AssistantTask.OPEN)).thenReturn(List.of(task));
+    var copied = byline(11L, "그록", AssistantRoomPost.AuthorKind.AI_LINK, "확인했습니다 #작업-" + task.getCode(), null);
+    var answered = byline(12L, "뮤즈 · 코디 전달", AssistantRoomPost.AuthorKind.RELAYED, "동의합니다", 10L);
+    var mine = byline(13L, "피클 · 코디 전달", AssistantRoomPost.AuthorKind.RELAYED, "결과입니다 #작업-" + task.getCode(), null);
+    for (var post : List.of(copied, answered, mine)) when(posts.findByIdAndRoomId(post.getId(), 1L)).thenReturn(Optional.of(post));
+
+    // when / then
+    board.onPosted(new AssistantRoomPosted(1L, 11L));
+    board.onPosted(new AssistantRoomPosted(1L, 12L));
+    assertThat(task.getStatus()).isNotEqualTo("DONE");
+    board.onPosted(new AssistantRoomPosted(1L, 13L));
+    assertThat(task.getStatus()).isEqualTo("DONE");
+    assertThat(task.getResultPostId()).isEqualTo(13L);
+  }
+
+  @Test
+  void givenNamesOfSameAssistant_whenComparing_thenOneAssistant() {
+    // given / when / then
+    assertThat(AssistantTaskBoard.assistant("뮤즈 · 코디 전달")).isEqualTo(AssistantTaskBoard.assistant("Meta Muse"));
+    assertThat(AssistantTaskBoard.assistant("네이버 버드")).isEqualTo(AssistantTaskBoard.assistant("버드"));
+    assertThat(AssistantTaskBoard.assistant("새 비서 (시험)")).isEqualTo("새비서");
+    assertThat(AssistantTaskBoard.assistant("피클")).isNotEqualTo(AssistantTaskBoard.assistant("그록"));
+    assertThat(AssistantTaskBoard.assistant(null)).isEmpty();
   }
 
   @Test

@@ -233,6 +233,56 @@ public interface PhoneTaskRunner {
     return ScreenRead.unavailable(Status.FAILED, "화면을 읽을 수 없어요.", false);
   }
 
+  /** 외부 비서가 판단하는 한 번 누르기의 화면과 짧은 유효기간의 화면 번호. */
+  record TapTarget(int node, String label, boolean editable, boolean focused, boolean send) {
+    public TapTarget(int node, String label, boolean editable) {
+      this(node, label, editable, false, false);
+    }
+  }
+  /** risk: 화면에 위험해 보이는 글이 있으면 그 종류, 없으면 null. */
+  record DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets, PhoneRisk.Kind risk) {
+    public DirectStep {
+      targets = List.copyOf(targets);
+    }
+
+    public DirectStep(ScreenRead screen, String outcome, String screenId, List<TapTarget> targets) {
+      this(screen, outcome, screenId, targets, null);
+    }
+
+    static DirectStep unavailable(Status status, String summary, boolean accessibilityOff, String outcome) {
+      return new DirectStep(ScreenRead.unavailable(status, summary, accessibilityOff), outcome, null, List.of());
+    }
+  }
+
+  /** 원장·강사가 떠 있는 코디에 직접 말한 작업의 origin 앞글자. 서버가 로그인한 사람의 역할로만 붙인다. */
+  String SPOKEN = "spoken-";
+
+  default boolean modelPlanningEnabled() {
+    return true;
+  }
+
+  default DirectStep directStep(long userId, String grantId, String screenId, Integer node,
+      String action, String value, boolean includeScreenshot) {
+    return DirectStep.unavailable(Status.FAILED, "한 동작을 실행할 수 없어요.", false, "UNAVAILABLE");
+  }
+
+  /** 연결된 휴대폰에 깔린 앱 {패키지: 이름}. 연결돼 있지 않으면 빈 값. */
+  default Map<String, String> installedApps(long userId) {
+    return Map.of();
+  }
+
+  /** 회원용 코디 손: 회원이 고른 앱 {패키지: 이름}에서만 읽고 누른다. 보내기·결제·삭제는 누르지 않는다(회원이 휴대폰에서 직접). */
+  default DirectStep memberDirectStep(long userId, String grantId, String screenId, Integer node,
+      String action, String value, Map<String, String> apps) {
+    return DirectStep.unavailable(Status.FAILED, "한 동작을 실행할 수 없어요.", false, "UNAVAILABLE");
+  }
+
+  /** Browser-only delegation: restrict every observation and action to owner-approved app packages. */
+  default DirectStep scopedDirectStep(long userId, String grantId, String screenId, Integer node,
+      String action, String value, java.util.Set<String> packages) {
+    return DirectStep.unavailable(Status.FAILED, "웹 제어를 실행할 수 없어요.", false, "UNAVAILABLE");
+  }
+
   /**
    * 휴대폰 자체 비서에게 사용법을 물은 결과. status DONE이면 answer(답 글)·steps(번호 단계, 없으면 빈 목록)·source(bixby·gemini·google).
    * fromMemory: 비서에게 묻지 않고 기억(같은 사용자·기기·기능)에서 꺼냄. learnedAt·lastWorked: 기억한 때와 그 뒤 휴대폰 작업 결과(모르면 null).

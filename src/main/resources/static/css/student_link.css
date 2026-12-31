@@ -1,0 +1,10 @@
+.sl-box { font-size: 14px; }
+.sl-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.sl-box .sl-btns button { width: auto; min-height: 48px; margin: 0; padding: 0 20px; border: 1px solid #cbd5e0; border-radius: 12px; background: #fff; color: #1a202c; font-size: 16px; font-weight: 700; }
+.sl-box .sl-btns .sl-kakao { background: #fee500; border-color: #fee500; color: #211b00; }
+.sl-state { margin: 8px 0 0; }
+.sl-state:empty { display: none; }
+.sl-state input { width: 100%; }
+.sl-qr { margin-top: 10px; }
+.sl-qr summary { min-height: 32px; cursor: pointer; color: #4a5568; }
+.sl-qr svg { display: block; width: 200px; height: 200px; }

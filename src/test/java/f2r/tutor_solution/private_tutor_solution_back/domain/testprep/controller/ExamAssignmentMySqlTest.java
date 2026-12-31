@@ -61,6 +61,7 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.Dimension;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
+import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
@@ -84,7 +85,8 @@ import org.springframework.transaction.annotation.Transactional;
     "app.jwt.expiration-seconds=86400",
     "app.jwt.cookie-name=ACCESS_TOKEN",
     "app.jwt.secure-cookie=false",
-    "app.kakao.share.javascript-key=synthetic-kakao-key"
+    "app.kakao.share.javascript-key=synthetic-kakao-key",
+    "buildit.student-codi.topic-subjects=수학"
 })
 class ExamAssignmentMySqlTest {
   private static final String API = "/api/tutor/easy/exam-assignments";
@@ -110,6 +112,7 @@ class ExamAssignmentMySqlTest {
   @Autowired CodiSettingsService settings;
   @Autowired TransactionTemplate tx;
   @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudentLearningRecord learning;
+  @Autowired f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudyPackAppExams packs;
   @LocalServerPort int port;
 
   @Test
@@ -144,11 +147,16 @@ class ExamAssignmentMySqlTest {
     assertThat(mvc.perform(post(invitePath).header("Sec-Fetch-Site", "cross-site"))
         .andReturn().getResponse().getRedirectedUrl()).isEqualTo("/s/expired");
     var destination = redeem(invitePath, "192.0.2.20");
-    assertThat(destination.getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
+    assertThat(destination.getRedirectedUrl()).isEqualTo("/student");
     assertThat(destination.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
-    assertThat(redeem(invitePath, "192.0.2.20").getRedirectedUrl()).isEqualTo("/s/expired");
-    em.clear(); // The next request reads the consumed link in a fresh persistence context in production.
-    assertThat(cardHtml(card, own)).contains("입장 완료").doesNotContain(invitePath);
+    assertThat(redeem(invitePath, "192.0.2.20").getRedirectedUrl()).isEqualTo("/student");
+    var iphone = mvc.perform(fromIp(post(invitePath), "192.0.2.20").header("Sec-Fetch-Site", "same-origin")
+        .header("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0) Safari/604")).andReturn().getResponse();
+    assertThat(iphone.getRedirectedUrl()).isEqualTo("/student#i=" + inviteToken);
+    assertThat(mvc.perform(get(invitePath + ".webmanifest")).andExpect(status().isOk()).andReturn().getResponse()
+        .getContentAsString()).contains("\"start_url\":\"" + invitePath + "\"", "codi-maskable-512.png", "\"purpose\":\"maskable\"");
+    em.clear(); // The next request reads the entered link in a fresh persistence context in production.
+    assertThat(cardHtml(card, own)).contains("입장 완료", invitePath);
     var cookie = destination.getCookie(StudentAppTokenFilter.COOKIE);
     assertThat(cookie).isNotNull();
     assertThat(response(mvc.perform(get(APP + "/me").cookie(cookie)).andExpect(status().isOk()).andReturn())
@@ -189,6 +197,165 @@ class ExamAssignmentMySqlTest {
     assertThat(currentCount(own)).isZero();
     var me = response(mvc.perform(get(APP + "/me").cookie(app(own, first))).andExpect(status().isOk()).andReturn());
     assertThat(me.path("exams").toString()).contains("PREHIGH-P4-R01");
+  }
+
+  @Test
+  void givenStudyPack_whenSentByPackId_thenOnlyAssignedStudentsOfThatAcademySolveItAndOldAttemptsStay() throws Exception {
+    // given: 우리 학원이 만든 예상문제 한 벌과, 그 자료를 볼 수 없는 다른 학원
+    Owner own = owner("pack");
+    Owner other = owner("pack-other");
+    var first = student("예상가나다");
+    var outsider = student("예상라마바");
+    var group = clazz(own, "예상문제 반", first);
+    var otherGroup = clazz(other, "다른 반", outsider);
+    String packId = studyPack(own, "sample_pack.json");
+    var request = new ExamAssignments.Request(own.id(), null, group.getClassId(), null, null, null, null);
+    var foreign = new ExamAssignments.Request(other.id(), null, otherGroup.getClassId(), null, null, null, null);
+    String code = "PACK-" + packId.replace("-", ""); // exam_code 칸이 40자라 「-」를 뺀다
+
+    // when / then: 다른 학원은 초안도 만들 수 없다
+    assertThatThrownBy(() -> as(other, () -> codi.requestStudyPackAssignment(other.principal(), "test-grant", "pack-foreign",
+        packId, null, foreign, false, "")));
+    // when: 초안에는 문항 수·시간·종이로 풀 번호가 보이고 시험은 아직 없다
+    var draft = as(own, () -> codi.requestStudyPackAssignment(own.principal(), "test-grant", "pack-draft", packId, 10, request, false, ""));
+    assertThat(draft.toString()).contains("앱 1문항", "제한 시간 10분", "서답 1", "1명").doesNotContain("예상가나다");
+    assertThat(jdbc.queryForObject("select count(*) from tp_exams where exam_code=?", Integer.class, code)).isZero();
+    var result = as(own, () -> codi.confirmFromChat(own.principal(), (String) draft.get("jobId"), (String) draft.get("planHash"), ""));
+    assertThat(((Map<?, ?>) result.get("result")).get("assigned")).isEqualTo(1);
+
+    // then: 배정받은 학생은 풀고 채점받는다
+    Cookie app = app(own, first);
+    var mine = response(mvc.perform(get(APP + "/me").cookie(app)).andExpect(status().isOk()).andReturn()).path("exams").get(0);
+    assertThat(mine.path("examCode").asText()).isEqualTo(code);
+    assertThat(mine.path("kind").asText()).isEqualTo("STUDYPACK");
+    // 내기 전에는 정답이 든 문제지를 열 수 없고, 다른 학생은 해설서도 열 수 없다
+    String sheet = APP + "/packs/" + packId;
+    mvc.perform(get(sheet).cookie(app)).andExpect(status().isOk())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+            .string("Content-Security-Policy", org.hamcrest.Matchers.startsWith("sandbox")))
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("X-Frame-Options", "SAMEORIGIN"));
+    mvc.perform(get(sheet + "/workbook").cookie(app)).andExpect(status().isNotFound());
+    mvc.perform(get(sheet).cookie(app(other, outsider))).andExpect(status().isNotFound());
+    // 휴대폰 알림이 읽는 「풀 문제」에는 낼 때까지만 있다
+    assertThat(packs.waiting(own.id(), first.getStudentId())).hasSize(1);
+    assertThat(packs.waiting(other.id(), outsider.getStudentId())).isEmpty();
+    var attempt = response(mvc.perform(post(APP + "/attempts").cookie(app).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("examCode", code)))).andExpect(status().isOk()).andReturn());
+    assertThat(attempt.path("timeLimitSec").asLong()).isEqualTo(600);
+    assertThat(attempt.toString()).doesNotContain("answerKey", "오답 분석");
+    long question = attempt.path("questions").get(0).path("questionId").asLong();
+    long attemptId = attempt.path("attemptId").asLong();
+    submit(app, attemptId, List.of(Map.of("questionId", question, "answerText", "B")));
+    mvc.perform(get(sheet + "/workbook").cookie(app)).andExpect(status().isOk());
+    assertThat(review(app, attemptId).path("items").get(0).path("isCorrect").asBoolean()).isTrue();
+    assertThat(packs.waiting(own.id(), first.getStudentId())).isEmpty();
+    String before = review(app, attemptId).toString();
+    assertThat(before).contains("STUDYPACK", "오답 분석");
+
+    // then: 다른 학원 학생은 앱에서도, 일반 회원은 시험 코드로도 시작할 수 없고 목록에도 없다
+    assertThat(response(mvc.perform(get(APP + "/me").cookie(app(other, outsider))).andReturn()).toString()).doesNotContain(code);
+    mvc.perform(post(APP + "/attempts").cookie(app(other, outsider)).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("examCode", code)))).andExpect(status().isForbidden());
+    mvc.perform(post("/api/testprep/attempts").cookie(other.cookie()).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(Map.of("examCode", code)))).andExpect(status().isNotFound());
+
+    // when: 자료를 고치면 새 자료가 되고, 이미 푼 기록은 그대로다
+    studyPack(own, "sample_pack.json");
+    assertThat(review(app, attemptId).toString()).isEqualTo(before);
+  }
+
+  @Test
+  void givenTwoStudents_whenPractisingWithCodi_thenGradedAtOnceAndEachKeepsOwnRecord() throws Exception {
+    // given
+    Owner own = owner("practice");
+    var first = student("연습가나다");
+    var second = student("연습라마바");
+    clazz(own, "수학 연습 반", first, second);
+    Cookie app = app(own, first);
+    String url = APP + "/practice/";
+    mvc.perform(get("/naesintest/app/practice")).andExpect(status().isOk());
+    mvc.perform(get(APP + "/practice")).andExpect(status().isUnauthorized());
+    String id = response(mvc.perform(get(url + "math-06").cookie(app)).andExpect(status().isOk()).andReturn()).at("/item/id").asText();
+
+    // when: 틀리고, 단서를 보고, 맞힌다
+    var wrong = practice(app, url + id + "/answer", Map.of("again", false, "answer", 5));
+    var clue = practice(app, url + id + "/help", Map.of("again", false, "step", 1));
+    var right = practice(app, url + id + "/answer", Map.of("again", false, "answer", -1));
+
+    // then: 바로 까닭을 말하고, 한 번에 못 풀었으니 숫자를 바꾼 문제로 간다
+    assertThat(wrong.path("correct").asBoolean()).isFalse();
+    assertThat(wrong.path("say").asText()).contains("합은 빼야 해");
+    assertThat(clue.path("clue").asText()).isNotBlank();
+    assertThat(right.path("correct").asBoolean()).isTrue();
+    assertThat(right.at("/next/item/again").asBoolean()).isTrue();
+    mvc.perform(post(url + id + "/answer").cookie(app).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"again\":false,\"answer\":-1}")).andExpect(status().isConflict());
+    mvc.perform(post(url + id + "/answer").cookie(app).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"again\":true}")).andExpect(status().isBadRequest());
+    practice(app, url + id + "/answer", Map.of("again", true, "answer", -4));
+    assertThat(learning.build(own.id(), first.getStudentId(), false).get("practice").toString())
+        .contains("판별식과 근과 계수의 관계", "solvedWithHelp=1", "solvedAlone=0");
+    // 영어는 선생님이 이 학생에게 보내야 보이고, 같은 기록에 쌓인다
+    String send = "/api/tutor/easy/practice?businessId=" + own.id();
+    mvc.perform(get(url + "en-g01").cookie(app)).andExpect(status().isNotFound());
+    sendPractice(own, send, Map.of("unit", "영어 어법", "add", List.of(first.getStudentId())), 200);
+    sendPractice(own, send, Map.of("unit", "영어 어법", "add", List.of(first.getStudentId())), 200); // 두 번 눌러도 한 줄
+    assertThat(jdbc.queryForObject("select count(*) from student_practice_opens where business_id=?", Integer.class, own.id())).isEqualTo(1);
+    mvc.perform(get(url + "en-g01").cookie(app(own, second))).andExpect(status().isNotFound());
+    // 다른 학원 강사와 학생은 보내지 못하고, 다른 학원 학생에게도 가지 않는다
+    Owner other = owner("practice-other");
+    var stranger = student("연습사아자");
+    clazz(other, "다른 반", stranger);
+    sendPractice(other, send, Map.of("unit", "영어 어법", "add", List.of(first.getStudentId())), 403);
+    sendPractice(own, send, Map.of("unit", "영어 어법", "add", List.of(stranger.getStudentId())), 403);
+    mvc.perform(get(send).cookie(app)).andExpect(status().isUnauthorized());
+    assertThat(mvc.perform(get("/teacher?app=1").cookie(own.cookie())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).contains("연습 문제 보내기", "/dashboard/practice?from=teacher");
+    assertThat(mvc.perform(get("/dashboard/practice?from=teacher").cookie(own.cookie())).andReturn().getResponse().getContentAsString()).contains("원장용 앱으로");
+    assertThat(mvc.perform(get("/dashboard/practice").cookie(own.cookie())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).contains("코디와 연습 보내기", "value=\"" + own.id() + "\"");
+    String word = response(mvc.perform(get(url + "en-g01").cookie(app)).andExpect(status().isOk()).andReturn()).at("/item/id").asText();
+    assertThat(practice(app, url + word + "/answer", Map.of("again", false, "answer", 3)).path("correct").asBoolean()).isTrue();
+    assertThat(learning.build(own.id(), first.getStudentId(), false).get("practice").toString()).contains("영어 어법 수일치·시제 일치", "solvedAlone=1");
+    // 거두면 앱에서 사라지고 기록은 남는다
+    sendPractice(own, send, Map.of("unit", "영어 어법", "remove", List.of(first.getStudentId())), 200);
+    mvc.perform(get(url + "en-g01").cookie(app)).andExpect(status().isNotFound());
+    assertThat(learning.build(own.id(), first.getStudentId(), false).get("practice").toString()).contains("영어 어법 수일치·시제 일치");
+    // 다른 학생에게는 아무 기록도 없다
+    assertThat(learning.build(own.id(), second.getStudentId(), false)).doesNotContainKey("practice");
+    assertThat(response(mvc.perform(get(url + "math-06").cookie(app(own, second))).andReturn()).at("/item/again").asBoolean()).isFalse();
+  }
+
+  private void sendPractice(Owner by, String url, Map<String, Object> body, int expected) throws Exception {
+    mvc.perform(put(url).cookie(by.cookie()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))).andExpect(status().is(expected));
+  }
+
+  private JsonNode practice(Cookie app, String url, Map<String, Object> body) throws Exception {
+    return response(mvc.perform(post(url).cookie(app).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(body))).andExpect(status().isOk()).andReturn());
+  }
+
+  @Test
+  void givenPackMadeByF2rAdmin_whenRead_thenOnlyF2rBusinessCanSendIt() throws Exception {
+    // given: 관리자가 만든 자료는 학원 번호 0으로 저장되고 사업체 연결 줄이 없다
+    Owner own = owner("pack-admin");
+    String packId = studyPack(0L, own.principal().userId(), "sample_pack.json");
+    // when / then
+    assertThat(packs.draft(1L, 0L, packId, null).questionCount()).isEqualTo(1);
+    assertThatThrownBy(() -> packs.draft(own.id(), 0L, packId, null)).hasMessageContaining("찾지 못했습니다");
+    assertThat(packs.ensure(own.id(), "PACK-" + packId.replace("-", ""), null)).isEmpty();
+  }
+
+  private String studyPack(Owner owner, String sample) throws Exception {
+    return studyPack(jdbc.queryForObject("select academy_id from academy_easy_business_links where business_id=?", Long.class,
+        owner.id()), owner.principal().userId(), sample);
+  }
+
+  private String studyPack(Long academy, Long user, String sample) throws Exception {
+    String id = UUID.randomUUID().toString();
+    jdbc.update("insert into study_packs(pack_id,academy_id,user_id,subject,title,school,input_hash,input_json,guide_html,workbook_html,created_at)"
+            + " values(?,?,?,'ENGLISH','견본 예상문제','',?,?,'<p>해설서</p>','<p>문제지</p>',now())", id, academy, user,
+        UUID.randomUUID().toString().replace("-", "").repeat(2),
+        java.nio.file.Files.readString(java.nio.file.Path.of(".claude/skills/codi-passage-guide/tests/" + sample)));
+    return id;
   }
 
   @Test
@@ -241,23 +408,31 @@ class ExamAssignmentMySqlTest {
     Cookie existingSession = login(originalAppCode);
     var renew = as(own, () -> codi.requestStudentInvite(own.principal(), "test-grant", "reissue-invite", own.id(),
         group.getClassId(), List.of(), StudentInvites.Mode.REISSUE, ""));
-    assertThat(renew.toString()).contains("이전 미사용 링크가 만료됩니다");
+    assertThat(renew.toString()).contains("이전 링크도 계속");
     String newCard = as(own, () -> confirmResult(own, renew)).path("inviteCardUrl").asText();
     String newLink = firstInvitePath(cardHtml(newCard, own));
     assertThat(newLink).isNotEqualTo(oldLink);
     var old = redeem(oldLink, "192.0.2.21");
-    assertThat(old.getRedirectedUrl()).isEqualTo("/s/expired");
-    assertThat(old.getCookie(StudentAppTokenFilter.COOKIE)).isNull();
+    assertThat(old.getRedirectedUrl()).isEqualTo("/student");
+    assertThat(old.getCookie(StudentAppTokenFilter.COOKIE)).isNotNull();
+    assertThat(mvc.perform(get("/s/expired").cookie(existingSession)).andReturn().getResponse().getRedirectedUrl())
+        .isEqualTo("/student");
+    mvc.perform(get("/s/expired")).andExpect(status().isOk());
     mvc.perform(get(APP + "/me").cookie(existingSession)).andExpect(status().isOk());
-    assertThat(redeem(newLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
+    assertThat(redeem(newLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/student");
     assertThat(login(originalAppCode)).isNotNull();
-    for (int i = 0; i < 5; i++) {
-      assertThat(redeem("/s/invalid", "192.0.2.22").getRedirectedUrl()).isEqualTo("/s/expired");
+    // 코드를 재발급해도 이전 링크·로그인은 이어지고, 폐기하면 모두 막힌다.
+    codes.issue(own.id(), student.getStudentId(), own.principal().userId());
+    assertThat(redeem(oldLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/student");
+    mvc.perform(get(APP + "/me").cookie(existingSession)).andExpect(status().isOk());
+    codes.revoke(own.id(), student.getStudentId());
+    assertThat(redeem(oldLink, "192.0.2.21").getRedirectedUrl()).isEqualTo("/s/expired");
+    for (int i = 0; i < 10; i++) {
       mvc.perform(fromIp(post(APP + "/login"), "192.0.2.22")
           .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"invalid\"}"))
           .andExpect(status().isUnauthorized());
     }
-    assertThat(redeem("/s/invalid", "192.0.2.22").getRedirectedUrl()).isEqualTo("/s/wait");
+    assertThat(redeem("/s/invalid", "192.0.2.22").getRedirectedUrl()).isEqualTo("/s/expired");
     mvc.perform(fromIp(post(APP + "/login"), "192.0.2.22").contentType(MediaType.APPLICATION_JSON)
         .content("{\"code\":\"invalid\"}")).andExpect(status().isTooManyRequests());
     mvc.perform(get("/s/wait")).andExpect(status().isTooManyRequests());
@@ -288,9 +463,9 @@ class ExamAssignmentMySqlTest {
     List<Callable<MockHttpServletResponse>> entrances = new ArrayList<>();
     for (String link : links) entrances.add(() -> redeem(link, wifi));
     var results = concurrently(entrances);
-    assertThat(results).filteredOn(result -> "/naesintest/app/codi".equals(result.getRedirectedUrl())).hasSize(20)
+    assertThat(results).filteredOn(result -> "/student".equals(result.getRedirectedUrl())).hasSize(20)
         .allSatisfy(result -> assertThat(result.getCookie(StudentAppTokenFilter.COOKIE)).isNotNull());
-    assertThat(redeem(links.getFirst(), "192.0.2.24").getRedirectedUrl()).isEqualTo("/s/expired");
+    assertThat(redeem(links.getFirst(), "192.0.2.24").getRedirectedUrl()).isEqualTo("/student");
 
     List<Callable<MockHttpServletResponse>> codeLogins = new ArrayList<>();
     for (String code : classroom.appCodes()) {
@@ -305,7 +480,7 @@ class ExamAssignmentMySqlTest {
   }
 
   @Test
-  void givenTwoUnopenedLinks_whenCardCiphertextFailsAndOneLinkIsSevenDaysOld_thenOnlyThoseRowsOrLinksFail() throws Exception {
+  void givenTwoUnopenedLinks_whenCardCiphertextFailsAndOneLinkIsAMonthOld_thenOnlyThoseRowsOrLinksFail() throws Exception {
     // given
     Owner owner = owner("expiry");
     var first = student("암호실패");
@@ -326,7 +501,7 @@ class ExamAssignmentMySqlTest {
     jdbc.update("update student_invite_batches set expires_at=utc_timestamp(6) - interval 1 second where batch_id=?", batch);
     em.clear();
     assertThat(cardHtml(card, owner)).doesNotContain(validLink);
-    assertThat(redeem(validLink, "192.0.2.25").getRedirectedUrl()).isEqualTo("/naesintest/app/codi");
+    assertThat(redeem(validLink, "192.0.2.25").getRedirectedUrl()).isEqualTo("/student");
     var draft = as(owner, () -> codi.requestStudentInvite(owner.principal(), "test-grant", "expiry-renewed",
         owner.id(), null, List.of(first.getStudentId()), StudentInvites.Mode.REISSUE, ""));
     String renewedCard = as(owner, () -> confirmResult(owner, draft)).path("inviteCardUrl").asText();
@@ -335,6 +510,47 @@ class ExamAssignmentMySqlTest {
         renewedCard.substring(renewedCard.lastIndexOf('/') + 1));
     em.clear();
     assertThat(redeem(oldLink, "192.0.2.25").getRedirectedUrl()).isEqualTo("/s/expired");
+  }
+
+  @Test
+  void givenAStudentAlreadyUsingTheApp_whenTheOwnerAsksForTheLink_thenOneTapEntersAndABlockedStudentGetsANewLink() throws Exception {
+    // given
+    Owner own = owner("link");
+    Owner foreign = owner("link-foreign");
+    var student = student("링크학생");
+    clazz(own, "링크 반", student);
+    codes.login(codes.issue(own.id(), student.getStudentId(), own.principal().userId()).code()).orElseThrow();
+    // when
+    String link = appLink(own, own, student);
+    // then
+    assertThat(appLink(own, own, student)).isEqualTo(link);
+    var entered = redeem(link, "192.0.2.31");
+    assertThat(entered.getRedirectedUrl()).isEqualTo("/student");
+    mvc.perform(get(APP + "/me").cookie(entered.getCookie(StudentAppTokenFilter.COOKIE))).andExpect(status().isOk());
+    assertThat(appLink(own, own, student)).isEqualTo(link);
+    mvc.perform(appLinkRequest(foreign, own, student)).andExpect(status().isForbidden());
+    mvc.perform(appLinkRequest(foreign, foreign, student)).andExpect(status().isForbidden());
+    // 대화창에서 달라고 해도 같은 링크가 바로 나온다(초안·승인 없음). 다른 학원 원장은 받지 못한다.
+    var chat = as(own, () -> codi.studentLinks(own.principal(), own.id(), null, List.of(student.getStudentId()), "https://example.invalid"));
+    assertThat(chat.toString()).contains("https://example.invalid" + link, "alreadyUsingApp=true").doesNotContain("jobId", student.getName());
+    assertThatThrownBy(() -> as(foreign, () -> codi.studentLinks(foreign.principal(), foreign.id(), null, List.of(student.getStudentId()), "https://example.invalid")))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    codes.revoke(own.id(), student.getStudentId());
+    assertThat(redeem(link, "192.0.2.31").getRedirectedUrl()).isEqualTo("/s/expired");
+    String renewed = appLink(own, own, student);
+    assertThat(renewed).isNotEqualTo(link);
+    assertThat(redeem(renewed, "192.0.2.31").getRedirectedUrl()).isEqualTo("/student");
+  }
+
+  private static MockHttpServletRequestBuilder appLinkRequest(Owner caller, Owner academy, EasyStudent student) {
+    return post("/api/tutor/easy/students/" + student.getStudentId() + "/app-link").cookie(caller.cookie())
+        .param("businessId", academy.id().toString());
+  }
+
+  private String appLink(Owner caller, Owner academy, EasyStudent student) throws Exception {
+    var result = mvc.perform(appLinkRequest(caller, academy, student)).andExpect(status().isOk()).andReturn();
+    assertThat(result.getResponse().getHeader("Cache-Control")).contains("no-store");
+    return java.net.URI.create(response(result).path("url").asText()).getPath();
   }
 
   private MockHttpServletResponse redeem(String link, String ip) throws Exception {
@@ -379,7 +595,7 @@ class ExamAssignmentMySqlTest {
       driver.executeCdpCommand("Emulation.setDeviceMetricsOverride", Map.of(
           "width", 320, "height", 780, "deviceScaleFactor", 1, "mobile", true));
       driver.executeCdpCommand("Network.enable", Map.of());
-      driver.executeCdpCommand("Network.setBlockedURLs", Map.of("urls", List.of("https://t1.kakaocdn.net/*")));
+      driver.executeCdpCommand("Network.setBlockedURLs", Map.of("urls", List.of("https://*")));
       driver.executeCdpCommand("Page.addScriptToEvaluateOnNewDocument", Map.of("source", """
           window.Kakao = {isInitialized: () => false, init() {}, Share: {sendDefault(data) { window.sharePayload = data; }}};
           Object.defineProperty(navigator, 'clipboard', {value: {writeText(text) { window.copied = text; return Promise.resolve(); }}});
@@ -394,21 +610,52 @@ class ExamAssignmentMySqlTest {
       assertThat(driver.executeScript("return window.sharePayload || null")).isNull();
       share.click();
       String shared = (String) driver.executeScript("return window.sharePayload.link.mobileWebUrl");
-      assertThat((String) driver.executeScript("return window.sharePayload.text")).contains("초대 검증 시험", "마감", "7일 안에 한 번 눌러 주세요");
+      assertThat((String) driver.executeScript("return window.sharePayload.text")).contains("초대 검증 시험", "마감", "이 링크로 언제든 다시 들어올 수 있어요");
       driver.findElement(By.cssSelector("[data-copy-invite]")).click();
       assertThat(driver.executeScript("return window.copied")).isEqualTo(shared);
+      // Open the invitation as a student without the issuer's authenticated session.
+      driver.manage().deleteAllCookies();
+      driver.executeScript("localStorage.clear();sessionStorage.clear()");
       driver.get(base + java.net.URI.create(shared).getPath());
       // 초대 링크는 학원 전용 코디로 들어오고(2026-12-26 파일럿), 배정 시험은 기존 앱 화면에 그대로 있다.
-      wait.until(d -> d.getCurrentUrl().equals(base + "/naesintest/app/codi"));
-      driver.get(base + "/naesintest/app");
+      wait.until(d -> d.getCurrentUrl().equals(base + "/student"));
+      wait.until(d -> d.findElement(By.id("scConsent")).isDisplayed());
+      driver.findElement(By.cssSelector("input[value='14plus']")).click();
+      driver.findElement(By.id("scConsentBtn")).click();
+      openExams(wait);
+      wait.until(d -> d.findElement(By.id("scExams")).getText().contains("초대 검증 시험"));
+      assertThat(driver.findElement(By.cssSelector("#scAcademyLinks a")).getDomAttribute("href"))
+          .isEqualTo("/academies/" + fixture.owner().principal().loginId()); // 시험 환경은 base-domain이 없어 경로형. 다니는 학원의 slug
+      assertThat(driver.executeScript("return document.documentElement.scrollWidth <= innerWidth")).isEqualTo(true);
+      driver.get(base + "/naesintest/app?exams=1");
       wait.until(d -> d.findElement(By.id("naExams")).getText().contains("초대 검증 시험"));
-      assertThat(driver.findElement(By.id("naInstall")).isDisplayed()).isTrue();
       driver.navigate().refresh();
       wait.until(d -> d.findElement(By.id("naExams")).getText().contains("초대 검증 시험"));
-      assertThat(driver.findElement(By.id("naInstall")).isDisplayed()).isFalse();
+      driver.get(base + "/student");
+      openExams(wait);
+      wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector("#scExams li button"))).click();
+      wait.until(d -> d.findElement(By.cssSelector(".nt-pick [data-pick]"))).click();
+      assertThat(driver.findElement(By.id("paper")).getText()).doesNotContain("모의 해설");
+      driver.findElement(By.id("nt-omr-toggle")).click();
+      // The mobile OMR drawer is displayed before its slide-in transition ends.
+      wait.until(d -> Boolean.TRUE.equals(driver.executeScript(
+          "return getComputedStyle(document.querySelector('.nt-omr')).transform === 'none'")));
+      driver.findElement(By.id("nt-submit")).click();
+      driver.findElement(By.id("nt-confirm-ok")).click();
+      wait.until(d -> d.findElement(By.cssSelector("article[data-order='1']")).getText().contains("모의 해설"));
+      String review = driver.getCurrentUrl();
+      assertThat(review).startsWith(base + "/naesintest/app/review?attempt=");
+      driver.get(review + "&q=1");
+      wait.until(d -> d.findElement(By.cssSelector("article[data-order='1']")).getText().contains("모의 해설"));
     } finally {
       driver.quit();
     }
+  }
+
+  /** 「내 시험」은 더보기 → 시험·공부 안에 있다(홈은 지금 할 것 하나만, 2026-12-24). */
+  private static void openExams(WebDriverWait wait) {
+    wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector(".sc-tab[data-go='more']"))).click();
+    wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector(".sc-tile[data-go='study']"))).click();
   }
 
   @Test

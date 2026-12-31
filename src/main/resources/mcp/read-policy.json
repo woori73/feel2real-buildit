@@ -767,6 +767,38 @@
     "reason": "기존 GET API·객체 소유권/서비스 권한 검사 재사용"
   },
   {
+    "path": "/api/admin/futures",
+    "service": "wemade",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "지수선물 시세와 모의 기록. 개인정보·주문 없음, ADMIN 전용"
+  },
+  {
+    "path": "/api/admin/futures/options",
+    "service": "wemade",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "지수옵션 콜·풋 시세 표. 개인정보·주문 없음, ADMIN 전용"
+  },
+  {
+    "path": "/api/admin/futures/ticks",
+    "service": "wemade",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "지수선물 체결 시세. 개인정보·주문 없음, ADMIN 전용"
+  },
+  {
+    "path": "/api/admin/futures/bars",
+    "service": "wemade",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "지수선물 시세와 모의 기록. 개인정보·주문 없음, ADMIN 전용"
+  },
+  {
     "path": "/api/wemade/symbols",
     "service": "wemade",
     "roles": [],
@@ -3649,5 +3681,21 @@
       "ADMIN"
     ],
     "reason": "관리자 점검용 해설 원문 GET(그림 없음). 기존 ADMIN 보안 설정 재사용"
+  },
+  {
+    "path": "/api/admin/easy/student-codi/daily",
+    "service": "easy",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "재원생 앱 하루 실증 숫자 GET(이름·글 내용 없음). 기존 ADMIN 보안 설정·사업체 권한 검사 재사용"
+  },
+  {
+    "path": "/api/admin/newstart/member-numbers",
+    "service": "newstart",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "회원 앱 실증 숫자 GET(이름·글 내용 없음). 기존 ADMIN 보안 설정 재사용"
   }
 ]

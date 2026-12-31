@@ -36,4 +36,17 @@ public class BackNavigationTest {
         // then
         assertEquals(BackNavigation.Action.TO_CODI, action);
     }
+
+    @Test
+    public void givenHomepageScreenOpenedInMemberApp_whenLoaded_thenBarBackToAppIsAddedOnlyThere() {
+        // given
+        String origin = "https://feel2real.co.kr", member = "/codi/in?app=1";
+        // when / then
+        assertEquals(true, BackNavigation.needsAppBar(origin + "/newstart", origin, member));
+        assertEquals(true, BackNavigation.needsAppBar(origin + "/?login=required", origin, member));
+        assertEquals(false, BackNavigation.needsAppBar(origin + "/codi/in#help", origin, member));
+        assertEquals(false, BackNavigation.needsAppBar(origin + "/codi", origin, member));
+        assertEquals(false, BackNavigation.needsAppBar("https://nid.naver.com/login", origin, member));
+        assertEquals(false, BackNavigation.needsAppBar(origin + "/newstart", origin, "/codi"));
+    }
 }

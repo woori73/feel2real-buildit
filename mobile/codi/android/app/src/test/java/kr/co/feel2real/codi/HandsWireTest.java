@@ -218,6 +218,24 @@ public class HandsWireTest {
   }
 
   @Test
+  public void givenButtonNames_whenCheckingSend_thenOnlyMessageSendNames() {
+    // given 비서 앱들의 단추 이름 / when 전송 단추인가 / then 글 보내기만
+    for (String ok : new String[] {"전송", "보내기", "메시지 보내기", "질문 보내기", "메시지 전송", "질문하기", "Send", "Send message"})
+      assertTrue(ok, HandsWire.sendLabel(ok));
+    for (String no : new String[] {"송금 보내기", "결제하기", "선물 보내기", "삭제", "구독 보내기", "보내기 설정", "", null})
+      assertFalse(String.valueOf(no), HandsWire.sendLabel(no));
+  }
+
+  @Test
+  public void givenSplitScreen_whenChoosingTypingWindow_thenOnlyFocusedAppOrAssistantWindow() {
+    // given 분할화면 창들 / when 글 쓰는 창 고르기 / then 초점 있는 앱·비서 창만(키보드 2·덧창 4·분할선 5는 아님)
+    assertTrue(HandsWire.typingWindow(1, true));
+    assertTrue(HandsWire.typingWindow(3, true));
+    assertFalse(HandsWire.typingWindow(1, false));
+    for (int other : new int[] {2, 4, 5}) assertFalse(HandsWire.typingWindow(other, true));
+  }
+
+  @Test
   public void givenSetTextRefused_whenDeciding_thenPastes() {
     // given 입력칸이 글 바꾸기를 거절 / when 판단 / then 붙여넣기
     assertTrue(HandsWire.needsPaste(false, "", "", "질문"));
@@ -237,8 +255,60 @@ public class HandsWireTest {
   }
 
   @Test
+  public void givenTextEnteredTwice_whenChecking_thenOnlyExactDoubleIsFound() {
+    // given 늦게 반영된 글 뒤에 붙여넣기까지 됨 / when 확인 / then 똑같이 두 번일 때만
+    assertTrue(HandsWire.doubled("서울숲서울숲", "서울숲"));
+    assertFalse(HandsWire.doubled("서울숲", "서울숲"));
+    assertFalse(HandsWire.doubled("서울숲 공원", "서울숲"));
+    assertFalse(HandsWire.doubled("", ""));
+  }
+
+  @Test
   public void givenSameTextAlready_whenDeciding_thenNoPaste() {
     // given 이미 같은 글 / when 판단 / then 붙여넣기 안 함
     assertFalse(HandsWire.needsPaste(true, "질문", "질문", "질문"));
+  }
+
+  @Test
+  public void givenSeveralFields_whenChoosingTarget_thenOnlyExplicitFocusedOne() {
+    // given 제목·본문 두 칸 / when 넣을 칸 판단 / then 서버가 고른 칸이고 커서가 그중 하나일 때만
+    assertTrue(HandsWire.inputTarget(2, 1, true));
+    assertFalse(HandsWire.inputTarget(2, 1, false));
+    assertFalse(HandsWire.inputTarget(2, 0, true));
+    assertTrue(HandsWire.inputTarget(1, 1, false));
+    assertFalse(HandsWire.inputTarget(1, 0, false));
+    assertTrue(HandsWire.inputTarget(0, 0, false));
+    assertFalse(HandsWire.inputTarget(0, 0, true));
+  }
+
+  @Test
+  public void givenSendWordInsideButton_whenReadingButton_thenOnlyOneInnerWordCounts() {
+    // given
+    java.util.List<String> gemini = java.util.List.of("보내기"), mixed = java.util.List.of("보내기", "결제");
+    // when / then
+    org.junit.Assert.assertEquals("보내기", HandsWire.buttonText("", "", gemini));
+    org.junit.Assert.assertEquals("", HandsWire.buttonText("", "", mixed));
+    org.junit.Assert.assertEquals("전송", HandsWire.buttonText("전송", "설명", gemini));
+    org.junit.Assert.assertEquals("설명", HandsWire.buttonText("", "설명", gemini));
+  }
+
+  @Test
+  public void givenCommands_whenAskingRing_thenOnlyMovesAndReadsLightIt() {
+    // given / when / then
+    for (String on : new String[] {"tap", "state", "screenshot", "button/send_approved", "app"})
+      org.junit.Assert.assertTrue(on, HandsWire.busy(on));
+    for (String off : new String[] {"codi/a11y", "packages", "codi/risk_allowed"})
+      org.junit.Assert.assertFalse(off, HandsWire.busy(off));
+  }
+
+  @Test
+  public void givenMemberApp_whenTalkingToServer_thenItsOwnPackageIsCalledCodi() {
+    // given
+    String own = "kr.co.feel2real.newstart";
+    // when / then
+    org.junit.Assert.assertEquals(HandsWire.OUR_APP, HandsWire.toServer(own, own));
+    org.junit.Assert.assertEquals("com.kakao.talk", HandsWire.toServer("com.kakao.talk", own));
+    org.junit.Assert.assertEquals(own, HandsWire.fromServer(HandsWire.OUR_APP, own));
+    org.junit.Assert.assertEquals(HandsWire.OUR_APP, HandsWire.fromServer(HandsWire.OUR_APP, HandsWire.OUR_APP));
   }
 }

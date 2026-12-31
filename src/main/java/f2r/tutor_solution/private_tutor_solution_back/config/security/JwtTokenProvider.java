@@ -32,6 +32,9 @@ public class JwtTokenProvider {
   /** 임시 비밀번호로 로그인한 토큰 표시. 이 토큰은 새 비밀번호 설정 화면만 쓸 수 있다(JwtAuthenticationFilter). */
   private static final String CLAIM_PASSWORD_CHANGE_REQUIRED = "pwc";
 
+  /** PC 코디 전용 열쇠 표시. 이 표시가 있는 토큰은 로그인 쿠키로 쓸 수 없고 PC 코디 두뇌 통로에서만 쓴다. */
+  private static final String CLAIM_PC_HAND = "pc_hand";
+
   private final SecretKey signingKey;
   private final long expirationSeconds;
 
@@ -86,12 +89,33 @@ public class JwtTokenProvider {
    * 호출 측(필터)이 catch해서 401로 떨어뜨린다.
    */
   public AuthenticatedPrincipal parse(String token) {
-    Claims claims = Jwts.parser()
-        .verifyWith(signingKey)
-        .build()
-        .parseSignedClaims(token)
-        .getPayload();
+    Claims claims = claims(token);
+    if (claims.get(CLAIM_PC_HAND) != null) throw new JwtException("PC 코디 열쇠는 로그인에 쓸 수 없습니다.");
+    return principal(claims);
+  }
 
+  /** PC 코디 전용 열쇠를 발급한다. 비밀번호가 바뀌면 stamp가 달라져 함께 무효가 된다(AdminSessionValidator). */
+  public String issuePcHand(AuthenticatedPrincipal p, long ttlSeconds) {
+    Instant now = Instant.now();
+    var b = Jwts.builder().id(UUID.randomUUID().toString()).subject(String.valueOf(p.userId()))
+        .claim(CLAIM_LOGIN_ID, p.loginId()).claim(CLAIM_ROLE, p.role()).claim(CLAIM_PC_HAND, true);
+    if (p.credentialStamp() != null) b.claim(CLAIM_CREDENTIAL_STAMP, p.credentialStamp());
+    return b.issuedAt(Date.from(now)).expiration(Date.from(now.plusSeconds(ttlSeconds)))
+        .signWith(signingKey, Jwts.SIG.HS256).compact();
+  }
+
+  /** PC 코디 전용 열쇠만 받는다. 로그인 토큰을 넣으면 거절한다. */
+  public AuthenticatedPrincipal parsePcHand(String token) {
+    Claims claims = claims(token);
+    if (!Boolean.TRUE.equals(claims.get(CLAIM_PC_HAND, Boolean.class))) throw new JwtException("PC 코디 열쇠가 아닙니다.");
+    return principal(claims);
+  }
+
+  private Claims claims(String token) {
+    return Jwts.parser().verifyWith(signingKey).build().parseSignedClaims(token).getPayload();
+  }
+
+  private static AuthenticatedPrincipal principal(Claims claims) {
     Long userId = Long.parseLong(claims.getSubject());
     String loginId = claims.get(CLAIM_LOGIN_ID, String.class);
     String role = claims.get(CLAIM_ROLE, String.class);

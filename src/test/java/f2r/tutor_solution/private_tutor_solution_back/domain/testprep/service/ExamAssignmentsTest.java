@@ -33,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 class ExamAssignmentsTest {
   private static final AuthenticatedPrincipal TUTOR = new AuthenticatedPrincipal(9L, "owner", "TUTOR");
 
+  @Mock f2r.tutor_solution.private_tutor_solution_back.domain.easy.repository.EasyClassRepository classes;
   @Mock EasyTutorAccessService access;
   @Mock TpExamAssignmentRepository assignments;
   @Mock TpAttemptRepository attempts;
@@ -108,6 +109,40 @@ class ExamAssignmentsTest {
     assertThat(attempt.getTeacherScore()).isEqualTo(8);
     verify(jdbc).update(contains("insert into tp_attempt_score_changes"), eq(3L), eq(4), eq(8),
         eq(9L), eq(change.changedAt()), eq("부분점 재검토"));
+  }
+
+  @Test
+  void givenEnglishRoster_whenOpeningDirectly_thenOnlyVisibleAssignedStudentInThisAcademy() {
+    var db = new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+        "jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1"));
+    org.springframework.test.util.ReflectionTestUtils.setField(service,"jdbc",db);
+    db.execute("create table tp_exams(exam_code varchar, status varchar, kind varchar)");
+    db.execute("insert into tp_exams values ('TEST-EN','PUBLISHED','NAESIN')");
+    db.execute("create table tp_exam_assignments(assignment_id bigint,business_id bigint)");
+    db.execute("create table tp_exam_assignment_students(assignment_id bigint,student_id bigint,removed_at timestamp,hidden_at timestamp)");
+    db.execute("create table tp_attempts(attempt_id bigint,assignment_id bigint,user_id bigint)");
+    db.execute("insert into tp_exam_assignments values (2,1),(3,2)");
+    db.execute("insert into tp_exam_assignment_students values (2,7,null,null),(3,8,null,null)");
+    db.execute("insert into tp_attempts values (77,2,-7),(78,3,-8)");
+    var foreign = org.mockito.Mockito.mock(
+        f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyClass.class,org.mockito.Mockito.RETURNS_DEEP_STUBS);
+    when(foreign.getBusiness().getBusinessId()).thenReturn(2L);
+    when(classes.findById(99L)).thenReturn(Optional.of(foreign));
+    var request = new ExamAssignments.Request(1L,"TEST-EN",99L,null,null,LocalDateTime.now(),null);
+    assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> service.prepare(TUTOR,request))
+        .matches(e -> e.getStatusCode().equals(HttpStatus.NOT_FOUND));
+    assertThat(service.visibleToStudent(2L,1L,7L)).isTrue();
+    assertThat(service.visibleToStudent(2L,2L,7L)).isFalse();
+    assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> service.start(1L,8L,2L));
+    assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> service.start(2L,7L,2L));
+    assertThat(service.verifyAttemptBusiness(77L,-7L,1L)).isTrue();
+    assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> service.verifyAttemptBusiness(78L,-8L,1L));
+    for (String column : List.of("hidden_at","removed_at")) {
+      db.update("update tp_exam_assignment_students set "+column+"=current_timestamp where assignment_id=2");
+      assertThat(service.visibleToStudent(2L,1L,7L)).isFalse();
+      assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> service.verifyAttemptBusiness(77L,-7L,1L));
+      db.update("update tp_exam_assignment_students set "+column+"=null where assignment_id=2");
+    }
   }
 
   private void givenRosterAttempt(String status) {

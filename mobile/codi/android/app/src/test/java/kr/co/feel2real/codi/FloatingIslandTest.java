@@ -203,4 +203,12 @@ public class FloatingIslandTest {
     assertFalse(FloatingIsland.workingStale(last, last + 2_000));
     assertTrue(FloatingIsland.workingStale(last, last + FloatingIsland.WORKING_STALE_MS));
   }
+
+  @Test
+  public void givenHandsWorked_whenTimePasses_thenRingSteadyThenBreathesThenOff() {
+    // given / when / then
+    assertTrue(FloatingIsland.glow(0) == 255 && FloatingIsland.glow(FloatingIsland.GLOW_STEADY_MS - 1) == 255);
+    assertTrue(FloatingIsland.glow(FloatingIsland.GLOW_STEADY_MS + 750) == FloatingIsland.GLOW_LOW);
+    assertTrue(FloatingIsland.glow(FloatingIsland.GLOW_MS) == 0 && FloatingIsland.glow(-1) == 0);
+  }
 }

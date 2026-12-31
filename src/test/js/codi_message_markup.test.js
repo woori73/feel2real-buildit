@@ -219,3 +219,15 @@ test('given 함수 호출 「f()」와 이 앱 내부 api 주소 when 그리면 
   assert.equal(flat(root).filter(c => c.tag === 'a').length, 0);
   assert.match(shownText(root), /f\(\)/);
 });
+
+test('given 별표 하나로 감싼 자료 줄 when 그리면 then 별표 없이 기울인 글이 되고 곱셈은 그대로다', () => {
+  // given
+  const render = load('https://feel2real.co.kr');
+  const root = node('div');
+  // when
+  render(root, '*자료: 「공제액은 평균이고 최대치」, 2026년 12월 18일*\n\n3 * 4 * 5 와 a*b*c');
+  // then
+  assert.deepEqual(flat(root).filter(c => c.tag === 'em').length, 1);
+  assert.doesNotMatch(shownText(root), /\*자료|18일\*/);
+  assert.match(shownText(root), /3 \* 4 \* 5 와 a\*b\*c/);
+});

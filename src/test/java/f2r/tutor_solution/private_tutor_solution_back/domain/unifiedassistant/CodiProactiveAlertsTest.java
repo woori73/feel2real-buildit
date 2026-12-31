@@ -795,4 +795,24 @@ class CodiProactiveAlertsTest {
   private static ClassView klass(String name, String start, String day) {
     return new ClassView(1L, name, null, null, List.of(day), start, null, null, null, "ACTIVE", 3);
   }
+
+  @Test
+  void givenCardSalesNotCollectedForAWeek_whenComposing_thenOffersCollectScreenAndWeekSkip() {
+    // given
+    var f = new CodiProactiveAlerts.Facts(false, true, 0, 0, 0, null, 0, 1, List.of(), List.of(), List.of(), 0, List.of(),
+        new CodiProactiveAlerts.LedgerDue(LocalDate.of(2026, 12, 11), CodiProactiveAlerts.week(LocalDate.of(2026, 12, 24))));
+
+    // when
+    var alerts = CodiProactiveAlerts.compose(f);
+    var skipped = CodiProactiveAlerts.visible(alerts,
+        List.of(new CodiProactiveAlerts.Hide("KIND", "LEDGER_COLLECT:2026-w52", LocalDate.of(2026, 12, 24))), LocalDate.of(2026, 12, 25));
+
+    // then
+    var alert = alerts.getFirst();
+    assertThat(alert.kind()).isEqualTo("LEDGER_COLLECT");
+    assertThat(alert.hideKey()).isEqualTo("LEDGER_COLLECT:2026-w52").matches(CodiProactiveAlerts.KEY);
+    assertThat(alert.detail()).contains("12월 11일");
+    assertThat(alert.actions().getFirst().value()).isEqualTo("/ledger/collect");
+    assertThat(skipped).extracting(CodiProactiveAlerts.Alert::kind).containsExactly("GRADING");
+  }
 }

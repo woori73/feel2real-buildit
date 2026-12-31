@@ -11,6 +11,8 @@ public interface AcademyEasyBusinessLinkRepository
   List<AcademyEasyBusinessLink> findAllByAcademy_AcademyIdOrderByBusiness_SortOrderAsc(
       Long academyId);
 
+  List<AcademyEasyBusinessLink> findAllByBusiness_BusinessIdOrderByLinkIdAsc(Long businessId);
+
   Optional<AcademyEasyBusinessLink> findByAcademy_AcademyIdAndBusiness_BusinessId(
       Long academyId, Long businessId);
 

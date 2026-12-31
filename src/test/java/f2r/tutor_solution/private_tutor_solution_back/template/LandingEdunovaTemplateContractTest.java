@@ -167,9 +167,9 @@ class LandingEdunovaTemplateContractTest {
     assertThat(dash).contains("원장 로그인 후 사용", "href=\"/dashboard\"", "href=\"/ledger\"", "가명 자료",
         "/img/landing/home-academy-dashboard-sample.webp");
     assertThat(learning).contains("href=\"/testprep\"", "href=\"/wiki\"", "href=\"/csat/2027-english\"");
-    // 지시서 6번: ① 디지털 기말내신 영역에 재원생 앱 설치 버튼과 안드로이드·아이폰 안내
+    // 지시서 6번: ① 디지털 기말내신 영역에 재원생 앱 안내. 2026-12-24 원장 지시로 코드 없이 받은 링크로 들어간다.
     String digital = html.substring(html.indexOf("id=\"digital-exam\""), html.indexOf("id=\"pre-high-english\""));
-    assertThat(digital).contains("id=\"student-app\"", "href=\"/naesintest/app\"", "재원생 앱 설치", "안드로이드(크롬)", "아이폰(사파리)");
+    assertThat(digital).contains("id=\"student-app\"", "href=\"/student\"", "재원생 앱 설치", "학원에서 카톡으로 보낸 링크를 누릅니다", "재원생 앱 열기").doesNotContain("접속 코드");
     assertThat(security).contains("휴대폰 플래시를 끄고 켠 사진 두 장을 비교해 렌즈 의심 위치를 표시합니다(11.21 배포).",
         "종이 시험지 기술", "(연구 중)", "찍은 시험지로 AI가 정답을 내기 어렵게 하는 종이 장치를 연구 중입니다. 실제 인쇄·촬영 측정 전입니다.", "관련 기사·기술 정리",
         "최종 판단은 감독관이 합니다. 신호 차단기는 쓰지 않습니다.", "href=\"#contact\"", "학교·학원 시연 문의")
@@ -200,7 +200,7 @@ class LandingEdunovaTemplateContractTest {
     assertThat(top.split("class=\"hl-dd-btn\"", -1)).hasSize(5);
     assertThat(top).contains(">AI 코디<", ">시험·입시<", ">학습 콘텐츠<", ">다른 서비스<").doesNotContain("data-dd=\"offer\"", ">맞춤문제<");
     for (String link : new String[] {"#coordinator", "#academy-dashboard", "/dashboard", "/ledger", "#digital-exam", "#pre-high-english",
-        "#student-app", "#hitCase", "#counsel", "/testprep", "/wiki", "/csat/2027-english", "/study/",
+        "#hitCase", "#counsel", "/testprep", "/wiki", "/csat/2027-english", "/study/",
         "#contact", "#ai-content", "/ai-agent-studio", "#ebook", "#review-game", "#chart-showcase", "/builder"}) {
       assertThat(top).as(link).contains("href=\"" + link + "\"");
     }
@@ -572,7 +572,7 @@ class LandingEdunovaTemplateContractTest {
     String html = render();
     String footer = html.substring(html.indexOf("class=\"public-footer\""));
     // then
-    assertThat(footer).contains("상호명: 압구정에듀홀릭출판사", "대표: 박정민", "사업자등록번호: 146-99-01347",
+    assertThat(footer).contains("상호명: F2R Labs", "대표: 박정민", "사업자등록번호: 146-99-01347",
         "통신판매업 신고번호: 제2026-서울송파-1411호", "이메일: woorinaesin@naver.com",
         "https://www.ftc.go.kr/bizCommPop.do?wrkr_no=1469901347");
     assertThat(html).doesNotContain("압구정에듀홀릭학원", "759-91-01977", "7599101977", "압구정로34길");

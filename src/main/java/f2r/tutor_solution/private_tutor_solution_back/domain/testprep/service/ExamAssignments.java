@@ -93,7 +93,8 @@ public class ExamAssignments {
   public record ScoreChange(int previousScore, int newScore, Long changedBy, LocalDateTime changedAt, String reason) {}
 
   public record StudentAssignment(Long assignmentId, String examCode, String title, int questionCount,
-      Long attemptId, String status, boolean available, Integer score, Integer maxScore, LocalDateTime submittedAt) {}
+      Long attemptId, String status, boolean available, Integer score, Integer maxScore, LocalDateTime submittedAt,
+      LocalDateTime closesAt, Integer answered, Integer nextNo) {}
 
   private record Cohort(String name, List<Long> ids) {}
   private record WebRequest(Request request, String versionHash) {}
@@ -171,6 +172,10 @@ public class ExamAssignments {
     if (examCode == null || examCode.isBlank()) throw new IllegalArgumentException("시험 코드를 입력해 주세요.");
     var kinds = jdbc.queryForList("select kind from tp_exams where exam_code=? and status='PUBLISHED'", String.class, examCode);
     if (kinds.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "게시된 시험을 찾을 수 없습니다.");
+    // 학원이 만든 예상문제는 그 학원인지 확인하는 길(CoordinatorService 재원생 앱 배정)로만 보낸다.
+    if (TestPrepService.KIND_STUDYPACK.equals(kinds.getFirst())) {
+      throw new IllegalArgumentException("학원에서 만든 예상문제는 examCode가 아니라 packId로 보내 주세요.");
+    }
     return kinds.getFirst();
   }
 
@@ -278,11 +283,14 @@ public class ExamAssignments {
       var a = assignments.findById(id).orElseThrow();
       var snapshot = versions.get(a.getVersionId()).snapshot();
       var attempt = history.stream().filter(t -> id.equals(t.getAssignmentId())).findFirst().orElse(null);
+      // 풀던 시험이면 몇 문항을 풀었는지와 이어서 풀 첫 빈칸 번호.
+      var solved = attempt != null && "IN_PROGRESS".equals(attempt.getStatus()) ? testPrep.answeredQuestions(attempt.getAttemptId()) : null;
       return new StudentAssignment(id, snapshot.examCode(), snapshot.title(), snapshot.questions().size(),
           attempt == null ? null : attempt.getAttemptId(), attempt == null ? null : attempt.getStatus(),
           isOpen(a, now),
           attempt == null ? null : testPrep.effectiveScore(attempt), snapshot.maxScore(),
-          attempt == null ? null : attempt.getSubmittedAt());
+          attempt == null ? null : attempt.getSubmittedAt(), a.getClosesAt(), solved == null ? null : solved.size(),
+          solved == null ? null : snapshot.questions().stream().filter(q -> !solved.contains(q.id())).findFirst().map(q -> q.order()).orElse(null));
     }).toList();
   }
 
@@ -327,7 +335,7 @@ public class ExamAssignments {
     var businesses = jdbc.queryForList("""
         select a.business_id from tp_attempts t join tp_exam_assignments a on a.assignment_id=t.assignment_id
         join tp_exam_assignment_students r on r.assignment_id=a.assignment_id and r.student_id=-t.user_id
-        where t.attempt_id=? and t.user_id=? and r.removed_at is null
+        where t.attempt_id=? and t.user_id=? and r.removed_at is null and r.hidden_at is null
         """, Long.class, attemptId, userId);
     if (businesses.isEmpty()) {
       var pinned = jdbc.queryForList("select assignment_id from tp_attempts where attempt_id=? and user_id=? and assignment_id is not null",

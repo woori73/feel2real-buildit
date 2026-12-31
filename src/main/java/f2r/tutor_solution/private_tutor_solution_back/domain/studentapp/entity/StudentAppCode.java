@@ -16,6 +16,8 @@ public class StudentAppCode {
 
   public static final String ACTIVE = "ACTIVE";
   public static final String REVOKED = "REVOKED";
+  /** 새 코드로 바뀐 이전 코드. 학생의 기존 링크·로그인은 새 코드로 이어진다. */
+  public static final String REPLACED = "REPLACED";
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -63,8 +65,15 @@ public class StudentAppCode {
     return ACTIVE.equals(status);
   }
 
-  public void revoke(LocalDateTime now) {
+  /** 재발급: 이전 코드로 들어온 학생을 막지 않는다. */
+  public void replace(LocalDateTime now) {
     if (!isActive()) return;
+    this.status = REPLACED;
+    this.revokedAt = now;
+  }
+
+  /** 원장이 폐기: 재발급으로 바뀐 이전 코드까지 모두 막는다. */
+  public void revoke(LocalDateTime now) {
     this.status = REVOKED;
     this.revokedAt = now;
   }

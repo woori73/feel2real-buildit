@@ -243,6 +243,27 @@ public class AcademyService {
     easyProvisioning.ensureForOwner(tutor.getUserId());
   }
 
+  /** 원장·강사 앱: 내 학원 이름. 아직 없으면 null. */
+  @Transactional(readOnly = true)
+  public String ownName(Long userId) {
+    return academyRepository.findByTutor_UserId(userId).map(Academy::getName).orElse(null);
+  }
+
+  /** 원장·강사 앱: 이름 한 칸으로 학원을 등록하거나 이름을 고친다. 홈페이지는 공개하지 않는다(원장 지시 2026-12-26). */
+  @Transactional
+  public void nameOwn(Long userId, String academyName) {
+    String name = academyName == null ? "" : academyName.strip();
+    if (name.isEmpty() || name.length() > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "학원 이름을 적어 주세요.");
+    User tutor = userRepository.findById(userId).orElseThrow();
+    var mine = academyRepository.findByTutor_UserId(userId);
+    if (mine.isEmpty()) {
+      registerCodiAcademy(tutor, name);
+      return;
+    }
+    mine.get().rename(name);
+    easyProvisioning.renameOwned(mine.get(), name);
+  }
+
   @Transactional
   public AcademyResponse create(
       JwtTokenProvider.AuthenticatedPrincipal principal,

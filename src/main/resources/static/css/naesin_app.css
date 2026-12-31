@@ -46,3 +46,5 @@ body.na-body { margin: 0; background: var(--na-bg); color: var(--na-ink); font-f
 .na-code-line { margin: 12px 0 0; padding: 12px; border-radius: 12px; background: var(--na-accent-soft); font-size: 15px; }
 .na-code-line b { font-size: 20px; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .na-btn { transition: none; } .na-btn:active { transform: none; } }
+/* 숨긴 요소는 어떤 display 규칙보다 먼저 숨긴다(2026-12-23: 보호자 칸·「다시 시도」·설치 단추가 숨김인데도 보였다). */
+.na-body [hidden] { display: none !important; }

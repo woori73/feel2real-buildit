@@ -10,7 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 홈 첫 화면 계약(2026-12-03 원장 선택 시안 C2, F2R 코디 디자인 시스템).
+ * 홈 화면 계약. 첫 화면은 앱 시작(2026-12-27 원장 결정), 아래 「코디 더 알아보기」의 접힌 칸은 2026-12-03 시안 C2 그대로다.
  * 주인공은 새싹 코디(무대 한가운데), 세븐은 뒤 배경, 말풍선·상태창은 보조, 상태창 숫자는 실증 구역의 실제 기록과 같다.
  */
 class LandingCodiHeroTemplateContractTest {
@@ -30,7 +30,7 @@ class LandingCodiHeroTemplateContractTest {
     // when
     String intro = html.substring(html.indexOf("id=\"intro\""), html.indexOf("id=\"how\""));
     assertThat(html.indexOf("id=\"coordinator\"")).isLessThan(html.indexOf("id=\"intro\""));
-    String proof = html.substring(html.indexOf("id=\"proof\""), html.indexOf("id=\"students\""));
+    String proof = html.substring(html.indexOf("id=\"proof\""), html.indexOf("id=\"contact\""));
     // then
     assertThat(intro.indexOf("data-gate-promo")).isPositive().isLessThan(intro.indexOf("data-codi-app"));
     assertThat(intro).contains(
@@ -41,7 +41,7 @@ class LandingCodiHeroTemplateContractTest {
         "<b>레벨업! 학원장 Lv.2</b>", "href=\"/codi/consult\"", "alt=\"F2R 코디\"",
         "<div class=\"f2r-hero-seven\" aria-hidden=\"true\">",
         "<div class=\"f2r-intro-codi\" aria-hidden=\"true\"><img src=\"/img/agents/codi/idle-loop.webp\"");
-    assertThat(proof).contains("<dd>2<small>분</small></dd>", "<dd>93~97<small>%</small></dd>", "<dd>5<small>분</small></dd>");
+    assertThat(proof).contains("<dd>2<small>분</small></dd>", "<dd class=\"is-pair\">95.2% · 96.8%</dd>", "<dd>5<small>분</small></dd>");
     assertThat(html).doesNotContain("예시");
     // 2026-12-05 원장 지시: 예전 F2R 영상(gate/codi·promo)은 홈에서 뺀다 — 세계관 영상과 코디 설명 쇼츠만
     assertThat(html).doesNotContain("/video/gate/codi", "/video/gate/promo", ",codi,promo");
@@ -59,7 +59,7 @@ class LandingCodiHeroTemplateContractTest {
         {"12", "ep12-school-exam"}, {"13", "ep13-school-teacher"}, {"14", "ep14-gov-support"}, {"15", "ep15-mock-exam"}}) {
       String card = html.substring(html.indexOf("id=\"short-" + v[0] + "\""));
       card = card.substring(0, card.indexOf("</article>"));
-      assertThat(card).contains("preload=\"none\" poster=\"/video/shorts/" + v[1] + ".jpg\"", "src=\"/video/shorts/" + v[1] + ".mp4\"")
+      assertThat(card).contains("preload=\"none\" data-fold-poster=\"/video/shorts/" + v[1] + ".jpg\"", "src=\"/video/shorts/" + v[1] + ".mp4\"")
           .doesNotContain("data-scene");
       assertThat(getClass().getResource("/static/video/shorts/" + v[1] + ".mp4")).as(v[1]).isNotNull();
     }
@@ -142,15 +142,16 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
-  @DisplayName("given 사업계획서 기준(2026-12-03) when 첫 화면 문구를 보면 then 슬로건 「내 일을 해주는 AI 코디」 한 줄만 있고(상담하기 버튼 없음) '학원 전용'이라는 말은 없다(원장 지시: 첫 화면 글 최소)")
+  @DisplayName("given 사업계획서 기준(2026-12-03) when 원장님·선생님 칸을 보면 then 슬로건 「내 일을 해주는 AI 코디」가 있고 상담하기 버튼은 없으며 '학원 전용'이라는 말은 없다. 첫 화면 제목은 앱이다(2026-12-27 원장 결정)")
   void givenBizPlanPositioning_whenHeroRead_thenCodiIsNotAcademyOnly() throws IOException {
     // given
     String html = read("templates/public/landing_codi.html");
     // when
     String hero = html.substring(html.indexOf("id=\"coordinator\""), html.indexOf("id=\"how\""));
     // then
-    String top = html.substring(html.indexOf("id=\"coordinator\""), html.indexOf("id=\"intro\""));
-    assertThat(top).contains("<h1 id=\"hero-title\">내 일을 해주는 AI 코디</h1>").doesNotContain("상담하기", "<a ");
+    String top = html.substring(html.indexOf("id=\"coordinator\""), html.indexOf("id=\"naesin\""));
+    assertThat(top).contains("내 일을 해주는 AI 코디", "data-open-codi>코디 미리 보기</a>", "href=\"/teacher\">앱 시작하기</a>").doesNotContain("상담하기");
+    assertThat(html).containsOnlyOnce("<h1").contains("<h1 id=\"hero-title\">학원과 학생을<br>앱 하나로 잇습니다</h1>");
     assertThat(hero).doesNotContain("학원 전용", "뮤즈", "피클");
   }
 
@@ -168,13 +169,67 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(html).doesNotContain("fragments/codi_connection_guide");
   }
   @Test
-  @DisplayName("given 세븐 대외비(원장 2026-12-15) when 공개 랜딩을 보면 then 세븐만 보이고 클로드·AWS 구성은 드러나지 않는다")
-  void givenSevenConfidential_whenLandingRead_thenOnlySevenShown() throws IOException {
-    // given
+  @DisplayName("given 내부 구성·원가 대외비(원장 2026-12-27) when 공개 랜딩을 보면 then 세븐·모델 회사 이름과 채점 원가가 주석까지 어디에도 없다")
+  void givenInternalNamesConfidential_whenLandingRead_thenNothingShown() throws IOException {
+    // given / when
     String html = read("templates/public/landing_codi.html");
-    // when
-    String text = Jsoup.parse(html).text();
     // then
-    assertThat(text).contains("세븐").doesNotContain("클로드", "AWS", "아마존");
+    assertThat(html).doesNotContain("세븐", "약 150원", "클로드", "AWS", "아마존");
+  }
+
+  @Test
+  @DisplayName("given 원장 결정(2026-12-27) when 첫 화면과 가격 칸을 보면 then 두 앱 시작 단추가 먼저 있고, 가격은 무료 횟수의 기준 앱과 서버의 값·기한을 적는다")
+  void givenAppsFirst_whenRead_thenStartButtonsAndPrices() throws IOException {
+    // given
+    var page = Jsoup.parse(read("templates/public/landing_codi.html"));
+    // when
+    String price = page.select("#price").text();
+    // then
+    assertThat(page.select("main > section").first().id()).isEqualTo("start");
+    assertThat(page.select("#start .fr-act a").eachAttr("href")).containsExactly("/teacher", "/student");
+    assertThat(price).contains("학생 앱에서 하루 10번 무료", "10포인트", "50포인트", "100포인트", "1문항 150포인트",
+        "40문항 6,000포인트", "80문항 10,000포인트", "1,500포인트", "1년 동안", "한 달 동안");
+    assertThat(page.select("#price a[href=/policies/refunds]")).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("given 3D 마을 첫 화면(2026-12-28 원장 승인) when 홈을 보면 then 제목·시작 단추가 마을보다 먼저이고, 건물 이름표 다섯과 새 칸이 있으며, 숫자는 첫 화면에 없고 근거 글과 함께 있다")
+  void givenTownHome_whenRead_thenTitleFirstAndNumbersWithEvidence() throws IOException {
+    // given
+    var page = Jsoup.parse(read("templates/public/landing_codi.html"));
+    // when
+    String start = page.select("#start").html();
+    // then
+    assertThat(start.indexOf("<h1")).isLessThan(start.indexOf("fr-act")).isNotNegative();
+    assertThat(start.indexOf("fr-act")).isLessThan(start.indexOf("ft-town"));
+    assertThat(page.select("#ft-town .ft-label").eachAttr("data-place")).containsExactly("study", "parent", "lecture", "student", "teacher");
+    assertThat(page.select("#start").text()).doesNotContain("%", "문항");
+    assertThat(page.select("#real").text()).contains("135문항 2분", "2026년 11월 23일", "95.2% · 96.8%").doesNotContain("93~97");
+    assertThat(page.select("#real a").eachAttr("href")).containsExactly(
+        "https://blog.naver.com/apgujungeduholic/224463820746", "https://blog.naver.com/apgujungeduholic/224472061838");
+    assertThat(page.select("#play, #lecture, #parent, #newstart")).hasSize(4);
+    assertThat(page.select("#parent a[href=tel:02-6324-1453]")).hasSize(1);
+    assertThat(page.select("#price").text()).contains("F2R 재원생은 무료");
+  }
+
+  @Test
+  @DisplayName("given 고등 강의 칸(2026-12-29 원장) when 홈을 보면 then 메뉴와 마을에서 이어지고, 수능특강 자료 셋이 커리큘럼보다 먼저 나오며, EBS 자료가 아님을 적는다")
+  void givenHighSchoolSection_whenRead_thenMaterialsBeforeCurriculum() throws IOException {
+    // given
+    var page = Jsoup.parse(read("templates/public/landing_codi.html"));
+    // when
+    var high = page.select("#high");
+    String html = high.html();
+    // then
+    assertThat(page.select("nav a[href=#high]")).hasSize(1);
+    assertThat(read("static/js/f2r_home_town.js")).contains("'#high'", "'#high-plan'");
+    assertThat(high.select(".fh-set h3").eachText()).containsExactly("해설지", "워크북", "변형문제");
+    assertThat(html.indexOf("fh-set")).isLessThan(html.indexOf("id=\"high-plan\"")).isNotNegative();
+    assertThat(high.text()).contains("1~3강 무료", "지문 하나에 200포인트", "1강 500포인트", "1문항 150포인트", "EBS가 만들거나 확인한 자료가 아닙니다");
+    assertThat(page.select("#price").text()).contains("1문항 150포인트", "지문 하나에 200포인트", "1강 500포인트");
+    var sample = Jsoup.parse(read("templates/public/study/high.html"));
+    assertThat(high.select(".fh-look").eachAttr("href")).allSatisfy(h -> assertThat(sample.select(h.substring(h.indexOf('#')))).hasSize(1));
+    assertThat(sample.select("img[src^=/images/high/]").eachAttr("src")).hasSize(9)
+        .allSatisfy(src -> assertThat(java.nio.file.Files.exists(java.nio.file.Path.of("src/main/resources/static" + src))).isTrue());
   }
 }

@@ -4,6 +4,7 @@
 (function (root) {
   'use strict';
   const PATH = '/ws/codi-browser';
+  const DONE = '다 했어요. 지금 열린 화면을 읽고 이어서 해 주세요.';
   const METHODS = ['open', 'read', 'click', 'type', 'back', 'screenshot'];
 
   /** 지금 페이지 주소에서 같은 호스트의 WebSocket 주소. */
@@ -34,10 +35,42 @@
     return Math.min(30000, 1000 * 2 ** Math.max(0, attempt));
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { socketUrl, parseCommand, success, failure, backoff, METHODS };
+  /** 웹 화면이 차지하는 위쪽 비율(앱 BrowserScript.panelHeight와 같은 값). */
+  const PANEL = 0.42;
+  /** 0.4.79까지의 앱은 위쪽 62%를 덮는다. */
+  const OLD_PANEL = 0.62;
+
+  /**
+   * 웹 화면이 대화 위쪽을 덮는 동안의 대화 자리. 승인 카드가 있으면 맨 아래(카드), 없으면 마지막 답의 첫머리가 웹 화면 바로 아래에 오게 한다.
+   * card: 아직 누르지 않은 승인 카드가 있나, answerTop: 마지막 답의 화면 위치(없으면 null), height: 화면 높이.
+   */
+  function followTop({ scrollTop, scrollHeight, card, answerTop, height, panel = PANEL }) {
+    if (card || answerTop === null) return scrollHeight;
+    return Math.max(0, scrollTop + answerTop - height * panel - 8);
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { socketUrl, parseCommand, success, failure, backoff, followTop, METHODS, DONE };
   if (!root || typeof root.WebSocket === 'undefined') return;
   const plugin = () => (root.Capacitor?.isPluginAvailable?.('CodiBrowser') ? root.Capacitor.Plugins.CodiBrowser : null);
   if (!plugin()) return;
+
+  const log = root.document.getElementById('codiWorkLog');
+  let open = false;
+  const known = (root.Capacitor.PluginHeaders || []).find(h => h.name === 'CodiBrowser')?.methods || [];
+  const panel = known.some(m => m.name === 'guide') ? PANEL : OLD_PANEL;
+  function follow() {
+    if (!open || !log) return;
+    const turn = log.querySelector('.codi-turn.current');
+    const answers = (turn || log).querySelectorAll('.codi-answer');
+    const answer = answers[answers.length - 1];
+    log.scrollTop = followTop({ scrollTop: log.scrollTop, scrollHeight: log.scrollHeight, height: root.innerHeight, panel,
+      card: Boolean(turn?.querySelector('[data-codi-review]')), answerTop: answer ? answer.getBoundingClientRect().top : null });
+  }
+  // codi_work_agent.js가 새 답의 첫머리로 옮긴 뒤에 맞추도록 다음 그리기 때 한다.
+  if (log) new root.MutationObserver(() => root.requestAnimationFrame(follow)).observe(log, { childList: true, subtree: true });
+
+  // 신청 화면에서 「막혔어요」를 눌러 왔으면 그 화면이 이미 위에 열려 있다(codi_member_home.js).
+  plugin().read?.().then(() => { open = true; follow(); }, () => {});
 
   let attempt = 0;
   function connect() {
@@ -48,6 +81,8 @@
       if (!command) return;
       try {
         const result = await plugin()[command.method](command.params);
+        open = true;
+        follow();
         socket.send(success(command.id, result));
       } catch (error) {
         socket.send(failure(command.id, error));
@@ -56,4 +91,7 @@
     socket.onclose = () => { root.setTimeout(connect, backoff(attempt++)); };
   }
   connect();
+  // 본인인증처럼 직접 한 일을 마치고 「다 했어요」를 누르면 코디가 지금 화면을 읽고 이어 한다.
+  plugin().addListener?.('closed', () => { open = false; });
+  plugin().addListener?.('userDone', () => root.codiSendWhenReady?.(DONE));
 })(typeof window !== 'undefined' ? window : null);

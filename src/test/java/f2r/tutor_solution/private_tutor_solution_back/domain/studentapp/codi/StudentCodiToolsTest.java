@@ -10,6 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentModels;
+import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsChatService;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
@@ -82,7 +84,7 @@ class StudentCodiToolsTest {
     // then
     var json = new ObjectMapper().readTree(out);
     assertThat(json.path("exams").get(0).path("status").asText()).isEqualTo("NOT_STARTED");
-    assertThat(json.path("exams").get(0).path("link").asText()).isEqualTo("/naesintest/app");
+    assertThat(json.path("exams").get(0).path("link").asText()).isEqualTo("/student");
     assertThat(json.path("exams").get(1).path("status").asText()).isEqualTo("IN_PROGRESS");
     assertThat(json.path("exams").get(1).path("link").asText()).isEqualTo("/naesintest/app/run?attempt=55");
     assertThat(json.path("exams").get(2).path("status").asText()).isEqualTo("SUBMITTED");
@@ -200,7 +202,97 @@ class StudentCodiToolsTest {
     verify(lessons, never()).studentBook(anyLong(), anyLong());
   }
 
+  @Test
+  @DisplayName("given 배정받은 해설서와 개념 정리 when 도구를 부르면 then 본인 자료 단추와 개념 카드가 나오고 O·X의 답은 모델에 가지 않는다")
+  void sheetsAndTopics() {
+    // given
+    var packs = mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudyPackAppExams.class);
+    when(packs.sheets(BUSINESS, ME)).thenReturn(List.of(
+        new f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudyPackAppExams.Sheet(
+            "p1", "PACK-p1", "가명고 예상문제", true, false, true)));
+    tools.setPacks(packs);
+    tools.setTopics(new StudentCodiTopics(new f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.StudyTopics(),
+        "", String.valueOf(ME)));
+    // when
+    String sheets = turn.run("student_materials", Map.of("kind", "PACK"));
+    String topic = turn.run("study_topic", Map.of("query", "기본량", "subject", "통합과학"));
+    // then
+    assertThat(sheets).contains("가명고 예상문제").doesNotContain("lessons");
+    assertThat(topic).contains("과학의 기본량").doesNotContain("\"ox\"");
+    assertThat(turn.specs()).extracting(s -> s.name()).contains("study_topic");
+    assertThat(turn.cards()).extracting(c -> c.get("type")).containsExactly("STUDY_SHEET", "STUDY_TOPIC");
+    verify(lessons, never()).studentBook(anyLong(), anyLong());
+  }
+
+  @Test
+  void givenOpenPassages_whenAsked_thenToolIsShownAndAnswers() {
+    // given
+    var passages = mock(StudentCodiPassages.class);
+    when(passages.books(ME)).thenReturn(List.of("견본 3월"));
+    when(passages.find(ME, "견본 3월", "33", "")).thenReturn(Map.of("message", "찾음"));
+    assertThat(turn.specs()).extracting(s -> s.name()).doesNotContain("passage_guide");
+    tools.setPassages(passages);
+    // when / then
+    assertThat(turn.specs()).extracting(s -> s.name()).contains("passage_guide").doesNotContain("study_topic");
+    assertThat(turn.run("passage_guide", Map.of("book", "견본 3월", "no", "33"))).contains("찾음");
+  }
+
   private static String CodiStudentPhoneTool() {
     return f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentPhone.TOOL;
+  }
+
+  @Test
+  @DisplayName("given 입시 도구 when 설명을 읽으면 then EBS·유튜브 영상 정리도 여기서 찾는다고 알려 준다")
+  void admissionsToolMentionsVideos() {
+    // given
+    var spec = StudentCodiTools.ADMISSIONS_SPEC;
+
+    // when
+    String text = spec.toString();
+
+    // then
+    assertThat(text).contains("EBS·유튜브 입시 영상 정리");
+  }
+
+  @Test
+  @DisplayName("given 입시 기능이 켜진 중2 학생 when admissions_search를 부르면 then 2028 제도로 찾고 공식 용어를 함께 넘기며 근거와 출처 제목을 준다")
+  void admissionsSearchUsesTheSharedDatabase() throws Exception {
+    // given
+    var admissions = mock(AdmissionsChatService.class);
+    when(admissions.retrieve("미대 가려면 실기 봐야 해?", 2028, List.of("예체능", "실기전형"))).thenReturn(new AdmissionsChatService.Retrieval(
+        true, null, 2028, "- 예체능 계열 입시", "", List.of(new AdmissionsChatService.AnswerSource("해설", "예체능 계열 입시 (2026-12-05)", "https://x", "article:58")), "규칙"));
+    tools.setAdmissions(admissions);
+    var opened = tools.open(principal, me(null), false);
+    // when
+    var json = new ObjectMapper().readTree(opened.run(StudentCodiTools.ADMISSIONS_SEARCH,
+        Map.of("question", "미대 가려면 실기 봐야 해?", "terms", List.of("예체능", "실기전형"))));
+    // then
+    assertThat(opened.specs()).extracting(CodiStudentModels.ToolSpec::name).contains(StudentCodiTools.ADMISSIONS_SEARCH);
+    assertThat(json.path("evidence").asText()).contains("예체능 계열 입시");
+    assertThat(json.path("sources").get(0).asText()).isEqualTo("예체능 계열 입시 (2026-12-05)");
+    assertThat(json.path("studentGrade").asText()).isEqualTo("중2");
+  }
+
+  @Test
+  @DisplayName("given 원장님이 입시 기능을 끈 학생 when 도구 목록을 보고 불러 보면 then 입시 검색이 없고 찾지 않는다")
+  void admissionsSearchFollowsTheFeatureSwitch() {
+    // given
+    var admissions = mock(AdmissionsChatService.class);
+    tools.setAdmissions(admissions);
+    var opened = tools.open(principal, me("ADMISSIONS"), false);
+    // when
+    String out = opened.run(StudentCodiTools.ADMISSIONS_SEARCH, Map.of("question", "수시가 뭐야"));
+    // then
+    assertThat(opened.specs()).extracting(CodiStudentModels.ToolSpec::name).doesNotContain(StudentCodiTools.ADMISSIONS_SEARCH);
+    assertThat(out).contains("없는 도구");
+    org.mockito.Mockito.verifyNoInteractions(admissions);
+  }
+
+  private static StudentCodiService.Me me(String off) {
+    var student = EasyStudent.builder().name("김하늘").school("가명중").grade((byte) 2).build();
+    ReflectionTestUtils.setField(student, "studentId", ME);
+    var profile = new StudentCodiProfile(BUSINESS, ME, "anon", LocalDateTime.now());
+    if (off != null) profile.setFeature(off, false);
+    return new StudentCodiService.Me(new StudentAppCode(BUSINESS, ME, "h", "AB", 1L, LocalDateTime.now()), student, profile);
   }
 }

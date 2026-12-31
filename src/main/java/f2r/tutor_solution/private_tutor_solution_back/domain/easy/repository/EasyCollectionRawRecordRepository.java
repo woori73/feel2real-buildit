@@ -29,4 +29,27 @@ public interface EasyCollectionRawRecordRepository
   LocalDate findLatestOccurredOn(
       @org.springframework.data.repository.query.Param("connectionId") Long connectionId,
       @org.springframework.data.repository.query.Param("today") LocalDate today);
+
+  /** 기간 안 원본의 장부 거래 id·상태·원문. 장부 거래가 어느 승인번호로 들어왔는지 확인할 때 쓴다. */
+  @org.springframework.data.jpa.repository.Query("""
+      select t.txnId as txnId, r.status as status, r.rawPayload as rawPayload
+      from EasyCollectionRawRecord r
+      left join EasyImportRow i on i.rowId = r.importRowId
+      left join i.createdTxn t
+      where r.business.businessId = :businessId and r.sourceOccurredOn between :from and :to
+      order by r.rawId
+      """)
+  List<CollectedOrigin> findCollectedOrigins(
+      @org.springframework.data.repository.query.Param("businessId") Long businessId,
+      @org.springframework.data.repository.query.Param("from") LocalDate from,
+      @org.springframework.data.repository.query.Param("to") LocalDate to);
+
+  /** {@link #findCollectedOrigins} 한 줄. */
+  interface CollectedOrigin {
+    Long getTxnId();
+
+    f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyCollectionRawStatus getStatus();
+
+    String getRawPayload();
+  }
 }

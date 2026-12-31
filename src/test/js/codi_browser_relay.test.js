@@ -53,3 +53,21 @@ test('given 긴 페이지 글 when 자르면 then 한 줄로 줄여 상한까지
   assert.equal(page.clip('abcdef', 3), 'abc');
   assert.equal(page.clip(null, 3), '');
 });
+
+test('given 주민등록번호가 보이는 글 when 내보내면 then 뒷자리만 가리고 전화번호·날짜는 그대로', () => {
+  // given / when / then
+  assert.equal(page.mask('900101-1234567 확인'), '900101-******* 확인');
+  assert.equal(page.mask('9001011234567'), '900101*******');
+  assert.equal(page.mask('010-1234-5678 2026-12-25'), '010-1234-5678 2026-12-25');
+});
+
+test('given 웹 화면이 대화 위를 덮음 when 자리를 정하면 then 카드가 있으면 맨 아래, 없으면 답 첫머리가 웹 화면 바로 아래', () => {
+  // given
+  const log = { scrollTop: 300, scrollHeight: 2000, height: 1000 };
+  // when / then
+  assert.equal(relay.followTop({ ...log, card: true, answerTop: 100 }), 2000);
+  assert.equal(relay.followTop({ ...log, card: false, answerTop: null }), 2000);
+  assert.equal(relay.followTop({ ...log, card: false, answerTop: 700 }), 572);
+  assert.equal(relay.followTop({ ...log, card: false, answerTop: 700, panel: 0.62 }), 372); // 0.4.79까지의 앱
+  assert.equal(relay.followTop({ ...log, scrollTop: 0, card: false, answerTop: 100 }), 0);
+});

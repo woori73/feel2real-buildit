@@ -51,6 +51,13 @@ final class PhonePortalFakes {
 
     @Override public void logEvent(long userId, String runId, int step, String action, String outcome, Instant now) {
       events.add(userId + ":" + action + ":" + outcome);
+      eventTimes.add(java.util.Map.entry(userId + ":" + action, now));
+    }
+
+    final List<java.util.Map.Entry<String, Instant>> eventTimes = new ArrayList<>();
+
+    @Override public int eventsSince(long userId, String action, Instant since) {
+      return (int) eventTimes.stream().filter(e -> e.getKey().equals(userId + ":" + action) && !e.getValue().isBefore(since)).count();
     }
 
     final List<Object[]> aiSends = new ArrayList<>();

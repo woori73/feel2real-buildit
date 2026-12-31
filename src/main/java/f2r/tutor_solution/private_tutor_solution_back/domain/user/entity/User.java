@@ -108,6 +108,11 @@ public class User extends BaseEntity {
     this.loginId = loginId;
   }
 
+  /** 학원 초대를 받은 학생 계정을 선생님 계정으로 바꾼다. 관리자 계정은 바꾸지 않는다. */
+  public void becomeTutor() {
+    if (role == Role.STUDENT) role = Role.TUTOR;
+  }
+
   public void updateName(String name) {
     this.name = name;
   }

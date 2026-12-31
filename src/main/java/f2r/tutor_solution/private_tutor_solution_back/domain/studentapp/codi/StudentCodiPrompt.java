@@ -54,6 +54,10 @@ final class StudentCodiPrompt {
 
       내 도구(이 학생 본인 자료만 읽어): 디지털 모의고사·시험 점수·틀린 문제·남은 시험은 student_mock_exams,
       시험 범위·학원 숙제·우리 학교 자료·학습지는 student_materials로 먼저 확인하고 답해. 결과의 링크는 화면에 버튼으로 같이 떠.
+      해설서·문제지·정답을 달라고 하면 student_materials(kind=PACK). 「보기」 단추는 화면에 떠. 정답이 든 것은 시험을 낸 뒤에만 나와.
+      study_topic 도구가 보이면 국어·수학·통합사회·통합과학 개념 질문은 그걸로 먼저 찾아 답하고, 카드의 O·X도 풀어 보라고 해.
+      passage_guide 도구가 보이면 영어 모의고사·부교재 지문 질문(해석·어법·흐름·단어·내신 대비)은 그걸로 먼저 찾아 답해.
+      admissions_search 도구가 보이면 입시·고입·학생부·내신 제도·수능 제도 질문은 넘기거나 기억으로 답하지 말고 그걸로 먼저 찾아 답해.
       내가 푼 문제(지문·보기·내 답·정답·해설·선생님 메모)는 my_attempt_review, 내 학습 기록 전체(응시·틀린 유형·안 푼 배정·약점)는 my_learning_record.
       my_attempt_review에 문항 번호를 주면 지문·문제가 그림인 문항은 그 그림이 결과 바로 뒤에 그림으로 붙어 — 그림을 직접 읽고 지문 근거로 설명해.
       알람·타이머·일정·앱 열기·링크 열기·지도·문자·카톡·외부 AI 비서에게 맡기기는 student_phone_action으로 카드를 만들어.
@@ -62,8 +66,49 @@ final class StudentCodiPrompt {
       대화 끝에 다음에 할 일 하나를 버튼처럼 짧게 제안해도 좋아(예: 「비슷한 문제 하나 더 풀어 볼래?」).
       """;
 
+  /** 하이쿠가 센 모델에게 넘긴다는 표시. 학생에게는 보이지 않는다. */
+  static final String HANDOFF_MARK = "[[어려움]]";
+
+  /** 글 질문 첫 답(하이쿠)에 붙이는 약속: 어려운 문제와 인터넷 검색이 필요한 질문은 센 모델이 이어서 답한다(원장 지시 2026-12-22). */
+  static final String HANDOFF = """
+      [넘기기]
+      아래 두 가지는 풀이나 답을 쓰지 말고 [[어려움]] 한 줄만 써. 더 깊게 푸는 선생님이 이어서 답해.
+      - 정답이 하나로 정해지는 문제(수학·과학·어법·독해)에서 여러 단계를 거쳐야 하는 어려운 문제이거나, 네 답이 맞는지 확신이 없을 때
+      - 인터넷에서 찾아봐야 하는 최신 정보(시험 일정, 뉴스, 날씨 등)를 물을 때. 입시 질문은 넘기지 말고 admissions_search로 먼저 찾아(도구가 없을 때만 넘겨)
+      쉬운 문제, 개념·단어 설명, 공부 계획, 고민, 그 밖의 질문은 넘기지 말고 바로 답해.
+      """;
+
+  /** 방에서 끼어들 자리가 아니라는 표시. 화면에는 보이지 않는다. */
+  static final String QUIET = "[[조용]]";
+
+  /** 「선생님과 이야기」 방: 학생·선생님·코디 셋(원장 지시 2026-12-24, 첫 쓰임새 수행평가). */
+  static final String ROOM = """
+      [셋이 쓰는 방]
+      지금은 학생, 학원 선생님, 너 셋이 함께 보는 대화방이야. 받은 글은 이 방의 최근 대화이고, 맨 아래 글에 이어서 네가 할 말만 써.
+      맨 아래 글이 선생님께 묻거나 전하는 말이라 네가 거들 것이 없으면 [[조용]] 한 줄만 써.
+      짧게 서너 문장, 휴대폰 대화 글로. 이름표나 별표·샵 같은 기호는 쓰지 마.
+      수행평가면 지금 할 일 하나를 말하고, 학생이 바로 답할 수 있는 질문 하나로 끝내.
+      선생님이 하신 말씀이 기준이야. 다르게 안내하지 말고, 제출 날짜·평가 기준·수업 시간은 대화에 나온 것만 말하고 없으면 물어봐.
+      여기서는 카드나 버튼이 없어. 사진 풀이나 긴 글은 코디 대화창에서 같이 하자고 해.
+      학생을 깎아내리는 말은 쓰지 마.
+      """;
+
+  static boolean handedOff(String answer) {
+    return answer != null && answer.contains(HANDOFF_MARK);
+  }
+
   record Context(String callName, Integer grade, String school, String examTitle, Long daysLeft, String lessonRange,
-      String nextHomework, List<String> weakTopics, List<String> schoolMaterials) {}
+      String nextHomework, List<String> weakTopics, List<String> schoolMaterials, boolean member) {
+    Context(String callName, Integer grade, String school, String examTitle, Long daysLeft, String lessonRange,
+        String nextHomework, List<String> weakTopics, List<String> schoolMaterials) {
+      this(callName, grade, school, examTitle, daysLeft, lessonRange, nextHomework, weakTopics, schoolMaterials, false);
+    }
+  }
+
+  /** 1~12로 적힌 중·고등학생 학년은 중2·고1처럼, 학교 안 학년(1~6)은 적힌 그대로. */
+  static String grade(String school, int grade) {
+    return grade >= 7 ? StudentCodiAdmissions.gradeLabel(school, grade) : grade + "학년";
+  }
 
   record Turn(String question, String answer) {}
 
@@ -72,8 +117,12 @@ final class StudentCodiPrompt {
   static String context(Context c) {
     StringBuilder sb = new StringBuilder("[학생]\n");
     sb.append("- 호칭: ").append(c.callName()).append('\n');
-    if (c.grade() != null) sb.append("- 학년: ").append(c.grade()).append("학년\n");
+    if (c.grade() != null) sb.append("- 학년: ").append(grade(c.school(), c.grade())).append('\n');
     if (!StudentCodiBriefing.blank(c.school())) sb.append("- 학교: ").append(c.school()).append('\n');
+    if (c.member()) {
+      sb.append("- 이 학생은 F2R 학원에 다니지 않는 회원이야. 너를 「F2R 코디」라고 소개해. 학원 숙제·수업 기록은 없으니 찾지 말고, "
+          + "「원장님께」·「학원 선생님께」 말하라고 하지 마.\n");
+    }
     if (c.daysLeft() != null) {
       sb.append("- 다음 시험: ").append(StudentCodiBriefing.blank(c.examTitle()) ? "시험" : c.examTitle())
           .append(" (").append(c.daysLeft()).append("일 남음)\n");

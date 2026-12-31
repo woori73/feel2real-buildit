@@ -12,14 +12,17 @@
     lastPrefix: '마지막 일: ',
   };
 
-  // 처음 해 볼 일(원장 2026-12-18): 코디만 깔고 [해 줘] 한 번으로 끝까지 해내는 일. 지우기·보내기·결제는 하지 않는 일만 고른다.
+  // 처음 해 볼 일(원장 2026-12-18): 코디만 깔고 [해 줘] 한 번으로 끝까지 해내는 일. 보내기·결제는 하지 않고, 지우기는 휴대폰 화면에서 물어본 뒤에만 한다.
   const STARTERS = [
     { id: 'home', title: '바탕화면 정리', line: '흩어진 앱을 주제별로 나눠 한 화면에 모아요.',
       goal: '홈 화면의 「주제별 앱」 위젯을 눌러 코디 「주제별 앱」 화면을 열고, 앱이 AI 비서·업무·금융·소통 같은 주제에 맞게 나뉘었는지 봐 줘. 잘못 들어간 앱은 길게 눌러 맞는 주제를 골라 옮겨 줘. AI 비서에 있는 앱은 AI 기능 때문에 넣어 둔 것이니 빼지 마. 홈 화면 아이콘은 끌어 옮기지 말고, 앱을 지우거나 끄지 마.' },
     { id: 'brief', title: '오늘 브리핑', line: '오늘 일정과 날씨를 세 줄로 알려 줘요.',
       goal: '휴대폰의 캘린더 앱과 날씨 앱을 열어 오늘 일정과 날씨를 읽고, 오늘 챙길 일을 세 줄로 정리해 알려 줘. 아무것도 바꾸거나 보내지 마.' },
-    { id: 'tidy', title: '휴대폰 정리', line: '공간을 많이 쓰는 것과 안 쓰는 앱을 찾아요.',
-      goal: '「내 파일」 앱의 저장공간 분석(또는 설정의 저장공간) 화면만 열어 공간을 많이 쓰는 항목과 「사용하지 않는 앱」 목록을 읽어 알려 줘. 플레이 스토어로 가지 말고, 지우기·정리 단추는 누르지 마.' },
+    // 원장 2026-12-26 「휴지통만 비우기」: 인터넷 캐시·설치 파일은 넣지 않는다.
+    { id: 'tidy', title: '휴대폰 정리', line: '휴지통을 비워요. 비우기 전에 물어봐요.',
+      goal: '「내 파일」 앱 첫 화면 맨 아래 「휴지통」을 열어 몇 개·몇 GB인지 읽고, 휴지통만 비워 줘. '
+        + '다른 파일·사진·앱은 지우지 마. 코디·원장 앱·F2R 지피지기·F2R 채무조정 같은 F2R 앱은 휴대폰이 삭제하라고 해도 절대 누르지 마. '
+        + '휴지통이 비어 있으면 그렇다고 알려 주고, 끝나면 얼마나 비웠는지 한 줄로 알려 줘.' },
   ];
 
   /** 카드 보이기: 지금 하는 일이 없을 때만. 손이 준비 안 됐으면 카드는 보이되 누를 수 없고 연결 안내를 띄운다. */
@@ -28,9 +31,9 @@
     return { show: idle, enabled: idle && tone === 'on', needSetup: idle && tone !== 'on' };
   }
 
-  /** 손 화면을 먼저 보일지: 코디 앱 안이고, 원장이 대화창을 고르지 않았을 때. */
-  function handsMode(userAgent, saved) {
-    return String(userAgent || '').includes('CodiApp/') && saved !== 'chat';
+  /** 손 화면을 먼저 보일지: 코디 앱 안이고, 원장이 대화창을 고르지 않았을 때. 카페 회원은 비서가 손을 부리는 길이 없어 늘 대화창. */
+  function handsMode(userAgent, saved, member) {
+    return !member && String(userAgent || '').includes('CodiApp/') && saved !== 'chat';
   }
 
   /** /api/codi/phone 응답 → 손 상태 한 줄. tone: on(준비) · warn(잠깐 문제) · off(아직 안 됨). */
@@ -60,15 +63,22 @@
     return count > 0 ? '승인 기다리는 카드 ' + count + '건 보기' : null;
   }
 
+  /** /api/admin/points/charges 응답 → 운영자 「회원 충전」 단추 글. */
+  function chargeLabel(reply) {
+    const count = reply && Array.isArray(reply.charges) ? reply.charges.length : 0;
+    return count > 0 ? '회원 충전 · 새 신청 ' + count + '건' : '회원 충전';
+  }
+
+  if (typeof window !== 'undefined') window.CodiHands = { STARTERS, handState, nowView };   // 원장 앱의 「휴대폰 정리」가 같은 일을 쓴다
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { handsMode, handState, nowView, startersView, cardsLabel, STARTERS, SAY, VIEW_KEY };
+    module.exports = { chargeLabel, handsMode, handState, nowView, startersView, cardsLabel, STARTERS, SAY, VIEW_KEY };
     return;
   }
 
   const saved = () => { try { return localStorage.getItem(VIEW_KEY); } catch (e) { return null; } };
   const save = (value) => { try { value ? localStorage.setItem(VIEW_KEY, value) : localStorage.removeItem(VIEW_KEY); } catch (e) { /* 저장 못 해도 화면은 된다 */ } };
   const get = (url) => fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const post = (url) => fetch(url, { method: 'POST', credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', body }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
   function start() {
     const main = document.getElementById('codiChat');
@@ -100,10 +110,17 @@
       if (label) button.textContent = label;
     }
 
+    // 운영자에게만 있는 단추다. 새 충전 신청 수를 함께 보인다.
+    async function refreshCharges() {
+      const label = document.querySelector('[data-charge-label]');
+      if (label) label.textContent = chargeLabel(await get('/api/admin/points/charges'));
+    }
+
     const openChat = () => { save('chat'); show(false); window.dispatchEvent(new Event('codi-reload-conversation')); };
 
     async function refreshState() {
       refreshCards();
+      refreshCharges();
       const state = handState(await get('/api/codi/phone'));
       el('codiHandsDot').dataset.tone = state.tone;
       el('codiHandsState').textContent = state.text;
@@ -128,7 +145,7 @@
       go.dataset.starter = card.id;
       go.addEventListener('click', async () => {
         go.disabled = true;
-        const res = await post('/api/codi/phone/now/start?text=' + encodeURIComponent(card.goal));
+        const res = await post('/api/codi/phone/now/start', new URLSearchParams({ text: card.goal }));   // 긴 일도 잘리지 않게 본문으로
         el('codiHandsLine').textContent = (res && res.line) || '지금은 휴대폰을 움직일 수 없어요.';
         refreshNow();
       });
@@ -173,7 +190,7 @@
       show(true);
     });
 
-    show(handsMode(navigator.userAgent, saved()));
+    show(handsMode(navigator.userAgent, saved(), el('codiChat')?.dataset.member === 'true'));
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

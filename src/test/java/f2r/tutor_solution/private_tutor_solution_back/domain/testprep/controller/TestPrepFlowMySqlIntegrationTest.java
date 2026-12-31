@@ -207,6 +207,22 @@ class TestPrepFlowMySqlIntegrationTest {
   }
 
   @Test
+  @DisplayName("given 회원이 연습 세트를 시작했을 때, when 같은 회원이 응시를 다시 불러오면, then 200으로 같은 문항과 남은 시간을 받는다")
+  void ownerResumesOwnAttempt() throws Exception {
+    // given
+    long attemptId = startAttempt(OWNER_ID);
+    // when
+    MvcResult resume = mockMvc.perform(get(API + "/attempts/" + attemptId).cookie(auth(OWNER_ID))).andReturn();
+    // then
+    assertThat(resume.getResponse().getStatus()).isEqualTo(200);
+    JsonNode view = json(resume);
+    assertThat(view.get("attemptId").asLong()).isEqualTo(attemptId);
+    assertThat(view.get("status").asText()).isEqualTo("IN_PROGRESS");
+    assertThat(view.get("questions")).isNotEmpty();
+    assertThat(view.get("remainingSec").asLong()).isPositive();
+  }
+
+  @Test
   @DisplayName("타인의 응시 기록은 404로 존재 자체를 숨긴다")
   void crossUserAttemptIsNotFound() throws Exception {
     long attemptId = startAttempt(OWNER_ID);
@@ -500,12 +516,93 @@ class TestPrepFlowMySqlIntegrationTest {
         }
       }
     }
-    // then: V1247 — 세트 10 28번(waive) 정답 선택지는 not charge
+    // then: V1247 — 세트 10 28번(waive) 정답 선택지는 not charge(V1294에서 정답 자리가 A로 바뀜)
     Map<String, Object> waive = jdbc.queryForMap(
         "SELECT q.choices_json, q.explanation FROM tp_questions q JOIN tp_exams e ON e.exam_id = q.exam_id"
             + " WHERE e.exam_code = 'TP-PRACTICE-2026-SET10' AND q.order_no = 28");
     assertThat((String) waive.get("choices_json")).contains("\"not charge\"").doesNotContain("cancel");
-    assertThat((String) waive.get("explanation")).startsWith("정답 (C) not charge");
+    assertThat((String) waive.get("explanation")).startsWith("정답 (A) not charge");
+  }
+
+  @Test
+  @DisplayName("given iBT 연습 세트 02~17·시험 전 족보 1회(V1294 보강·V1291~V1293·V1303 낱말 완성 서답형·V1312~V1315), when 문항을 조회하면 각 120문항(쓰기·말하기는 실전 구성, 말하기 대본 포함)이고 객관식 해설은 근거·풀이·오답 보기마다 따로 한 줄 이유를 가진다")
+  void practiceSets12to14_wrongAnswerReasonPerOption() throws Exception {
+    List<String> codes = new ArrayList<>();
+    for (int set = 2; set <= 17; set++) codes.add(String.format("TP-PRACTICE-2026-SET%02d", set));
+    codes.add("TP-PRACTICE-2026-JOKBO01");
+    for (String code : codes) {
+      // given / when
+      List<Map<String, Object>> rows = jdbc.queryForList(
+          "SELECT q.order_no, q.task_type, q.prompt, q.audio_mode, q.body_text, q.choices_json, q.answer_key, q.explanation FROM tp_questions q"
+              + " JOIN tp_exams e ON e.exam_id = q.exam_id WHERE e.exam_code = ? AND e.status = 'PUBLISHED' ORDER BY q.order_no",
+          code);
+      // then
+      assertThat(rows).as(code).hasSize(120);
+      Map<Object, Long> perType = rows.stream()
+          .collect(java.util.stream.Collectors.groupingBy(r -> r.get("task_type"), java.util.stream.Collectors.counting()));
+      assertThat(perType).as("실전 구성 " + code).containsEntry("BUILD_SENTENCE", 10L).containsEntry("WRITE_EMAIL", 1L)
+          .containsEntry("WRITE_DISCUSSION", 1L).containsEntry("SPEAK_REPEAT", 7L).containsEntry("SPEAK_INTERVIEW", 4L);
+      for (Map<String, Object> row : rows) {
+        String where = code + " " + row.get("order_no");
+        String explanation = (String) row.get("explanation");
+        assertThat(explanation).as("해설 " + where).isNotBlank();
+        if ("COMPLETE_THE_WORDS".equals(row.get("task_type"))) {
+          assertTypedCompleteTheWords(row, where);
+          continue;
+        }
+        if (row.get("choices_json") == null) {
+          assertThat(explanation).as("채점 기준 " + where).startsWith("자동 채점 없음").contains("채점 체크리스트");
+          if (String.valueOf(row.get("task_type")).startsWith("SPEAK")) {
+            assertThat(explanation).as("말하기 대본 " + where).contains("\n대본: " + row.get("body_text"), "\n해석: ");
+            assertThat(row.get("audio_mode")).as("듣고 말하기 " + where).isEqualTo("TTS");
+          }
+          continue;
+        }
+        List<String> choices = new ArrayList<>();
+        objectMapper.readTree((String) row.get("choices_json")).forEach(c -> choices.add(c.asText()));
+        String key = (String) row.get("answer_key");
+        if ("BUILD_SENTENCE".equals(row.get("task_type"))) {
+          List<String> words = new ArrayList<>(List.of(key.trim().split("\\s+")));
+          java.util.Collections.sort(words);
+          java.util.Collections.sort(choices);
+          assertThat(words).as("문장 만들기 " + where).isEqualTo(choices);
+          assertThat(explanation).as("정답 문장 " + where).startsWith("정답 문장:").contains("해석:", "구조:", "흔한 오답:");
+          continue;
+        }
+        assertThat(key).as("정답 글자 " + where).matches("[A-D]");
+        assertThat(choices).as("선택지 " + where).hasSize(4);
+        assertThat(explanation).as("해설 구성 " + where).startsWith("정답 (" + key + ") ").contains("\n근거:", "\n풀이:", "\n오답 풀이\n");
+        String wrongPart = explanation.substring(explanation.indexOf("\n오답 풀이\n"));
+        for (String letter : List.of("A", "B", "C", "D")) {
+          assertThat(wrongPart.contains("\n(" + letter + ") ")).as("오답 이유 줄 " + letter + " " + where).isEqualTo(!letter.equals(key));
+        }
+      }
+    }
+  }
+
+  @Test
+  @DisplayName("given V1312~V1315, when 15~17회와 시험 전 족보를 조회하면 목록 부제에 출제 경향 표기가 있고 족보 해설은 모두 [출제 경향] 줄로 끝난다")
+  void sets15to17AndJokboCarryTrendLabels() {
+    // given / when
+    List<Map<String, Object>> exams = jdbc.queryForList(
+        "SELECT exam_code, subtitle, kind, status FROM tp_exams WHERE exam_code IN"
+            + " ('TP-PRACTICE-2026-SET15','TP-PRACTICE-2026-SET16','TP-PRACTICE-2026-SET17','TP-PRACTICE-2026-JOKBO01') ORDER BY exam_code");
+    List<String> jokboEndings = jdbc.queryForList(
+        "SELECT q.explanation FROM tp_questions q JOIN tp_exams e ON e.exam_id = q.exam_id WHERE e.exam_code = 'TP-PRACTICE-2026-JOKBO01'",
+        String.class);
+    // then
+    assertThat(exams).hasSize(4);
+    for (Map<String, Object> e : exams) {
+      assertThat(e.get("kind")).isEqualTo("PRACTICE");
+      assertThat(e.get("status")).isEqualTo("PUBLISHED");
+      String expected = "TP-PRACTICE-2026-JOKBO01".equals(e.get("exam_code")) ? "시험 전 족보 · 2026 출제 후기 각색" : "2026 출제 경향 반영";
+      assertThat((String) e.get("subtitle")).as("부제 " + e.get("exam_code")).startsWith(expected);
+    }
+    assertThat(jokboEndings).hasSize(120);
+    for (String ex : jokboEndings) {
+      String last = ex.substring(ex.lastIndexOf('\n') + 1);
+      assertThat(last).as("족보 해설 마지막 줄").startsWith("[출제 경향] ");
+    }
   }
 
   @Test
@@ -541,8 +638,72 @@ class TestPrepFlowMySqlIntegrationTest {
     }
   }
 
+  /**
+   * 낱말 완성(V1303 서답형): 보기 없음, 정답 키 「빠진 글자|완성 낱말」, 발문 빈칸(밑줄 수 = 글자 수)에 글자를 넣으면 낱말이 되고,
+   * 해설 첫 줄은 「정답: 글자 → 낱말」이며 보기 글자 (A)~(D)가 남아 있지 않다.
+   */
+  private void assertTypedCompleteTheWords(Map<String, Object> row, String where) {
+    assertThat(row.get("choices_json")).as("보기 없음 " + where).isNull();
+    String key = ((String) row.get("answer_key")).trim();
+    assertThat(key).as("정답 키 " + where).matches("[a-z]+\\|[A-Za-z'-]+");
+    String letters = key.substring(0, key.indexOf('|'));
+    String word = key.substring(key.indexOf('|') + 1);
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile("([A-Za-z]*)(_(?: ?_)*)").matcher((String) row.get("prompt"));
+    assertThat(m.find()).as("낱말 완성 빈칸 " + where).isTrue();
+    assertThat(m.group(2).replace(" ", "")).as("밑줄 수 = 글자 수 " + where).hasSize(letters.length());
+    assertThat(word.toLowerCase()).as("빈칸에 정답 글자를 넣은 낱말 " + where).startsWith((m.group(1) + letters).toLowerCase());
+    String explanation = (String) row.get("explanation");
+    assertThat(explanation.split("\n")[0]).as("해설 첫 줄 " + where).isEqualTo("정답: " + letters + " → " + word);
+    assertThat(explanation).as("보기 글자 없음 " + where).doesNotContainPattern("\\([A-D]\\)").doesNotContain("오답 풀이");
+  }
+
   @Test
-  @DisplayName("given iBT 연습 세트 01~08·어휘 퀴즈(V1134 점검 뒤), when 자동 채점 문항을 조회하면 객관식 정답은 선택지 범위 안, 문장 만들기 칩은 정답 낱말과 같고, 낱말 완성은 빈칸에 정답을 넣으면 해설의 낱말이 된다")
+  @DisplayName("given iBT 세트 13 응시(낱말 완성 서답형), when 빠진 글자·낱말 전체·틀린 글자로 답해 제출하면, then 앞의 둘은 정답, 틀린 글자는 오답이고 복습에 정답 키가 보인다")
+  void typedCompleteTheWords_scoresLettersOrWholeWord() throws Exception {
+    // given
+    MvcResult start = mockMvc.perform(post(API + "/attempts").cookie(full(OWNER_ID))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(Map.of("examCode", "TP-PRACTICE-2026-SET13"))))
+        .andReturn();
+    assertThat(start.getResponse().getStatus()).isEqualTo(200);
+    long attemptId = json(start).get("attemptId").asLong();
+    List<JsonNode> ctw = new ArrayList<>();
+    json(start).get("questions").forEach(q -> { if ("COMPLETE_THE_WORDS".equals(q.get("taskType").asText())) ctw.add(q); });
+    assertThat(ctw).hasSizeGreaterThanOrEqualTo(3);
+    ctw.forEach(q -> assertThat(q.get("choices")).as("응시 화면에 보기 없음").isEmpty());
+    Map<Long, String> keys = new LinkedHashMap<>();
+    for (JsonNode q : ctw.subList(0, 3)) {
+      keys.put(q.get("questionId").asLong(),
+          jdbc.queryForObject("SELECT answer_key FROM tp_questions WHERE question_id = ?", String.class, q.get("questionId").asLong()));
+    }
+    List<Long> ids = new ArrayList<>(keys.keySet());
+    String k0 = keys.get(ids.get(0)), k1 = keys.get(ids.get(1));
+    Map<Long, String> typed = Map.of(
+        ids.get(0), k0.substring(0, k0.indexOf('|')).toUpperCase(),
+        ids.get(1), k1.substring(k1.indexOf('|') + 1),
+        ids.get(2), "zzzz");
+    // when
+    for (Map.Entry<Long, String> e : typed.entrySet()) {
+      MvcResult put = mockMvc.perform(put(API + "/attempts/" + attemptId + "/answers").cookie(full(OWNER_ID))
+              .contentType(MediaType.APPLICATION_JSON)
+              .content(objectMapper.writeValueAsString(Map.of("questionId", e.getKey(), "answerText", e.getValue()))))
+          .andReturn();
+      assertThat(put.getResponse().getStatus()).isEqualTo(204);
+    }
+    assertThat(mockMvc.perform(post(API + "/attempts/" + attemptId + "/submit").cookie(full(OWNER_ID))).andReturn()
+        .getResponse().getStatus()).isEqualTo(200);
+    // then
+    JsonNode review = json(mockMvc.perform(get(API + "/attempts/" + attemptId + "/review").cookie(full(OWNER_ID))).andReturn());
+    Map<Long, JsonNode> items = new LinkedHashMap<>();
+    review.get("items").forEach(it -> items.put(it.get("questionId").asLong(), it));
+    assertThat(items.get(ids.get(0)).get("isCorrect").asBoolean()).as("빠진 글자(대문자)").isTrue();
+    assertThat(items.get(ids.get(1)).get("isCorrect").asBoolean()).as("낱말 전체").isTrue();
+    assertThat(items.get(ids.get(2)).get("isCorrect").asBoolean()).as("틀린 글자").isFalse();
+    assertThat(items.get(ids.get(2)).get("correctAnswer").asText()).isEqualTo(keys.get(ids.get(2)));
+  }
+
+  @Test
+  @DisplayName("given iBT 연습 세트 01~08·어휘 퀴즈(V1134 점검·V1294 보강 뒤), when 자동 채점 문항을 조회하면 객관식 정답은 선택지 범위 안, 문장 만들기 칩은 정답 낱말과 같고, 낱말 완성은 보기 없는 서답형으로 빈칸에 정답 글자를 넣으면 정답 낱말이 된다")
   void practiceSets01to08_autoScoredAnswersAreConsistent() throws Exception {
     // given
     List<String> codes = new ArrayList<>(
@@ -550,8 +711,6 @@ class TestPrepFlowMySqlIntegrationTest {
     for (int set = 2; set <= 8; set++) codes.add("TP-PRACTICE-2026-SET0" + set);
     List<String> needsBody = List.of("READ_DAILY_LIFE", "READ_PASSAGE", "LISTEN_RESPONSE",
         "LISTEN_CONVERSATION", "LISTEN_ANNOUNCEMENT", "LISTEN_TALK");
-    java.util.regex.Pattern stem = java.util.regex.Pattern.compile(
-        "Complete the missing letters of the word: ([a-z]*?)((?:_ ?)+?) ?([a-z]*)");
     for (String code : codes) {
       // when
       List<Map<String, Object>> rows = jdbc.queryForList(
@@ -565,9 +724,13 @@ class TestPrepFlowMySqlIntegrationTest {
         String where = code + " " + row.get("order_no");
         String prompt = ((String) row.get("prompt")).trim();
         String key = ((String) row.get("answer_key")).trim();
+        assertThat(prompt).as("일반 지시문으로 끝나지 않음 " + where).doesNotEndWith("answer the question.");
+        if ("COMPLETE_THE_WORDS".equals(type)) {
+          assertTypedCompleteTheWords(row, where);
+          continue;
+        }
         List<String> choices = new ArrayList<>();
         objectMapper.readTree((String) row.get("choices_json")).forEach(c -> choices.add(c.asText()));
-        assertThat(prompt).as("일반 지시문으로 끝나지 않음 " + where).doesNotEndWith("answer the question.");
         if ("BUILD_SENTENCE".equals(type)) {
           List<String> chips = new ArrayList<>();
           choices.forEach(c -> chips.add(c.toLowerCase()));
@@ -582,13 +745,6 @@ class TestPrepFlowMySqlIntegrationTest {
         assertThat(choices).as("선택지 중복 없음 " + where).doesNotHaveDuplicates();
         if (needsBody.contains(type)) {
           assertThat((String) row.get("body_text")).as("지문·대본 " + where).isNotBlank();
-        }
-        if ("COMPLETE_THE_WORDS".equals(type)) {
-          java.util.regex.Matcher m = stem.matcher(prompt);
-          assertThat(m.matches()).as("낱말 완성 발문 꼴 " + where).isTrue();
-          String word = ((String) row.get("explanation")).split(" ")[0];
-          String made = m.group(1) + choices.get(key.charAt(0) - 'A') + m.group(3);
-          assertThat(made).as("빈칸에 정답을 넣은 낱말 " + where).isEqualTo(word);
         }
       }
     }
@@ -896,8 +1052,8 @@ class TestPrepFlowMySqlIntegrationTest {
             + " WHERE e.exam_code = 'TP-PRACTICE-2026-SET02' AND q.order_no = 16", String.class);
     // then
     assertThat(withVocab).isGreaterThanOrEqualTo(1270);
-    assertThat(set08q23).contains("3:00 p.m. on a Tuesday", "\n근거: ", "\n오답: ", "\n[어휘] ").doesNotContain("on a Friday");
-    assertThat(set02q16).contains("\n근거: ", "\n풀이: ", "\n오답: ");
+    assertThat(set08q23).contains("2:00 p.m.", "\n근거: ", "\n풀이: ", "\n오답 풀이\n").doesNotContain("on a Friday");
+    assertThat(set02q16).contains("\n근거: ", "\n풀이: ", "\n오답 풀이\n");
   }
 
   @Test

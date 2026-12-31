@@ -94,7 +94,7 @@
   EC.askUrl = function (attemptId, orderNo) {
     const a = String(attemptId == null ? '' : attemptId), q = String(orderNo == null ? '' : orderNo);
     if (!/^\d{1,12}$/.test(a) || !/^\d{1,4}$/.test(q)) return null;
-    return '/naesintest/app/codi?attempt=' + a + '&q=' + q;
+    return '/student?attempt=' + a + '&q=' + q;
   };
 
   /** 문항 카드 아래 「이 문제 코디에게 묻기」(재원생 앱에서만). */

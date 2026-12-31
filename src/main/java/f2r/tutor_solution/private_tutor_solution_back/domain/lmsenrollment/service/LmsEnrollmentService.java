@@ -5,6 +5,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.Acad
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.entity.LessonProduct;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.repository.LessonProductRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyService;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.StudentGrade;
 import f2r.tutor_solution.private_tutor_solution_back.domain.lessonapplication.repository.LessonApplicationRepository;
 import f2r.tutor_solution.private_tutor_solution_back.domain.lmsenrollment.dto.LmsEnrollmentDtos.CandidateStudent;
 import f2r.tutor_solution.private_tutor_solution_back.domain.lmsenrollment.dto.LmsEnrollmentDtos.EnrollmentView;
@@ -67,7 +68,7 @@ public class LmsEnrollmentService {
           boolean enrolled = existing != null && existing.isActive(now);
           return new CandidateStudent(
               student.getStudentId(), student.getUser().getName(), student.getSchoolName(),
-              student.getGrade() + "학년", enrolled);
+              StudentGrade.label(student.getSchoolName(), student.getGrade()), enrolled);
         })
         .toList();
 

@@ -202,4 +202,21 @@ class NewstartDataIngestionRepairTest {
         assertThat(looked.getAllValues()).doesNotContain("7777");
         assertThat(otherCafe.getContentRaw()).isEqualTo("원문");
     }
+
+    @Test
+    @DisplayName("사례에서 만든 감면율 자료는 바로 승인 상태로 저장된다")
+    void givenConfirmedCase_whenGenerateKnowledge_thenActive() {
+        // given
+        when(cases.findWithActualReductionRate()).thenReturn(java.util.List.of(NewstartEmpiricalCase.builder()
+                .articleId("1").title("사례").finalReductionRate("70").build()));
+        when(knowledge.findByTitle(any())).thenReturn(Optional.empty());
+        // when
+        int created = service.generateKnowledgeFromCases();
+        // then
+        var saved = ArgumentCaptor.forClass(
+                f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.entity.NewstartKnowledgeItem.class);
+        verify(knowledge).save(saved.capture());
+        assertThat(created).isEqualTo(1);
+        assertThat(saved.getValue().getStatus().name()).isEqualTo("ACTIVE");
+    }
 }

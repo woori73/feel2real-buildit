@@ -39,7 +39,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class CodiDictation {
   /** OpenAI 받아쓰기 파일 한도(25MB). 코디 자체 상한은 없다. opus 녹음이면 한 시간이 넘는 말도 들어간다. */
-  static final int MAX_BYTES = 25 * 1024 * 1024;
+  public static final int MAX_BYTES = 25 * 1024 * 1024;
   static final String DISABLED = "받아쓰기 다듬기가 꺼져 있습니다.";
   static final List<String> FALLBACK_MODELS = List.of("gpt-4o-transcribe", "whisper-1");
   private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(CodiDictation.class);

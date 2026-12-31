@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.servi
 import f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.dto.WikiExamOriginalResponse;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.entity.WikiExamOriginal;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.entity.WikiExamOriginalDocType;
+import f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.entity.WikiExamSubject;
 import f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.repository.WikiExamOriginalRepository;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.storage.DocumentUploadValidator;
 import f2r.tutor_solution.private_tutor_solution_back.infrastructure.storage.FileStorage;
@@ -105,6 +106,14 @@ public class WikiExamOriginalService {
   @Transactional
   public WikiExamOriginalResponse create(String title, Integer grade, String examLabel, String docType,
       boolean visible, MultipartFile file, Integer examYear, Integer examMonth) {
+    return create(title, grade, examLabel, docType, visible, file, examYear, examMonth, null);
+  }
+
+  /** 과목까지 받는 등록. 과목이 비면 영어(과목 칸이 없던 때의 자료와 같다). */
+  @Transactional
+  public WikiExamOriginalResponse create(String title, Integer grade, String examLabel, String docType,
+      boolean visible, MultipartFile file, Integer examYear, Integer examMonth, String subject) {
+    WikiExamSubject parsedSubject = parseSubject(subject, WikiExamSubject.ENGLISH);
     documentUploadValidator.validate(file, ORIGINAL_EXTENSIONS, maxOriginalBytes);
     String storageKey = saveFile(file);
     WikiExamOriginal original = WikiExamOriginal.builder()
@@ -119,6 +128,7 @@ public class WikiExamOriginalService {
         .fileSize(file.getSize())
         .visible(visible)
         .build();
+    original.changeSubject(parsedSubject);
     return WikiExamOriginalResponse.of(repository.save(original));
   }
 
@@ -131,7 +141,15 @@ public class WikiExamOriginalService {
   @Transactional
   public WikiExamOriginalResponse update(Long id, String title, Integer grade, String examLabel,
       String docType, boolean visible, MultipartFile file, Integer examYear, Integer examMonth) {
+    return update(id, title, grade, examLabel, docType, visible, file, examYear, examMonth, null);
+  }
+
+  /** 과목이 비어 온 수정은 지금 과목을 유지한다. */
+  @Transactional
+  public WikiExamOriginalResponse update(Long id, String title, Integer grade, String examLabel,
+      String docType, boolean visible, MultipartFile file, Integer examYear, Integer examMonth, String subject) {
     WikiExamOriginal original = getAdminEntity(id);
+    original.changeSubject(parseSubject(subject, original.getSubject()));
     // 연도·월이 모두 비어 온 수정(기존 호출)은 회차 값을 지우지 않고 기존 값을 유지한다.
     Integer keepYear = examYear == null && examMonth == null ? original.getExamYear() : validExamYear(examYear);
     Integer keepMonth = examYear == null && examMonth == null ? original.getExamMonth() : validExamMonth(examMonth);
@@ -258,6 +276,18 @@ public class WikiExamOriginalService {
       return WikiExamOriginalDocType.valueOf(trimmed);
     } catch (IllegalArgumentException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "유효하지 않은 자료 구분입니다: " + value);
+    }
+  }
+
+  private WikiExamSubject parseSubject(String value, WikiExamSubject whenBlank) {
+    String trimmed = blankToNull(value);
+    if (trimmed == null) {
+      return whenBlank;
+    }
+    try {
+      return WikiExamSubject.valueOf(trimmed);
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "유효하지 않은 과목입니다: " + value);
     }
   }
 

@@ -74,7 +74,7 @@ class AppLoginTest {
     var model = new ExtendedModelMap();
     var res = new MockHttpServletResponse();
     // when
-    String view = controller.finish(new AuthenticatedPrincipal(7L, "u", "TUTOR", null), model, res);
+    String view = controller.finish(new AuthenticatedPrincipal(7L, "u", "TUTOR", null), "1", model, res);
     // then
     assertThat(view).isEqualTo("auth/app-login-finish");
     assertThat((String) model.get("intentUrl")).startsWith("intent://login?code=").endsWith("package=kr.co.feel2real.codi;end");
@@ -85,7 +85,7 @@ class AppLoginTest {
   @DisplayName("given 로그인 안 한 사람 when finish then 첫 화면으로")
   void finishWithoutLogin() {
     // given / when
-    String view = controller.finish(null, new ExtendedModelMap(), new MockHttpServletResponse());
+    String view = controller.finish(null, "", new ExtendedModelMap(), new MockHttpServletResponse());
     // then
     assertThat(view).isEqualTo("redirect:/");
   }
@@ -103,7 +103,7 @@ class AppLoginTest {
     String code = codes.issue(7L);
     var res = new MockHttpServletResponse();
     // when
-    String view = controller.exchange(code, res);
+    String view = controller.exchange(code, "", res);
     // then
     assertThat(view).isEqualTo("redirect:/codi");
     verify(cookies).writeAccessToken(res, "tok", AppLoginController.REMEMBER_SECONDS);
@@ -113,7 +113,7 @@ class AppLoginTest {
   @DisplayName("given 틀린 코드 when exchange then 쿠키 없이 코디로")
   void exchangeRejectsBadCode() {
     // given / when
-    String view = controller.exchange("nope", new MockHttpServletResponse());
+    String view = controller.exchange("nope", "", new MockHttpServletResponse());
     // then
     assertThat(view).isEqualTo("redirect:/codi");
     verify(cookies, never()).writeAccessToken(org.mockito.ArgumentMatchers.any(), anyString(), anyLong());
@@ -168,12 +168,32 @@ class AppLoginTest {
     var model = new ExtendedModelMap();
     var res = new MockHttpServletResponse();
     // when
-    String view = controller.start("evil", model, res);
+    String view = controller.start("evil", "", model, res);
     // then
     assertThat(view).isEqualTo("auth/app-login-start");
     assertThat(model.get("via")).isEqualTo("google");
     assertThat(res.getHeader("Set-Cookie")).contains("Max-Age=600").contains("HttpOnly");
     // 크롬에 남은 다른 계정(운영자) 로그인은 지워 「연결」이 아니라 고른 계정 로그인이 되게 한다.
     verify(cookies).clearAccessToken(res);
+  }
+
+  @Test
+  @DisplayName("given 회원 앱 when 브라우저에서 네이버 로그인을 마치면 then 코디가 아니라 회원 앱과 회원 첫 화면으로 돌아간다")
+  void memberAppReturnsToItself() throws Exception {
+    // given
+    var model = new ExtendedModelMap();
+    var started = new MockHttpServletResponse();
+    controller.start("naver", "newstart", model, started);
+    var back = new MockHttpServletRequest("GET", "/");
+    back.setCookies(new jakarta.servlet.http.Cookie(AppLoginController.MARK_COOKIE, "newstart"), new jakarta.servlet.http.Cookie("tok", "jwt"));
+    var filtered = new MockHttpServletResponse();
+    // when
+    new AppLoginReturnFilter("tok").doFilter(back, filtered, new MockFilterChain());
+    controller.finish(new AuthenticatedPrincipal(7L, "u", "STUDENT", null), "newstart", model, new MockHttpServletResponse());
+    // then
+    assertThat(started.getHeader("Set-Cookie")).contains("f2r_app_login=newstart");
+    assertThat(filtered.getRedirectedUrl()).isEqualTo("/auth/app-login/finish");
+    assertThat((String) model.get("intentUrl")).startsWith("intent://login?code=").endsWith("scheme=f2rnewstart;package=kr.co.feel2real.newstart;end");
+    assertThat(controller.exchange("nope", "newstart", new MockHttpServletResponse())).isEqualTo("redirect:/codi/in?app=1");
   }
 }

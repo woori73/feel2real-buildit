@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <th:block th:replace="~{fragments/_head :: favicon}"></th:block>
+  <title>토플·SAT·토익</title>
+  <!-- 배정 없이 골라 푸는 토플·SAT·토익 세트. 데이터는 /api/naesintest/app/open-exams가 학생 본인 것만 준다. -->
+  <meta name="theme-color" content="#2D6590">
+  <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
+  <link rel="stylesheet" href="/css/student_global.css?v=20261227-drill">
+  <script defer src="/js/student_global.js?v=20261227-drill"></script>
+</head>
+<body class="na-body">
+<header class="na-top">
+  <img src="/img/pwa/codi-192.png" alt="" width="36" height="36">
+  <div><h1>토플·SAT·토익</h1><p>기출 경향을 바탕으로 F2R이 만든 모의고사</p></div>
+</header>
+<main class="na-main">
+  <nav class="sg-nav"><a class="na-link" id="sgPoints" href="/points" hidden></a> <a class="na-link" href="/student">학생 앱으로</a></nav>
+  <div class="sg-tabs" role="tablist" aria-label="시험">
+    <button type="button" role="tab" id="sgTabPRACTICE" aria-controls="sgList" aria-selected="true" data-kind="PRACTICE">토플</button>
+    <button type="button" role="tab" id="sgTabSAT" aria-controls="sgList" aria-selected="false" data-kind="SAT">SAT</button>
+    <button type="button" role="tab" id="sgTabTOEIC" aria-controls="sgList" aria-selected="false" data-kind="TOEIC">토익</button>
+  </div>
+  <p class="na-status" id="sgStatus" role="status" aria-live="polite">불러오는 중…</p>
+  <a class="na-btn" id="sgCharge" href="/points" hidden>포인트 충전</a>
+  <ul class="sg-list" id="sgList" role="tabpanel" aria-labelledby="sgTabPRACTICE"></ul>
+  <p class="na-note" id="sgNote"></p>
+</main>
+</body>
+</html>

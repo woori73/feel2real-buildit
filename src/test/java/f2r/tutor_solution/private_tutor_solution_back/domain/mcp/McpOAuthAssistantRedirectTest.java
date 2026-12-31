@@ -1,10 +1,17 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 class McpOAuthAssistantRedirectTest {
   static final String ASSISTANT = "https://assistant.example/oauth/callback";
@@ -69,6 +76,129 @@ class McpOAuthAssistantRedirectTest {
 
     // when / then
     for (String value : allowed) assertThat(oauth.allowedRedirect(value)).as(value).isTrue();
+  }
+
+  @Test
+  void givenSixGoogleRelayCallbacks_whenRegistering_thenAllAreRegistered() {
+    // given
+    var db = mock(JdbcTemplate.class);
+    var oauth = new McpOAuth(db, null, null, JsonMapper.builder().build());
+    ReflectionTestUtils.setField(oauth, "enabled", true);
+    ReflectionTestUtils.setField(oauth, "redirects", List.of());
+    when(db.queryForObject("SELECT COUNT(*) FROM mcp_clients", Long.class)).thenReturn(0L);
+    var redirects = googleConnectorRedirects();
+
+    // when
+    var registered = oauth.register(Map.of("client_name", "Google", "redirect_uris", redirects));
+
+    // then
+    assertThat(registered.get("redirect_uris")).isEqualTo(redirects);
+  }
+
+  @Test
+  void givenMoreThanSixOfficialRelays_whenRegistering_thenAllVerifiedAddressesAreRegistered() {
+    // given
+    var redirects = new ArrayList<>(googleConnectorRedirects());
+    redirects.add("https://oauth-redirect.googleusercontent.com/r/extra");
+    var oauth = registeringOAuth();
+
+    // when / then
+    assertThat(oauth.register(Map.of("redirect_uris", redirects)).get("redirect_uris"))
+        .isEqualTo(redirects);
+  }
+
+  @Test
+  void givenTooManyRelaysOrUnverifiedCallback_whenRegistering_thenRejected() {
+    // given
+    var oauth = registeringOAuth();
+    var tooMany = java.util.stream.IntStream.range(0, McpOAuth.MAX_REGISTER_REDIRECTS + 1)
+        .mapToObj(i -> "https://oauth-redirect.googleusercontent.com/r/example_" + i).toList();
+    var mixed = new ArrayList<>(googleConnectorRedirects());
+    mixed.set(5, "https://unverified.example/oauth/callback");
+
+    // when / then
+    for (var redirects : List.of(tooMany, mixed)) {
+      assertThatThrownBy(() -> oauth.register(Map.of("redirect_uris", redirects)))
+          .hasMessageContaining("invalid_redirect_uri");
+    }
+  }
+
+  @Test
+  void givenGrokWebAndNativeRegistrationHints_whenRegistering_thenOnlyHttpsCallbacksAreReturned() {
+    // given: provider metadata includes native loopback URLs; older Grok Bot also sent cursor://.
+    var oauth = registeringOAuth();
+    var web = List.of("https://grok.com/connectors-oauth-exchange-code/",
+        "https://console.x.ai/connectors-oauth-exchange-code/",
+        "https://www.cursor.com/agents/mcp/oauth/callback",
+        "https://www.cursor.com/bot/mcp/oauth/callback");
+    var advertised = new ArrayList<>(web);
+    advertised.addAll(List.of("http://localhost:8787/callback", "http://127.0.0.1:8787/callback",
+        "cursor://anysphere.cursor-mcp/oauth/callback"));
+
+    // when
+    var registered = oauth.register(Map.of("client_name", "Grok", "redirect_uris", advertised));
+
+    // then: actual redirect checks are still HTTPS and exact-match only.
+    assertThat(registered.get("redirect_uris")).isEqualTo(web);
+    for (String uri : web) assertThat(oauth.allowedRedirect(uri)).isTrue();
+    for (String uri : McpOAuth.GROK_NATIVE_REGISTRATION_HINTS)
+      assertThat(oauth.allowedRedirect(uri)).isFalse();
+    assertThat(oauth.allowedRedirect("https://grok.com/connectors-oauth-exchange-code/?next=evil")).isFalse();
+    assertThat(oauth.allowedRedirect("https://grok.com.evil.example/connectors-oauth-exchange-code/")).isFalse();
+  }
+
+  @Test
+  void givenNativeHintsWithoutGrokWebOrUnknownLocalUrl_whenRegistering_thenRejected() {
+    // given
+    var oauth = registeringOAuth();
+    var nativeOnly = List.of("http://localhost:8787/callback");
+    var mixedProvider = List.of("https://oauth-redirect.googleusercontent.com/r/abc",
+        "http://localhost:8787/callback");
+    var unverified = List.of("https://grok.com/connectors-oauth-exchange-code/",
+        "http://localhost:9999/callback");
+
+    // when / then
+    for (var redirects : List.of(nativeOnly, mixedProvider, unverified))
+      assertThatThrownBy(() -> oauth.register(Map.of("redirect_uris", redirects)))
+          .hasMessageContaining("invalid_redirect_uri");
+  }
+
+  @Test
+  void givenPerplexityOfficialEightCallbacks_whenRegistering_thenAllAreRegistered() {
+    // given: official client metadata, exact hosts/paths only.
+    var oauth = registeringOAuth();
+    var redirects = List.of("https://www.perplexity.ai/rest/connections/oauth_callback",
+        "https://www.perplexity.com/rest/connections/oauth_callback",
+        "https://enterprise.perplexity.ai/rest/connections/oauth_callback",
+        "https://enterprise.perplexity.com/rest/connections/oauth_callback",
+        "https://staging.perplexity.ai/rest/connections/oauth_callback",
+        "https://staging.perplexity.com/rest/connections/oauth_callback",
+        "https://testing.perplexity.ai/rest/connections/oauth_callback",
+        "https://testing.perplexity.com/rest/connections/oauth_callback");
+
+    // when / then
+    assertThat(oauth.register(Map.of("redirect_uris", redirects)).get("redirect_uris"))
+        .isEqualTo(redirects);
+    assertThat(oauth.allowedRedirect("https://evil.perplexity.ai/rest/connections/oauth_callback")).isFalse();
+  }
+
+  private McpOAuth registeringOAuth() {
+    var db = mock(JdbcTemplate.class);
+    var oauth = new McpOAuth(db, null, null, JsonMapper.builder().build());
+    ReflectionTestUtils.setField(oauth, "enabled", true);
+    ReflectionTestUtils.setField(oauth, "redirects", List.of());
+    when(db.queryForObject("SELECT COUNT(*) FROM mcp_clients", Long.class)).thenReturn(0L);
+    return oauth;
+  }
+
+  private static List<String> googleConnectorRedirects() {
+    return List.of(
+        "https://oauth-redirect.googleusercontent.com/r/example",
+        "https://oauth-redirect-sandbox.googleusercontent.com/r/example",
+        "https://oauth-redirect-test.googleusercontent.com/r/example",
+        "https://oauth-redirect.googleusercontent.com/a/example",
+        "https://oauth-redirect-sandbox.googleusercontent.com/a/example",
+        "https://oauth-redirect-test.googleusercontent.com/a/example");
   }
 
   @Test

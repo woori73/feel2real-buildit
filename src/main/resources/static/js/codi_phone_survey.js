@@ -68,6 +68,9 @@
     return lines;
   }
 
+  /** 채무조정 회원 대화에는 휴대폰 일이 없으므로 권하지 않는다(원장 실사용 2026-12-25: 첫 질문의 답을 이 창이 가렸다). */
+  function memberChat(doc) { return doc.getElementById('codiChat')?.dataset?.member === 'true'; }
+
   function storage(win) {
     return {
       get() { try { return win.localStorage.getItem(LATER_KEY); } catch (_) { return null; } },
@@ -77,7 +80,7 @@
 
   function bind(win, doc) {
     const plugin = win.Capacitor?.Plugins?.CodiPhoneSurvey;
-    if (!plugin?.collect || doc.getElementById('codiPhoneSurvey')) return;
+    if (!plugin?.collect || memberChat(doc) || doc.getElementById('codiPhoneSurvey')) return;
     const later = storage(win);
     let view = null, info = {}, offer = null;
     const dialog = doc.createElement('dialog');
@@ -163,7 +166,7 @@
     });
   }
 
-  const api = { shouldOffer, laterKey, uploadBody, savedMessage, statusValue, describe, CONSENT, TITLE };
+  const api = { shouldOffer, laterKey, uploadBody, savedMessage, statusValue, describe, memberChat, CONSENT, TITLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root && root.document) {
     root.codiPhoneSurvey = api;

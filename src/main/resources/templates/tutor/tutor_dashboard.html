@@ -90,6 +90,7 @@
     </div>
   </div>
 
+  <script src="/js/student_grade.js?v=1"></script>
   <script>
     let currentUser = null;
 
@@ -164,7 +165,7 @@
           card.innerHTML = `
             <div class="student-name">${escapeHtml(student.name)}</div>
             <div class="student-info">
-              ${escapeHtml(student.schoolName)} · ${student.grade}학년<br>
+              ${escapeHtml([student.schoolName, StudentGrade.label(student.schoolName, student.grade)].filter(Boolean).join(' · '))}<br>
               ${student.loginId}
             </div>
             <div class="subject-tags">${subjectTags}</div>

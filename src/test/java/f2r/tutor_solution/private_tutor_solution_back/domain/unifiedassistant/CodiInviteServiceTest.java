@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiInviteService.Result;
+import f2r.tutor_solution.private_tutor_solution_back.domain.points.PointService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.repository.UserRepository;
@@ -37,6 +38,7 @@ class CodiInviteServiceTest {
   CodiInviteCodeRepository codes = mock(CodiInviteCodeRepository.class);
   CodiInviteJoinRepository joins = mock(CodiInviteJoinRepository.class);
   UserRepository users = mock(UserRepository.class);
+  PointService points = mock(PointService.class);
   Map<Long, CodiInviteCode> codeStore = new HashMap<>();
   List<CodiInviteJoin> joinStore = new ArrayList<>();
   Map<Long, User> userStore = new HashMap<>();
@@ -45,7 +47,7 @@ class CodiInviteServiceTest {
   @BeforeEach
   void setUp() {
     Clock clock = Clock.fixed(Instant.parse("2026-12-08T04:00:00Z"), ZoneId.of("Asia/Seoul"));
-    service = spy(new CodiInviteService(codes, joins, users, clock, new SecureRandom()));
+    service = spy(new CodiInviteService(codes, joins, users, points, clock, new SecureRandom()));
     when(codes.findById(anyLong())).thenAnswer(a -> Optional.ofNullable(codeStore.get(a.<Long>getArgument(0))));
     when(codes.save(any())).thenAnswer(a -> {
       CodiInviteCode c = a.getArgument(0);
@@ -119,6 +121,7 @@ class CodiInviteServiceTest {
       assertThat(j.getJoinedAt()).isEqualTo(NOW);
     });
     verify(service).grantReward(joinStore.get(0));
+    verify(points).rewardInvite(joinStore.get(0).getInviterUserId(), joinStore.get(0).getInviteeUserId());
   }
 
   @Test

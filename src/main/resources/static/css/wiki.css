@@ -540,3 +540,4 @@ body.wiki-body {
 .practice-actions { display: inline-flex; gap: 8px; align-items: center; }
 .practice-download { display: inline-block; padding: 6px 12px; border-radius: 8px; background: #1e2bb8; color: #fff; text-decoration: none; font-size: 14px; font-weight: 600; }
 .practice-download:hover { background: #17229a; }
+.subject-tabs{flex-wrap:wrap;margin-bottom:14px}.wiki-content .subject-tabs .grade-tab,.subject-tabs .grade-tab{flex:0 0 auto;min-width:0;padding:8px 14px}

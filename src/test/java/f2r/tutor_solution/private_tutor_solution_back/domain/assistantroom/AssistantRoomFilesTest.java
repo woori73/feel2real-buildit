@@ -60,37 +60,32 @@ class AssistantRoomFilesTest {
   }
 
   @Test
-  void givenDisallowedExtension_whenStaged_then400() {
-    // given / when / then
-    assertThatThrownBy(() -> AssistantRoomFiles.stage("run.exe", in(new byte[] {1})))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("xlsx·xls·csv·pdf·jpg·png");
-    assertThatThrownBy(() -> AssistantRoomFiles.stage("page.html", in(new byte[] {1})))
-        .isInstanceOf(ResponseStatusException.class);
+  void givenAnyOtherFile_whenStaged_thenKeptAsPlainFile() throws Exception {
+    // given / when / then: 한글 문서·압축·확장자 없는 파일·모르는 형식도 그대로 받는다
+    for (String name : new String[] {"신청서.hwpx", "신청서.hwp", "a.docx", "a.pptx", "a.zip", "메모.txt", "page.html", "setup.exe", "확장자없음"})
+      try (var staged = AssistantRoomFiles.stage(name, in(new byte[] {1, 2}))) {
+        assertThat(staged.filename()).isEqualTo(name);
+        assertThat(staged.contentType()).isEqualTo(AssistantRoomFiles.OTHER);
+      }
+    assertThat(AssistantRoomFiles.ext("신청서.HWPX")).isEqualTo("hwpx");
+    assertThat(AssistantRoomFiles.ext("확장자없음")).isEqualTo("bin");
+    assertThat(AssistantRoomFiles.ext("a.한글")).isEqualTo("bin");
   }
 
   @Test
-  void givenContentNotMatchingExtension_whenStaged_then400() {
-    // given / when / then: PDF 바이트에 png 이름, 매크로가 든 엑셀, HTML·NUL이 든 csv
-    assertThatThrownBy(() -> AssistantRoomFiles.stage("a.png", in("%PDF-1.7".getBytes(StandardCharsets.ISO_8859_1))))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("맞지 않습니다");
-    assertThatThrownBy(() -> AssistantRoomFiles.stage("a.xlsx", in(xlsx(true))))
-        .isInstanceOf(ResponseStatusException.class);
-    assertThatThrownBy(() -> AssistantRoomFiles.stage("a.csv", in("<html><script>x</script>".getBytes(StandardCharsets.UTF_8))))
-        .isInstanceOf(ResponseStatusException.class);
-    assertThatThrownBy(() -> AssistantRoomFiles.stage("a.csv", in(new byte[] {'a', 0, 'b'})))
-        .isInstanceOf(ResponseStatusException.class);
-  }
-
-  @Test
-  void givenFileOverTenMegabytes_whenStaged_then413() {
-    // given
-    byte[] big = new byte[(int) AssistantRoomFiles.MAX_BYTES + 1];
-    big[0] = '%';
-
-    // when / then
-    assertThatThrownBy(() -> AssistantRoomFiles.stage("big.pdf", in(big)))
-        .isInstanceOf(ResponseStatusException.class)
-        .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(413));
+  void givenContentNotMatchingExtension_whenStaged_thenKeptAsPlainFileNotAsThatType() throws Exception {
+    // given / when / then: PDF 바이트에 png 이름, 매크로가 든 엑셀, HTML·NUL이 든 csv, ftyp이 없는 mp4, EBML이 아닌 webm
+    var cases = new java.util.LinkedHashMap<String, byte[]>();
+    cases.put("a.png", "%PDF-1.7".getBytes(StandardCharsets.ISO_8859_1));
+    cases.put("a.xlsx", xlsx(true));
+    cases.put("a.csv", "<html><script>x</script>".getBytes(StandardCharsets.UTF_8));
+    cases.put("b.csv", new byte[] {'a', 0, 'b'});
+    cases.put("a.mp4", "%PDF-1.7 not a video".getBytes(StandardCharsets.ISO_8859_1));
+    cases.put("a.webm", mp4("isom", 64));
+    for (var c : cases.entrySet())
+      try (var staged = AssistantRoomFiles.stage(c.getKey(), in(c.getValue()))) {
+        assertThat(staged.contentType()).isEqualTo(AssistantRoomFiles.OTHER);
+      }
   }
 
   @Test
@@ -99,7 +94,7 @@ class AssistantRoomFilesTest {
     assertThat(AssistantRoomFiles.filename("C:\\down\\신한_1234-5678-9012-3456_2026-12-01.xlsx"))
         .isEqualTo("신한_****_2026-12-01.xlsx");
     assertThat(AssistantRoomFiles.filename("../../계좌 110123456789 내역.csv")).isEqualTo("계좌 **** 내역.csv");
-    assertThatThrownBy(() -> AssistantRoomFiles.filename(".xlsx")).isInstanceOf(ResponseStatusException.class);
+    assertThatThrownBy(() -> AssistantRoomFiles.filename(" ")).isInstanceOf(ResponseStatusException.class);
   }
 
   static byte[] mp4(String brand, int size) {
@@ -130,15 +125,6 @@ class AssistantRoomFilesTest {
   }
 
   @Test
-  void givenVideoNameWithWrongBytes_whenStaged_then400() {
-    // given / when / then: ftyp이 없는 mp4, EBML이 아닌 webm
-    assertThatThrownBy(() -> AssistantRoomFiles.stage("a.mp4", in("%PDF-1.7 not a video".getBytes(StandardCharsets.ISO_8859_1))))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("맞지 않습니다");
-    assertThatThrownBy(() -> AssistantRoomFiles.stage("a.webm", in(mp4("isom", 64))))
-        .isInstanceOf(ResponseStatusException.class);
-  }
-
-  @Test
   void givenOldQuickTimeWithoutFtyp_whenSniffed_thenMovAcceptedButMp4Rejected() {
     // given
     byte[] moov = "\0\0\0\u0010moov\0\0\0\0".getBytes(StandardCharsets.ISO_8859_1);
@@ -150,26 +136,15 @@ class AssistantRoomFilesTest {
   }
 
   @Test
-  void givenVideoAndOtherNames_whenCapsChecked_thenVideo300MbOthers10Mb() {
-    // given / when / then
-    assertThat(AssistantRoomFiles.maxBytes("a.mp4")).isEqualTo(300L * 1024 * 1024);
-    assertThat(AssistantRoomFiles.maxBytes("a.webm")).isEqualTo(AssistantRoomFiles.MAX_VIDEO_BYTES);
-    assertThat(AssistantRoomFiles.maxBytes("a.png")).isEqualTo(10L * 1024 * 1024);
-    assertThat(AssistantRoomFiles.video("a.mov")).isTrue();
-    assertThat(AssistantRoomFiles.video("a.csv")).isFalse();
-  }
+  void givenDocumentOverTenMegabytes_whenStaged_thenAccepted() throws Exception {
+    // given: 예전에는 영상만 10MB를 넘을 수 있었다
+    int size = 10 * 1024 * 1024 + 1;
 
-  @Test
-  void givenVideoOverTenMegabytes_whenStaged_thenAcceptedWhileSameSizePdfIsNot() throws Exception {
-    // given
-    int size = (int) AssistantRoomFiles.MAX_BYTES + 1;
-
-    // when
-    var video = AssistantRoomFiles.stage("긴 녹화.mp4", in(mp4("mp42", size)));
-
-    // then
-    assertThat(video.size()).isEqualTo(size);
-    video.close();
+    // when / then
+    try (var staged = AssistantRoomFiles.stage("큰 자료.hwpx", in(new byte[size]))) {
+      assertThat(staged.size()).isEqualTo(size);
+    }
+    assertThat(AssistantRoomFiles.MAX_UPLOAD_BYTES).isEqualTo(300L * 1024 * 1024);
   }
 
   @Test

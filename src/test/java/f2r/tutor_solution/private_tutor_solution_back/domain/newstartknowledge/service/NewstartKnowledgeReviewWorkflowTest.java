@@ -366,4 +366,148 @@ class NewstartKnowledgeReviewWorkflowTest {
                 .isEqualTo("ACTIVE");
         assertThat(review.getTags()).contains("CONFLICT_REVIEW");
     }
+
+    @Test
+    @DisplayName("신복위 수집본: 원문 열람 사례 자동 승인, 미열람 후보는 DRAFT, 원문 보존")
+    void collectionActivatesOnlyReviewedCase() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var reviewed = mapper.readTree("""
+            {"record_id":"NAVER_CCRS5500_123456","article_id":"123456",
+             "source_url":"https://cafe.naver.com/f-e/cafes/27453843/articles/123456",
+             "published_date":"2026-12-24","title":"영업 기간 문의",
+             "review_level":"BODY_AND_RELEVANT_COMMENTS_READ",
+             "reviewed_detail":{"case_summary":"회원이 영업기간을 질문함",
+              "discussion_summary":"회원 의견","outcome":"결과 미확인",
+              "interpretation":"개별 사례이며 공식 규정 아님","evidence":"본문 및 댓글 열람"},
+             "matched_queries":["부실차주"],"topic_tags_auto":["사업영위_자격심사"]}
+            """);
+        var candidate = mapper.readTree("""
+            {"record_id":"NAVER_CCRS5500_123457","article_id":"123457",
+             "source_url":"https://cafe.naver.com/f-e/cafes/27453843/articles/123457",
+             "published_date":"2026-12-24","title":"신규대출 문의",
+             "review_level":"SEARCH_PREVIEW_ONLY",
+             "search_preview":"본문 미확인 내용, 저장하지 말 것"}
+            """);
+        var items = new java.util.ArrayList<NewstartKnowledgeItem>();
+        when(knowledgeRepository.save(any(NewstartKnowledgeItem.class))).thenAnswer(inv -> {
+            NewstartKnowledgeItem k = inv.getArgument(0);
+            if (k.getKnowledgeId() == null) {
+                k.setKnowledgeId((long) items.size() + 1);
+                items.add(k);
+            }
+            return k;
+        });
+        stubLogSave();
+
+        var result = service.importCafeCollection(List.of(reviewed, candidate), "admin", false, true);
+        assertThat(result.active()).isEqualTo(1);
+        assertThat(result.drafts()).isEqualTo(1);
+        assertThat(result.errors()).isEmpty();
+        assertThat(items.get(0).getStatus()).isEqualTo(NewstartKnowledgeItem.KnowledgeStatus.ACTIVE);
+        assertThat(items.get(0).getSourceType()).isEqualTo(NewstartKnowledgeItem.SourceType.CAFE_ARTICLE);
+        assertThat(items.get(0).getContent()).contains("결과 미확인", "공식 확정 규정 아님");
+        assertThat(items.get(1).getStatus()).isEqualTo(NewstartKnowledgeItem.KnowledgeStatus.DRAFT);
+        assertThat(items.get(1).getTags()).contains("SEARCH_REFERENCE_ONLY");
+        assertThat(items.get(1).getContent()).doesNotContain("저장하지 말 것");
+        verify(statusLogRepository, org.mockito.Mockito.times(2)).save(any(NewstartKnowledgeStatusLog.class));
+    }
+
+    @Test
+    @DisplayName("수집본 dry-run은 DB 저장 없이 중복과 잘못된 출처를 판정")
+    void collectionDryRunDoesNotWrite() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var candidate = mapper.readTree("""
+             {"record_id":"NAVER_CCRS5500_123457","article_id":"123457",
+             "source_url":"https://cafe.naver.com/f-e/cafes/27453843/articles/123457",
+             "published_date":"2026-12-24","title":"신규대출 문의","review_level":"TITLE_ONLY"}
+             """);
+        var wrong = mapper.readTree("""
+             {"record_id":"NAVER_CCRS5500_123459","article_id":"123459",
+             "source_url":"https://cafe.naver.com/f-e/cafes/111111/articles/123459",
+             "published_date":"2026-12-24","title":"다른 카페","review_level":"TITLE_ONLY"}
+             """);
+        var result = service.importCafeCollection(List.of(candidate, candidate, wrong), "admin", true, true);
+        assertThat(result.drafts()).isEqualTo(1);
+        assertThat(result.skipped()).isEqualTo(1);
+        assertThat(result.errors()).hasSize(1);
+        verify(knowledgeRepository, org.mockito.Mockito.never()).save(any(NewstartKnowledgeItem.class));
+        verify(statusLogRepository, org.mockito.Mockito.never()).save(any(NewstartKnowledgeStatusLog.class));
+    }
+
+    @Test
+    @DisplayName("일괄 승인은 경고 있는 REVIEW를 보류하고 출처 확인된 자료만 승인")
+    void bulkReviewRetainsWarnings() {
+        var clean = item(100L, NewstartKnowledgeItem.KnowledgeStatus.REVIEW);
+        var unknown = item(101L, NewstartKnowledgeItem.KnowledgeStatus.REVIEW);
+        unknown.setContent("결과 미확인");
+        when(knowledgeRepository.findByStatus(
+                org.mockito.ArgumentMatchers.eq(NewstartKnowledgeItem.KnowledgeStatus.REVIEW),
+                any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(clean, unknown)));
+        stubSave();
+        var report = service.approveCleanReviews("admin", "일괄 승인");
+        assertThat(report.approved()).containsExactly(100L);
+        assertThat(report.held()).containsExactly(101L);
+        assertThat(clean.getStatus()).isEqualTo(NewstartKnowledgeItem.KnowledgeStatus.ACTIVE);
+        assertThat(unknown.getStatus()).isEqualTo(NewstartKnowledgeItem.KnowledgeStatus.REVIEW);
+    }
+
+    @Test
+    @DisplayName("본문과 출처가 있는 자료는 넣는 즉시 승인되고 경고는 이력에 남는다")
+    void collectedKnowledgeIsApprovedAtOnce() {
+        // given
+        stubSave();
+        var req = NewstartKnowledgeItemCreateRequest.builder().sourceType("CAFE_ARTICLE").category("감면율")
+                .title("임시안 사례").content("회원 사례. 결과 미확인").authority("카페 회원")
+                .sourceUrl("https://cafe.naver.com/example/1").build();
+        // when
+        var saved = service.create(req, "admin");
+        // then
+        assertThat(saved.getStatus()).isEqualTo("ACTIVE");
+        var log = org.mockito.ArgumentCaptor.forClass(NewstartKnowledgeStatusLog.class);
+        verify(statusLogRepository, org.mockito.Mockito.times(2)).save(log.capture());
+        assertThat(log.getValue().getChangeReason()).contains("자동 승인", "UNKNOWN_RISK");
+    }
+
+    @Test
+    @DisplayName("출처 주소가 없어도 본문이 있으면 넣는 즉시 승인된다")
+    void knowledgeWithoutSourceUrlIsApprovedAtOnce() {
+        // given
+        stubSave();
+        var req = NewstartKnowledgeItemCreateRequest.builder().sourceType("OPERATOR_KNOWLEDGE").category("감면율")
+                .title("운영자 경험").content("상담하며 확인한 내용").build();
+        // when, then
+        assertThat(service.create(req, "admin").getStatus()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    @DisplayName("제목만 모은 목록은 상담 근거로 승인하지 않는다")
+    void titleOnlyIndexStaysDraft() {
+        // given
+        when(knowledgeRepository.save(any(NewstartKnowledgeItem.class))).thenAnswer(inv -> inv.getArgument(0));
+        var req = NewstartKnowledgeItemCreateRequest.builder().sourceType("CAFE_ARTICLE").category("부실차주신청")
+                .title("조사후보 색인").content("본문 및 댓글 미열람. 제목 목록")
+                .sourceUrl("https://cafe.naver.com/example").build();
+        // when, then
+        assertThat(service.create(req, "admin").getStatus()).isEqualTo("DRAFT");
+    }
+
+    @Test
+    @DisplayName("수집본: 자료끼리 다르다는 표시가 있어도 본문을 읽은 사례는 승인한다")
+    void collectionWithConflictMarkIsApproved() throws Exception {
+        // given
+        var row = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+            {"record_id":"NAVER_CCRS5500_123456","article_id":"123456",
+             "source_url":"https://cafe.naver.com/f-e/cafes/27453843/articles/123456",
+             "published_date":"2026-12-24","title":"신규대출 문의",
+             "review_level":"BODY_AND_RELEVANT_COMMENTS_READ",
+             "reviewed_detail":{"case_summary":"신규대출 비중 질문","outcome":"결과 미확인",
+              "interpretation":"다른 답변과 충돌","evidence":"본문 및 댓글 열람"}}
+            """);
+        // when
+        var report = service.importCafeCollection(List.of(row), "admin", true, true);
+        // then
+        assertThat(report.active()).isEqualTo(1);
+        assertThat(report.review()).isZero();
+    }
 }

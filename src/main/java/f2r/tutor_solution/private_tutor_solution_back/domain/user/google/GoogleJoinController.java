@@ -5,6 +5,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.Role;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.*;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.entity.User;
 import f2r.tutor_solution.private_tutor_solution_back.domain.user.service.AdminSessionValidator;
+import f2r.tutor_solution.private_tutor_solution_back.program.NaverLoginStartController;
 import jakarta.servlet.http.*;
 import java.time.Instant;
 import java.util.*;
@@ -24,6 +25,8 @@ public class GoogleJoinController {
     static final String FLOW = "google.join.flow";
     record Flow(String kind, String nonce, Long userId, Instant expires) implements java.io.Serializable {}
     static final String INVITE = "google.enrolled.invite";
+    /** 로그인 뒤 돌아갈 화면(원장 2026-12-27 — 네이버·카카오와 같게). */
+    static final String RETURN = "google.return";
     private final EnrolledSignupApproval approvals;
     private final GoogleEnrollment enrollment;
     private final JwtTokenProvider tokens;
@@ -38,6 +41,7 @@ public class GoogleJoinController {
         var session = req.getSession();
         session.removeAttribute("google.identity");
         session.removeAttribute(INVITE);
+        session.removeAttribute(RETURN);
         var flow = new Flow(kind, UUID.randomUUID().toString(), principal == null ? null : principal.userId(),
                 Instant.now().plusSeconds(600));
         session.setAttribute(FLOW, flow);
@@ -75,7 +79,20 @@ public class GoogleJoinController {
         }
         if (!confirm14) return "auth/google-guardian";
         begin(principal == null ? "quick" : "login", principal, req);
+        String returnUrl = req.getParameter("returnUrl");
+        if (NaverLoginStartController.isAllowedReturnUrl(returnUrl)) req.getSession().setAttribute(RETURN, returnUrl);
         return "redirect:/oauth2/authorization/google-student";
+    }
+
+    /** 저장해 둔 화면. 없으면 null. 세션을 지우기 전에 읽는다. */
+    static String returnUrl(HttpServletRequest req) {
+        var session = req.getSession(false);
+        return session != null && session.getAttribute(RETURN) instanceof String url ? url : null;
+    }
+
+    /** 원장님 앱에서 처음 가입하는 사람은 학원 정보와 동의를 받는 원장 가입으로 잇는다. */
+    static boolean ownerSeat(String returnUrl) {
+        return returnUrl != null && returnUrl.matches("/teacher(?:[/?].*)?");
     }
 
     static Flow flow(HttpServletRequest req) {
@@ -136,7 +153,9 @@ public class GoogleJoinController {
         Object invite=req.getSession().getAttribute(INVITE);
         User user=invite instanceof String code ? approvals.enroll(code,id,form,enrollment) : enrollment.finish(id,form,f.userId());
         issue(user,res);
+        String back=returnUrl(req);
         req.getSession().invalidate();
+        if(back!=null) return "redirect:"+back;
         // 원장 가입은 바로 코디(클로드 커넥터) 연결 안내로 보낸다.
         return "teacher".equals(f.kind()) && user.getRole()==Role.TUTOR ? "redirect:/mcp/connections" : "redirect:/";
     }

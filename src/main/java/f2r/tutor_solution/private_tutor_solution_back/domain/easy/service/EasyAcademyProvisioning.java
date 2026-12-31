@@ -33,6 +33,13 @@ public class EasyAcademyProvisioning {
     academies.findForUpdateByTutorUserId(userId).ifPresent(this::ensureLinked);
   }
 
+  /** 학원 이름을 고치면, 그 이름으로 자동 생성한 사업체 이름도 맞춘다. 운영자가 따로 정한 사업체 이름은 그대로 둔다. */
+  @Transactional
+  public void renameOwned(Academy academy, String name) {
+    links.findAllByAcademy_AcademyIdOrderByBusiness_SortOrderAsc(academy.getAcademyId()).stream().map(AcademyEasyBusinessLink::getBusiness)
+        .filter(EasyAcademyProvisioning::isProvisionedAcademy).forEach(b -> b.rename(name));
+  }
+
   /** The caller holds the academy write lock. */
   public void ensureLinked(Academy academy) {
     long academyId = academy.getAcademyId();

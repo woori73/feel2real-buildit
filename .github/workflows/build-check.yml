@@ -142,6 +142,7 @@ jobs:
         # 나머지 35건 실패(하네스 결함 13 + 낡은 계약 22)는 docs/BUILDIT_JS_TEST_BASELINE_20261013.md에 기록했다.
         run: >-
           node --test
+          src/test/js/f2r_points.test.js
           src/test/js/grammar_review_batch.test.js
           src/test/js/studio_catalog.test.js
           src/test/js/codi_scroll_bottom.test.js
@@ -158,9 +159,11 @@ jobs:
           src/test/js/easy_connections_view.test.js
           src/test/js/hub_view.test.js
           src/test/js/coord_approvals_view.test.js
+          src/test/js/student_grade.test.js
           src/test/js/easy_records_view.test.js
           src/test/js/pwa.test.js
           src/test/js/exam_check.test.js
+          src/test/js/testprep_picked_wrong.test.js
           src/test/js/pre_high_review.test.js
           src/test/js/pre_high_records.test.js
           src/test/js/naesin_common.test.js
@@ -210,6 +213,8 @@ jobs:
           src/test/js/f2r_home_orbit.test.js
           src/test/js/f2r_home_world.test.js
           src/test/js/f2r_home_sound.test.js
+          src/test/js/f2r_home_open.test.js
+          src/test/js/weekly_entry.test.js
           src/test/js/home_exam_promo.test.js
           src/test/js/home_workspace.test.js
           src/test/js/home_hero.test.js
@@ -246,7 +251,7 @@ jobs:
           cp -R "$GITHUB_WORKSPACE/problem-generator/wiki-backend-src/." /tmp/buildit-wiki-backend-src/
           cd "$GITHUB_WORKSPACE/problem-generator/wiki-src"
           npm ci
-          npm test -- src/components/WeeklyExamPdf.test.tsx src/components/WeeklyExamHub.test.tsx src/components/SchoolPrintPdf.test.tsx --maxWorkers=2 --minWorkers=1
+          npm test -- src/components/WeeklyExamPdf.test.tsx src/components/WeeklyExamHub.test.tsx src/components/SchoolPrintPdf.test.tsx src/components/InquiryWiki.test.tsx --maxWorkers=2 --minWorkers=1
           npm run build -- --base=/problem-generator/wiki/
           cd "$GITHUB_WORKSPACE"
           rm -rf src/main/resources/static/problem-generator/wiki
@@ -285,6 +290,8 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.PageNotFoundRedirectIntegrationTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.screens.ScreenAvailabilityTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.McpScreenFindTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeRetrievalActiveOnlyTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeReviewWorkflowTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.hitreport.HitReportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.PrivatePageRobotsHeaderWriterTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academyhome.*"
@@ -321,6 +328,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.template.ExamSecurityLensTemplateContractTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsArticleServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsArticleContentContractTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.StudentGradeTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyAttendanceServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordServiceTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.*"
@@ -341,7 +349,16 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiWorkAgentControllerTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiAgentTransportTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.mcp.CodiAgentMcpTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.*"
+          --tests "*McpNewstartLabelsTest"
+          --tests "*McpNewstartToolsTest"
+          --tests "*McpJipijigiRecordTest"
+          --tests "*AssistantRoomFilesTest"
+          --tests "*AssistantRoomLinksTest"
+          --tests "*JipijigiRecordsTest"
+          --tests "*McpOAuthGrantedScopesTest"
           --tests "*McpToolParityTest"
+          --tests "*McpOAuthMetaAiClientTest"
           --tests "*LgMcpTest"
           --tests "*LgThinQTest"
           --tests "*CodiVaultServiceTest"
@@ -752,12 +769,41 @@ jobs:
           fc-match -f '%{family}\n' 'Noto Sans KR'
           test "$(fc-match -f '%{file}' 'Noto Sans KR')" = "$f2r_ci_font_dir/NotoSansKR-Regular.ttf"
 
+      - name: Name the ffmpeg package cache after the runner image
+        id: ffmpeg-cache
+        run: echo "key=ffmpeg-debs-${ImageOS:-linux}-${ImageVersion:-0}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore ffmpeg packages
+        uses: actions/cache@v4
+        with:
+          path: ~/ffmpeg-debs
+          key: ${{ steps.ffmpeg-cache.outputs.key }}
+
       - name: Ensure screen recording is available
+        # 우분투 미러가 느린 날 69MB를 받는 데 22분이 걸려 25분 제한에 두 번 취소됐다(2026-12-23).
+        # 받아 둔 꾸러미를 다시 쓰고, 느리면 시간을 끊어 다른 미러에서 이어 받는다. 설치 자체는 끊지 않는다.
         run: |
-          if ! command -v ffmpeg >/dev/null; then
-            sudo apt-get update -qq
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            mkdir -p ~/ffmpeg-debs
+            sudo cp ~/ffmpeg-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
+            fetched=false
+            for mirror in default http://archive.ubuntu.com/ubuntu/ http://mirrors.edge.kernel.org/ubuntu/; do
+              if [ "$mirror" != default ]; then
+                echo "느려서 다른 미러로 바꿉니다: $mirror"
+                echo "$mirror" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+              fi
+              sudo timeout 60 apt-get update -qq || true
+              if sudo timeout 150 apt-get install -y --download-only -o Acquire::http::Timeout=20 ffmpeg; then
+                fetched=true
+                break
+              fi
+            done
+            $fetched || { echo "::error::ffmpeg 꾸러미를 받지 못했습니다"; exit 1; }
+            cp /var/cache/apt/archives/*.deb ~/ffmpeg-debs/
             sudo apt-get install -y ffmpeg
           fi
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
 
       - name: Install browser test client for Codi onboarding
         run: npm ci --prefix e2e/unified-assistant --ignore-scripts --no-audit
@@ -785,6 +831,7 @@ jobs:
         run: >-
           ./gradlew test --no-daemon --stacktrace
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeMeteringMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeSearchMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.HomepageAccessMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.landing.controller.PublicPolicyMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.AcademyAiMySqlIntegrationTest"
@@ -859,6 +906,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.admissions.browser.AdmissionsBrowserQaMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.agentmedia.AgentDashboardBrowserQaMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studio.StudioEntryLinkBrowserQaMySqlTest"
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.points.PointMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.admissions.controller.AdmissionsPublicApiDefaultOffMySqlTest"
 
       - name: Print complete Codi browser output on MySQL test failure

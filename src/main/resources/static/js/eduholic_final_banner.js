@@ -99,7 +99,7 @@
     learn.href = MAIN + '/learn';
     tools.appendChild(learn);
     var app = el('a', 'efb-btn efb-btn-line', '재원생 앱 설치 →');
-    app.href = MAIN + '/naesintest/app';
+    app.href = MAIN + '/student';
     tools.appendChild(app);
     // 2026-11-24 대표 지시 "2028년 입시 상담과 ibt sat 등도 보여주기": 메인 사이트의 같은 서비스로 가는 카드(문제 풀기 칸 안).
     var more = el('div', 'efb-more');

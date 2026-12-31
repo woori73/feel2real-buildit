@@ -145,9 +145,26 @@ public class NewstartKnowledgeAdminController {
         return ResponseEntity.ok().build();
     }
 
+    /** 관리자 전용 JSON 배열 수집본. 미리보기 기본값 true; 한 요청 최대 200행. */
+    @PostMapping("/ingest/cafe-collection")
+    public ResponseEntity<NewstartKnowledgeService.CafeCollectionReport> importCafeCollection(
+            @AuthenticationPrincipal JwtTokenProvider.AuthenticatedPrincipal principal,
+            @RequestBody List<com.fasterxml.jackson.databind.JsonNode> rows,
+            @RequestParam(defaultValue = "true") boolean dryRun,
+            @RequestParam(defaultValue = "true") boolean autoApprove) {
+        return ResponseEntity.ok(knowledgeService.importCafeCollection(rows, principal.loginId(), dryRun, autoApprove));
+    }
+
+    @PostMapping("/review/approve-clean")
+    public ResponseEntity<NewstartKnowledgeService.BulkReviewReport> approveCleanReviews(
+            @AuthenticationPrincipal JwtTokenProvider.AuthenticatedPrincipal principal,
+            @RequestBody NewstartReviewActionRequest req) {
+        return ResponseEntity.ok(knowledgeService.approveCleanReviews(principal.loginId(), req.getReason()));
+    }
+
     // ── ADMIN Review Workflow ──────────────────────────────────────────
     // REVIEW 목록 → 상세(경고+provenance) → 승인/유지/보관.
-    // ACTIVE 전환은 approveReview 명시적 action만 허용. 자동 승인 금지.
+    // 개별/일괄 관리자 승인과 본문 검토 수집본에 한정하여 ACTIVE를 허용한다.
 
     /** REVIEW 검토함 목록. */
     @GetMapping("/review")

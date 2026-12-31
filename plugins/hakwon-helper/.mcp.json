@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "f2r": { "type": "http", "url": "https://feel2real.co.kr/mcp" }
+  }
+}

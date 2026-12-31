@@ -29,4 +29,53 @@ class StudentCodiReportTest {
     assertThat(StudentCodiReport.median(List.of(1L, 2L, 3L, 10L))).isEqualTo(2);
     assertThat(StudentCodiReport.median(List.of())).isNull();
   }
+
+  @Test
+  @DisplayName("given 두 학생이 연 화면·물은 것·막힌 것 when 하루 숫자를 내면 then 학생 수와 답 비율, 막힌 기능이 나오고 학생 구분 값은 없다")
+  void dailyNumbers() {
+    // given
+    var rows = List.of(new StudentCodiReport.Use("anon-a", "HOME", "OK"),
+        new StudentCodiReport.Use("anon-a", StudentCodiFeatures.TYPED, "OK"),
+        new StudentCodiReport.Use("anon-a", StudentCodiFeatures.ROOM, "OK"),
+        new StudentCodiReport.Use("anon-b", "HOME", "OK"),
+        new StudentCodiReport.Use("anon-b", StudentCodiFeatures.PHOTO, "FAIL"),
+        new StudentCodiReport.Use("anon-c", "HOME", "OK"),
+        new StudentCodiReport.Use("anon-b", StudentCodiFeatures.PHOTO, "ABANDON"));
+    // when
+    var n = StudentCodiReport.dailyNumbers(rows);
+    // then
+    assertThat(n).containsEntry("visitedStudents", 3).containsEntry("askedStudents", 2).containsEntry("answeredStudents", 1)
+        .containsEntry("questions", 4).containsEntry("answers", 2).containsEntry("answerPct", 50);
+    assertThat(n.get("features").toString()).contains("모르는 문제 찍기, ok=0, failed=1, abandoned=1");
+    assertThat(n.toString()).doesNotContain("anon-");
+  }
+
+  @Test
+  @DisplayName("given 기록이 없는 날 when 하루 숫자를 내면 then 0명이고 비율은 비워 둔다")
+  void dailyNumbersEmpty() {
+    // given / when
+    var n = StudentCodiReport.dailyNumbers(List.of());
+    // then
+    assertThat(n).containsEntry("visitedStudents", 0).containsEntry("answerPct", null);
+  }
+
+  @Test
+  @DisplayName("given 한국 날짜 하루 when 조회하면 then 그날 0시부터 24시까지만, 연습 학생을 빼고 읽는다")
+  void dailyRange() {
+    // given
+    var jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+    var report = new StudentCodiReport(jdbc, null, null, 50);
+    // when
+    var out = report.daily(1L, java.time.LocalDate.of(2026, 12, 26));
+    // then
+    assertThat(out).containsEntry("date", "2026-12-26").containsEntry("teacherMessages", 0);
+    var from = java.sql.Timestamp.valueOf(f2r.tutor_solution.private_tutor_solution_back.config.KstTime
+        .fromKst(LocalDateTime.of(2026, 12, 26, 0, 0)));
+    var to = java.sql.Timestamp.valueOf(f2r.tutor_solution.private_tutor_solution_back.config.KstTime
+        .fromKst(LocalDateTime.of(2026, 12, 27, 0, 0)));
+    org.mockito.Mockito.verify(jdbc).query(org.mockito.ArgumentMatchers.contains("not in"),
+        org.mockito.ArgumentMatchers.<org.springframework.jdbc.core.RowMapper<Object>>any(),
+        org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(from), org.mockito.ArgumentMatchers.eq(to),
+        org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(50L));
+  }
 }

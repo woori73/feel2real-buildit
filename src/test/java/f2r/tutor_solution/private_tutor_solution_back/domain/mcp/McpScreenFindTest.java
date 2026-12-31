@@ -55,18 +55,14 @@ class McpScreenFindTest {
   }
 
   @Test
-  @DisplayName("given 학생 when 「오답」·「장부」를 찾으면 then 학생 화면만 나오고 전체 기능 주소는 없다")
+  @DisplayName("given 회원·학생 계정 연결 when 화면 찾기 then 403이고 내부 화면 목록이 나오지 않는다")
   void studentNeverGetsStaffScreens() throws Exception {
     // given
     var id = identity("STUDENT");
-    // when
-    JsonNode wrong = json.valueToTree(gateway.execute(id, McpGateway.SCREEN_FIND, json.readTree("{\"query\":\"오답\",\"limit\":10}")));
-    JsonNode ledger = json.valueToTree(gateway.execute(id, McpGateway.SCREEN_FIND, json.readTree("{\"query\":\"장부 수납 미납\"}")));
-    // then
-    assertThat(wrong.path("screens").get(0).path("path").asText()).isEqualTo("/naesintest/app/review");
-    for (var s : wrong.path("screens")) assertThat(s.path("path").asText()).doesNotStartWith("/dashboard").doesNotStartWith("/admin");
-    assertThat(ledger.path("screens").size()).isZero();
-    assertThat(wrong.has("allFeaturesUrl")).isFalse();
+    var args = json.readTree("{\"query\":\"오답\",\"limit\":10}");
+    // when / then
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> gateway.execute(id, McpGateway.SCREEN_FIND, args))
+        .hasMessageContaining("tool_not_granted");
   }
 
   @Test

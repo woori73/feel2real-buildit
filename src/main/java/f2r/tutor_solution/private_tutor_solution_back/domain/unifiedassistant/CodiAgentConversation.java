@@ -53,6 +53,10 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiRecentImages recentImages;
   /** 「휴대폰 알아보기」 요약(기종·OS·내장 앱·Galaxy AI·비서 앱)을 이번 턴 맥락 맨 앞에 붙인다. */
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiPhoneSurveys phoneSurveys;
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiMemberGate members;
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiMemberChat memberChat;
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private f2r.tutor_solution.private_tutor_solution_back.domain.mcp.JipijigiFirst jipijigi;
+  @org.springframework.beans.factory.annotation.Autowired(required = false) private f2r.tutor_solution.private_tutor_solution_back.domain.mcp.AdmissionsFirst admissionsFirst;
   /** codi_past_conversations(2026-12-14): 이 방의 지난 대화 찾기. */
   @org.springframework.beans.factory.annotation.Autowired(required = false) private CodiPastConversations pastConversations;
   @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -516,6 +520,18 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
     }
   }
 
+  /** 코디 시험지(CodiExam)에 쓸, 원장 코디 대화 한 턴이 받는 도구 정의 전부. 도구를 실행하지 않는다. */
+  List<Map<String, Object>> examTools(AuthenticatedPrincipal p, long academy) {
+    var room = room(p, academy, false);
+    if (room == null || room.grant() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "코디 연결이 없습니다.");
+    try (var turn = mcp.open(p, academy, room.grant())) {
+      var out = new ArrayList<Map<String, Object>>();
+      out.add(CodiPhoneAction.definition());
+      out.addAll(mcp.definitions(turn));
+      return out;
+    }
+  }
+
   /** 훈련 통로에서 개발 Claude가 누를 수 있는 카드. 결제·송금·삭제·보내기·기록(PHONE_TAP·MCP 등)은 원장만 누른다. */
   static final Set<String> TRAINING_CARDS = Set.of("ASK_ASSISTANTS", "PHONE_START", "PHONE_CANCEL");
 
@@ -659,13 +675,17 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       String input,
       CodiGradingPhotos photos,
       String lease, java.util.function.Consumer<String> preview, Instant started) {
+    var price = memberChat == null ? CodiMemberChat.Price.NONE
+        : memberChat.price(p, clock.instant(), photos != null || !body.attachmentSources().isEmpty());
     var statements = statements(p, body);
     String question = !input.isBlank() ? input : photos == null && !statements.isEmpty()
         ? "첨부한 거래내역 파일을 확인해 주세요." : "무엇을 할까요? 첨부 자료를 확인하고 할 일을 제안해 주세요.";
     CodiAgentMcp.Turn turn = null;
-    if (room.grant() != null) {
+    // 카페 감사회원의 앱 대화는 지피지기와 앱 안 브라우저를 서버가 이어 준다(연결 카드 없음).
+    String grant = memberTurn(p, academy, body) ? mcp.memberGrant(p) : room.grant();
+    if (grant != null) {
       try {
-        turn = mcp.open(p, academy, room.grant());
+        turn = mcp.open(p, academy, grant);
         if (turn != null) turn.bindOwnerRequest(question);
         if (turn != null && photos != null)
           turn.bindAttachments(photos.items().stream().map(CodiGradingPhotos.Photo::bytes).toList());
@@ -689,9 +709,12 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
           .map(e -> e.withText(
               providerPrivacy.apply(McpRedaction.withoutCredentials(e.question())),
               providerPrivacy.apply(McpRedaction.withoutCredentials(e.answer())))).toList();
+      // 카페 감사회원은 정한 날부터 하이쿠로 답한다(요약도 하이쿠).
+      boolean haiku = memberChat != null && memberChat.haiku(p, clock.instant());
+      String brainChoice = haiku ? CodiBrain.CLAUDE : body.brain();
       // 자동 압축 요약·기억 후보는 백그라운드 호출이다. 일반 업무(LIGHT) 자리의 공급자·모델로 보낸다.
-      boolean chatSummary = CodiBrain.OPENAI.equals(brain.provider(CodiBrain.Tier.LIGHT, body.brain()));
-      String summaryModel = brain.claudeModel(CodiBrain.Tier.LIGHT);
+      boolean chatSummary = CodiBrain.OPENAI.equals(brain.provider(CodiBrain.Tier.LIGHT, brainChoice));
+      String summaryModel = brain.claudeModel(haiku ? CodiBrain.Tier.CHAT : CodiBrain.Tier.LIGHT);
       CodiCompaction.Summarizer summarizer = chatSummary ? chatGpt::summarize
           : (instruction, transcript) -> messages.summarize(instruction, transcript, summaryModel);
       // 답 전에는 요약 모델을 부르지 않는다: 저장된 요약 + 그 뒤 턴으로 바로 답하고, 접기는 답을 저장한 뒤 따로 한다.
@@ -708,14 +731,22 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
               + workLog(history, room.firstTurn(), through, providerPrivacy) : "";
       String alerts = proactiveAlerts == null ? "" : proactiveAlerts.promptSummary(p, academy);
       String phoneProfile = phoneSurveys == null ? "" : phoneSurveys.note(p.userId());
-      String situation = phoneProfile + turnContext(alerts, memory, body, mcp.phoneHelper(active))
+      // 카페 감사회원: 채무조정 질문이면 서버가 먼저 지피지기를 찾아 맥락에 넣는다. 맞는 자료가 없으면 답 아래에 알린다.
+      var found = jipijigi(p, body, question, history);
+      // 도구가 이어진 회원 턴이면 금감원·새출발기금 신청을 앱 안 브라우저로 열게 한 줄 붙인다.
+      String siteHint = active != null && memberTurn(p, academy, body)
+          ? f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.SiteGuides.hint(question,
+              history.stream().skip(Math.max(0, history.size() - 12)).map(Turn::question).toList()) : "";
+      // 원장·강사: 입시 질문이면 서버가 먼저 입시상담 DB를 찾아 맥락에 넣는다.
+      String admissionsNote = admissionsFirst == null || active == null || memberTurn(p, academy, body) ? "" : admissionsFirst.note(question);
+      String situation = phoneProfile + found.note() + admissionsNote + siteHint + turnContext(alerts, memory, body, mcp.phoneHelper(active))
           + f2r.tutor_solution.private_tutor_solution_back.domain.coordinator.CoordStatementFiles.note(statements);
       // 외부 비서에게 넘기는 글(DELEGATE message)에 학원 명단 이름이 있으면 phone_action이 도구 오류로 돌려준다(답을 바꾸지 않음).
       java.util.function.UnaryOperator<String> rosterMask = academy == CodiAppAccess.PERSONAL ? null
           : text -> handoffPrivacy.maskAttachmentText(p.forCodiAcademy(academy), text);
       var reply = CodiPhoneAction.withRosterMask(rosterMask, () -> CodiMessages.withSituation(situation,
-          () -> CodiChatGpt.inRoom(roomId, () -> turns.answer(body.brain(),
-          route(academy, active, photos, body), exchanges, question, prompt, photos, active, activity,
+          () -> CodiChatGpt.inRoom(roomId, () -> turns.answer(brainChoice,
+          haiku ? new CodiBrain.Route(CodiBrain.Tier.CHAT, CodiBrain.Tier.CHAT) : route(academy, active, photos, body), exchanges, question, prompt, photos, active, activity,
           Boolean.TRUE.equals(body.phoneReady())))));
       activity.finish();
       var answer = reply;
@@ -728,8 +759,9 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       // 「비서방 열어줘」 같은 화면 줄은 글에서 떼어 「열기」 버튼 카드로만 보인다(CodiScreens).
       var screens = CodiScreens.split(tail.text(), academy == CodiAppAccess.PERSONAL);
       String visible = CodiTurnRecord.withoutEcho(
-          CodiNextSteps.withAccountSetup(screens.text(), active != null && active.billingAccountMissing()));
-      String model = CodiToolActivity.modelLabel(answer.model(), provider(body));
+          CodiNextSteps.finished(screens.text(), academy != CodiAppAccess.PERSONAL, active != null && active.billingAccountMissing())) + found.footer()
+          + (memberChat == null ? "" : memberChat.connectNote(p, history.isEmpty()) + memberChat.note(p, price));
+      String model = CodiToolActivity.modelLabel(answer.model(), brain.provider(brainChoice));
       boolean deviceConsent = active != null && active.deviceConsentRequested();
       if (active != null)
         active.decisions().forEach(d -> decisions.add(d.withProcessing(model, started, 0)));
@@ -749,6 +781,7 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
                 body.sharedMaterial() == null ? answer.model() : body.sharedMaterial().modelLabel(),
                 decisions, activity.steps(), active == null ? List.of() : active.views(), body.attachmentSources(),
                 phoneCard(answer.phone(), assistantNames, attached), rememberedCards);
+            if (memberChat != null) memberChat.charge(p, price, body.requestId());
             // 이번 턴 사진은 다음 턴에 다시 볼 수 있게 최근 몇 장만 남긴다(방마다 CodiRecentImages.KEEP장).
             if (recentImages != null && photos != null)
               recentImages.keep(room.id().toString(), body.requestId().toString(), photos, clock.instant());
@@ -772,6 +805,18 @@ class CodiAgentConversation implements CodiAgentMcp.OwnerDraftInbox {
       }
       return persisted;
     }
+  }
+
+  private boolean memberTurn(AuthenticatedPrincipal p, long academy, Request body) {
+    return academy == CodiAppAccess.PERSONAL && body.sharedMaterial() == null && members != null && members.allows(p);
+  }
+
+  /** 회원이 아니거나 공유 자료 검토면 찾지 않는다. */
+  private f2r.tutor_solution.private_tutor_solution_back.domain.mcp.JipijigiFirst.Found jipijigi(
+      AuthenticatedPrincipal p, Request body, String question, List<Turn> history) {
+    if (jipijigi == null || members == null || body.sharedMaterial() != null || !members.allows(p))
+      return f2r.tutor_solution.private_tutor_solution_back.domain.mcp.JipijigiFirst.Found.NONE;
+    return jipijigi.look(question, history.isEmpty() ? "" : history.getLast().question());
   }
 
   /** 이 요청을 보낸 기기의 휴대폰 조작 준비 상태와 등록한 비서 이름·번호(CodiWorkAgent와 같은 문구). */

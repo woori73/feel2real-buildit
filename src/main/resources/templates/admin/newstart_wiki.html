@@ -62,12 +62,31 @@
       <div class="section-header">
         <div>
           <h3 class="section-title">REVIEW 검토함 <span class="pill pill-review" id="reviewQueueCount">0</span></h3>
-          <span class="section-hint">신규 지식은 REVIEW로만 등록됩니다. 경고 확인 없이 ACTIVE 승인은 되지 않습니다.</span>
+          <span class="section-hint">본문과 출처가 있는 새 자료는 바로 승인됩니다. 제목만 모은 목록은 조사후보로 저장됩니다.</span>
         </div>
-        <button class="btn btn-secondary" type="button" onclick="loadReviewQueue()">새로고침</button>
+        <div>
+          <button class="btn btn-secondary" type="button" onclick="approveCleanReviewBatch()">경고 없는 항목 일괄 승인</button>
+          <button class="btn btn-secondary" type="button" onclick="loadReviewQueue()">새로고침</button>
+        </div>
       </div>
       <div id="reviewQueue" class="review-queue" aria-live="polite">
         <div class="empty-card">불러오는 중...</div>
+      </div>
+    </section>
+
+    <section class="review-queue-section" aria-label="신복위 카페 수집본 일괄 등록">
+      <div class="section-header">
+        <div>
+          <h3 class="section-title">신복위 카페 수집본 일괄 등록</h3>
+          <span class="section-hint">JSONL 원본을 선택하면 중복을 제외하고 본문·댓글 검토 완료 자료는 사례로 자동 승인합니다. 검색목록만 확인한 항목은 DRAFT 조사후보로 저장됩니다.</span>
+        </div>
+      </div>
+      <div>
+        <label for="cafeCollectionFile">수집본 JSONL 파일</label>
+        <input id="cafeCollectionFile" type="file" accept=".jsonl,.json,application/json,application/x-ndjson">
+        <button class="btn btn-secondary" type="button" onclick="importCafeCollection(true)">등록 미리보기</button>
+        <button class="btn btn-primary" type="button" onclick="importCafeCollection(false)">일괄 등록 · 본문 자동 승인</button>
+        <div id="cafeCollectionResult" aria-live="polite" style="white-space:pre-wrap"></div>
       </div>
     </section>
 
@@ -101,6 +120,7 @@
           <option value="부실차주임시안부터확정안">부실차주 임시안부터 확정안</option>
           <option value="재취업재창업감면수업정부지원">재취업·재창업·감면수업 + 정부지원</option>
           <option value="감면율">감면율</option>
+          <option value="개인회생">개인회생</option>
         </select>
         <select id="filterStatus" onchange="loadKnowledge()">
           <option value="">전체 상태</option>
@@ -220,6 +240,6 @@
   </main>
 
   <script src="/js/api.js"></script>
-  <script src="/js/admin_newstart_wiki.js"></script>
+  <script src="/js/admin_newstart_wiki.js?v=20261228-cafe-collection"></script>
 </body>
 </html>

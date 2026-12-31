@@ -115,7 +115,7 @@
     return '<div class="mat-card">'
       + '<span class="file-badge">' + escapeHtml(it.docTypeLabel) + '</span>'
       + '<b>' + escapeHtml(it.title) + '</b>'
-      + '<span class="file-meta">고' + it.grade + ' · ' + escapeHtml((ext || '').toUpperCase()) + ' · ' + fmtDay(it.createdAt) + ' 등록</span>'
+      + '<span class="file-meta">고' + it.grade + ' · ' + escapeHtml(it.subjectLabel) + ' · ' + escapeHtml((ext || '').toUpperCase()) + ' · ' + fmtDay(it.createdAt) + ' 등록</span>'
       + '<span class="mat-actions">' + view
       + '<a class="mat-act primary" data-member-download href="' + escapeAttr(it.downloadUrl) + '">내려받기 ↓</a></span>'
       + '</div>';

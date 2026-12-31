@@ -1069,6 +1069,834 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenModelPlanningOff_whenLegacyTaskStarts_thenNoModelAndNoPhoneCommand() {
+    // given
+    var phone = phone(7, state("홈", button("검색", 300)));
+    var loop = loop(5, 60);
+    org.springframework.test.util.ReflectionTestUtils.setField(loop, "modelPlanningEnabled", false);
+
+    // when
+    var stopped = loop.run(7, "검색 버튼 눌러 줘");
+
+    // then
+    assertThat(stopped.status()).isEqualTo(Status.OFF);
+    assertThat(phone.methods()).isEmpty();
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenModelPlanningOff_whenStaffSpeaks_thenRunsUpToDailyLimitAndOthersAreToldPlainly() {
+    // given
+    phone(7, state("홈", button("검색", 300)));
+    var loop = loop(5, 60);
+    org.springframework.test.util.ReflectionTestUtils.setField(loop, "modelPlanningEnabled", false);
+
+    // when
+    var other = loop.start(7, "검색 버튼 눌러 줘", "floating-1", null, null);
+    int before = observations.size();
+    org.springframework.test.util.ReflectionTestUtils.setField(loop, "spokenDailyLimit", 1);
+    var staff = loop.start(7, "검색 버튼 눌러 줘", PhoneTaskRunner.SPOKEN + "1", null, null);
+    int used = observations.size();
+    var over = loop.start(7, "검색 버튼 눌러 줘", PhoneTaskRunner.SPOKEN + "2", null, null);
+
+    // then
+    assertThat(other.status()).isEqualTo(Status.OFF);
+    assertThat(other.summary()).doesNotContain("모델").doesNotContain("도구");
+    assertThat(before).isZero();
+    assertThat(staff.status()).isNotEqualTo(Status.OFF);
+    assertThat(used).isPositive();
+    assertThat(over.status()).isEqualTo(Status.OFF);
+    assertThat(over.summary()).contains("1번을 다 썼어요");
+    assertThat(observations).hasSize(used);
+  }
+
+  @Test
+  void givenExternalAgentSelectsNode_whenDirectStepRuns_thenTapsOnceReturnsFreshScreenAndNeverCallsBrain() {
+    // given
+    var front = new String[] {state("홈", button("검색", 300))};
+    var phone = phone(7, front[0]).answer("state", params -> front[0]).answer("tap", params -> {
+      front[0] = state("검색", button("도움말", 300));
+      return "\"ok\"";
+    });
+    var loop = loop(5, 60);
+    org.springframework.test.util.ReflectionTestUtils.setField(loop, "modelPlanningEnabled", false);
+
+    // when
+    var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
+    int node = read.targets().getFirst().node();
+    var tapped = loop.directStep(7, "gemini", read.screenId(), node, "tap", "", true);
+    var replay = loop.directStep(7, "gemini", read.screenId(), node, "tap", "", false);
+
+    // then
+    assertThat(read.screen().screenshot()).isNull();
+    assertThat(read.targets().getFirst().label()).isEqualTo("검색");
+    assertThat(tapped.outcome()).isEqualTo("TAPPED");
+    assertThat(tapped.screen().lines()).contains("[버튼] 도움말");
+    assertThat(tapped.screen().screenshot()).isNotNull();
+    assertThat(tapped.screenId()).isNotEqualTo(read.screenId());
+    assertThat(replay.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods()).containsExactly("state", "state", "tap", "state", "screenshot", "state");
+    assertThat(observations).isEmpty();
+    assertThat(store.screens).isEmpty();
+  }
+
+  @Test
+  void givenBrowserGrant_whenFrontAppOutsideScope_thenNoForeignTextOrTapOrModelCall() {
+    var phone = phone(7, stateIn("com.kakao.talk", "비공개", button("숨겨진 대화", 300)));
+    var loop = loop(5, 60);
+    var allowed = Set.of("com.sec.android.app.popupcalculator");
+    var read = loop.scopedDirectStep(7, "web-phone:42", null, null, "screen", "", allowed);
+    var tap = loop.scopedDirectStep(7, "web-phone:42", read.screenId(), 1, "tap", "", allowed);
+    assertThat(read.outcome()).isEqualTo("OUTSIDE_SCOPE");
+    assertThat(read.screen().lines()).isEmpty();
+    assertThat(read.screen().app()).isEmpty();
+    assertThat(read.screen().title()).isEmpty();
+    assertThat(read.targets()).isEmpty();
+    assertThat(tap.targets()).isEmpty();
+    assertThat(phone.methods()).containsExactly("state", "state");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenMemberPickedApps_whenAssistantMoves_thenOnlyPickedAppsAndNeverSend() {
+    // given: 회원은 계산기와 메시지 앱만 골랐다
+    var opened = new java.util.concurrent.atomic.AtomicReference<>("com.kakao.talk");
+    var chat = "com.example.chat";
+    var phone = phone(7, "").answer("state", params -> chat.equals(opened.get())
+        ? stateIn(chat, "대화", button("친구 목록", 300), button("보내기", 900), button("결제하기", 1200))
+        : stateIn(opened.get(), "비공개", button("숨겨진 대화", 300)))
+        .answer("packages", params -> "[{\"packageName\":\"" + chat + "\",\"label\":\"메시지\"}]")
+        .answer("app", params -> {
+          opened.set(chat);
+          return "\"ok\"";
+        });
+    var loop = loop(5, 60);
+    var apps = Map.of(chat, "메시지");
+
+    // when
+    var hidden = loop.memberDirectStep(7, "muse", null, null, "screen", "", apps);
+    var other = loop.memberDirectStep(7, "muse", hidden.screenId(), null, "open_app", "카카오톡", apps);
+    var open = loop.memberDirectStep(7, "muse", hidden.screenId(), null, "open_app", "메시지", apps);
+    var send = loop.memberDirectStep(7, "muse", open.screenId(), 2, "tap", "", apps);
+    var link = loop.memberDirectStep(7, "muse", send.screenId(), null, "open_link", "https://example.com", apps);
+
+    // then
+    assertThat(hidden.outcome()).isEqualTo("OUTSIDE_SCOPE");
+    assertThat(hidden.screen().lines()).isEmpty();
+    assertThat(hidden.screen().summary()).contains("고른 앱");
+    assertThat(other.outcome()).isEqualTo("NOT_ALLOWED");
+    assertThat(open.outcome()).isEqualTo("ACTED");
+    assertThat(open.targets()).extracting(PhoneTaskRunner.TapTarget::label).containsExactly("친구 목록");
+    assertThat(send.outcome()).isEqualTo("HUMAN_REQUIRED");
+    assertThat(link.outcome()).isEqualTo("NOT_ALLOWED");
+    assertThat(phone.methods()).doesNotContain("tap", "button/send_approved", "screenshot");
+  }
+
+  @Test
+  void givenMemberTurnedOff_whenAssistantCalls_thenPhoneIsNotAsked() {
+    // given
+    var phone = phone(7, stateIn("com.example.chat", "대화", button("목록", 300)));
+    // when
+    var step = loop(5, 60).memberDirectStep(7, "muse", null, null, "screen", "", Map.of());
+    // then
+    assertThat(step.outcome()).isEqualTo("UNAVAILABLE");
+    assertThat(phone.methods()).isEmpty();
+  }
+
+  @Test
+  void givenConnectedPhone_whenListingApps_thenNamesByPackageAndEmptyWhenOffline() {
+    // given
+    phone(7, "").answer("packages", params -> "[{\"packageName\":\"a.b\",\"label\":\"지도\"},{\"packageName\":\"\",\"label\":\"빈 것\"}]");
+    // when / then
+    assertThat(loop(5, 60).installedApps(7)).isEqualTo(Map.of("a.b", "지도"));
+    assertThat(loop(5, 60).installedApps(99)).isEmpty();
+  }
+
+  @Test
+  void givenChatKeepsChangingInFront_whenBrowserGrantOpensApprovedApp_thenAppOpensAndButtonsShow() {
+    // given: 비서 대화창(승인 앱 밖)의 글이 읽을 때마다 바뀐다(2026-12-22 버드 #2198·#2204)
+    var pkg = "com.sec.android.app.popupcalculator";
+    var opened = new boolean[1];
+    var reads = new int[1];
+    var phone = phone(7, "").answer("state", params -> opened[0]
+        ? stateIn(pkg, "계산기", button("1", 300))
+        : stateIn("com.nhn.android.search", "네이버", text("답 쓰는 중 " + reads[0]++, 300)))
+        .answer("packages", params -> "[{\"packageName\":\"" + pkg + "\",\"label\":\"계산기\"}]")
+        .answer("app", params -> {
+          opened[0] = true;
+          return "\"ok\"";
+        });
+    var loop = loop(5, 60);
+    var read = loop.scopedDirectStep(7, "web-phone:42", null, null, "screen", "", Set.of(pkg));
+
+    // when
+    var result = loop.scopedDirectStep(7, "web-phone:42", read.screenId(), null, "open_app", pkg, Set.of(pkg));
+
+    // then
+    assertThat(read.outcome()).isEqualTo("OUTSIDE_SCOPE");
+    assertThat(phone.methods()).contains("app");
+    assertThat(result.outcome()).isEqualTo("ACTED");
+    assertThat(result.targets()).extracting(PhoneTaskRunner.TapTarget::label).contains("1");
+  }
+
+  @Test
+  void givenAppOpensSlowlyAndAnotherAssistantReadMeanwhile_whenOpening_thenWaitsForApprovedApp() {
+    // given: 앱이 세 번째 읽기에야 앞에 뜨고, 그 사이 다른 비서가 화면을 읽었다
+    var pkg = "com.sec.android.app.popupcalculator";
+    var after = new int[] {-1};
+    var phone = phone(7, "").answer("state", params -> after[0] >= 0 && after[0]++ >= 2
+        ? stateIn(pkg, "계산기", button("1", 300)) : stateIn("com.nhn.android.search", "네이버", text("대화", 300)))
+        .answer("packages", params -> "[{\"packageName\":\"" + pkg + "\",\"label\":\"계산기\"}]")
+        .answer("app", params -> {
+          after[0] = 0;
+          return "\"ok\"";
+        });
+    var loop = loop(5, 60);
+    var read = loop.scopedDirectStep(7, "web-phone:42", null, null, "screen", "", Set.of(pkg));
+    loop.directStep(7, "muse", null, null, "screen", "", false);
+
+    // when
+    var result = loop.scopedDirectStep(7, "web-phone:42", read.screenId(), null, "open_app", pkg, Set.of(pkg));
+
+    // then
+    assertThat(result.outcome()).isEqualTo("ACTED");
+    assertThat(result.screen().packageName()).isEqualTo(pkg);
+    assertThat(phone.methods().stream().filter("app"::equals)).hasSize(1);
+  }
+
+  @Test
+  void givenScopeHidden_whenExplaining_thenReasonAndNextStepDiffer() {
+    // given / when / then: 막힌 이유마다 다른 안내
+    assertThat(PhoneTaskLoop.outsideScope(false, "screen", "READY")).contains("오류가 아닙니다", "승인된 앱 열기");
+    assertThat(PhoneTaskLoop.outsideScope(false, "open_app", "ACTED")).contains("아직 앞에 보이지");
+    assertThat(PhoneTaskLoop.outsideScope(false, "open_app", "TARGET_UNAVAILABLE")).contains("찾지 못해");
+    assertThat(PhoneTaskLoop.outsideScope(false, "open_app", "STALE")).contains("열지 않았어요");
+    assertThat(PhoneTaskLoop.outsideScope(true, "screen", "READY")).contains("직접 처리");
+  }
+
+  @Test
+  void givenScreenTextKeepsChanging_whenAssistantMoves_thenGlobalActionsRunButTapStaysStale() {
+    // given: 시세처럼 읽을 때마다 글이 바뀌는 화면
+    var reads = new int[1];
+    var phone = phone(7, "").answer("state", params ->
+        stateIn("com.example.stock", "시세", text("현재가 " + reads[0]++, 200), button("차트", 300)));
+    var loop = loop(5, 60);
+
+    // when / then: 앞 화면을 누르지 않는 이동은 실행
+    for (String move : List.of("recents", "split_screen", "quick_settings", "notifications", "home")) {
+      var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+      assertThat(loop.directStep(7, "muse", read.screenId(), null, move, "", false).outcome()).as(move).isEqualTo("ACTED");
+    }
+    assertThat(phone.methods().stream().filter("global"::equals)).hasSize(5);
+    // 단추 누르기는 화면이 달라지면 여전히 누르지 않는다
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var chart = read.targets().stream().filter(t -> t.label().equals("차트")).findFirst().orElseThrow();
+    assertThat(loop.directStep(7, "muse", read.screenId(), chart.node(), "tap", "", false).outcome()).isEqualTo("STALE");
+    assertThat(phone.methods()).doesNotContain("tap");
+  }
+
+  @Test
+  void givenStockOrderButtons_whenAssistantReads_thenOrderButtonsAreNotOffered() {
+    // given
+    phone(7, stateIn("com.example.stock", "현재가", button("차트", 300), button("매수", 900), button("현금매도", 1200)));
+
+    // when
+    var read = loop(5, 60).directStep(7, "muse", null, null, "screen", "", false);
+
+    // then
+    assertThat(read.targets()).extracting(PhoneTaskRunner.TapTarget::label).contains("차트").doesNotContain("매수", "현금매도");
+  }
+
+  @Test
+  void givenLateSuggestionShiftsNumbers_whenTappingSameButton_thenTapsThatButton() {
+    // given: 계산기를 연 뒤 「12+34」 붙여넣기 제안이 늦게 떠서 버튼 번호가 하나씩 밀린다(2026-12-22 버드 실사용)
+    String calculator = "com.sec.android.app.popupcalculator";
+    var chip = new java.util.concurrent.atomic.AtomicBoolean();
+    var phone = phone(7, "").answer("state", params -> chip.get()
+        ? stateIn(calculator, "계산기", button("12+34", 100), button("C", 500), button("7", 800))
+        : stateIn(calculator, "계산기", button("C", 500), button("7", 800)));
+    var loop = loop(5, 60);
+    var packages = java.util.Set.of(calculator);
+    var read = loop.scopedDirectStep(7, "bird", null, null, "screen", "", packages);
+    var clear = read.targets().stream().filter(t -> t.label().equals("C")).findFirst().orElseThrow();
+    chip.set(true);
+
+    // when
+    var tapped = loop.scopedDirectStep(7, "bird", read.screenId(), clear.node(), "tap", "", packages);
+
+    // then: 번호가 아니라 보았던 그 버튼(같은 글·같은 자리)을 한 번 누른다
+    assertThat(tapped.outcome()).isEqualTo("TAPPED");
+    assertThat(phone.methods().stream().filter("tap"::equals)).hasSize(1);
+    var shifted = tapped.targets().stream().filter(t -> t.label().equals("C")).findFirst().orElseThrow();
+    assertThat(shifted.node()).isNotEqualTo(clear.node());
+  }
+
+  @Test
+  void givenLiveQuotesInTitle_whenTappingUnchangedName_thenTapsButOtherTitleStaysStale() {
+    // given: 시세 목록을 모은 글이 제목으로 읽혀 장중에 숫자만 계속 바뀐다(2026-12-22 하나증권 실사용)
+    var title = new java.util.concurrent.atomic.AtomicReference<>("위메이드 38,683 16,620 5 130 0.78% 애플 785 342.40");
+    var phone = phone(7, "").answer("state", params ->
+        stateIn("com.example.stock", "증권", text(title.get(), 60), button("위메이드", 300)));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    int name = read.targets().stream().filter(t -> t.label().equals("위메이드")).findFirst().orElseThrow().node();
+    title.set("위메이드 39,102 16,590 5 160 0.96% 애플 789 342.37");
+
+    // when
+    var tapped = loop.directStep(7, "muse", read.screenId(), name, "tap", "", false);
+
+    // then
+    assertThat(tapped.outcome()).isEqualTo("TAPPED");
+    // 이름이 바뀐 제목, 숫자가 조금 든 제목(1반 → 2반 대화방)은 다른 화면으로 본다
+    for (String[] change : new String[][] {{"위메이드 38,683 16,620 5 130 0.78%", "넷마블 38,683 16,620 5 130 0.78%"}, {"1반", "2반"}}) {
+      title.set(change[0]);
+      var before = loop.directStep(7, "muse", null, null, "screen", "", false);
+      title.set(change[1]);
+      assertThat(loop.directStep(7, "muse", before.screenId(), name, "tap", "", false).outcome()).as(change[1]).isEqualTo("STALE");
+    }
+    assertThat(phone.methods().stream().filter("tap"::equals)).hasSize(1);
+  }
+
+  @Test
+  void givenRotatingWeatherAndAds_whenTappingUnchangedSearch_thenTapsUnlessScreenReallyChanged() {
+    // given: 날씨·광고 글이 제목으로 읽혀 계속 바뀌는 네이버 첫 화면(2026-12-22 폴드6 비교 시험)
+    String weather = "흐림 5.6도 서울 미세 보통 초미세 보통 광고 파인 주얼리 꼬메뜨 샤넬 네이버 버드 등장 친구 초대";
+    var title = new java.util.concurrent.atomic.AtomicReference<>(weather);
+    var gone = new java.util.concurrent.atomic.AtomicBoolean();
+    var phone = phone(7, "").answer("state", params -> gone.get()
+        ? stateIn("com.example.portal", "포털", text(title.get(), 60), button("검색어 입력", 300))
+        : stateIn("com.example.portal", "포털", text(title.get(), 60), button("검색어 입력", 300), button("알림", 400),
+            button("메뉴", 500), button("홈", 600), button("클립", 700), button("마이", 800)));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    int search = read.targets().stream().filter(t -> t.label().equals("검색어 입력")).findFirst().orElseThrow().node();
+    title.set(weather.replace("흐림 5.6도 서울", "맑음 5.7도 강릉"));
+
+    // when
+    var tapped = loop.directStep(7, "muse", read.screenId(), search, "tap", "", false);
+    title.set(weather.replace("흐림 5.6도 서울", "비 3도 춘천"));
+    gone.set(true); // 다른 단추가 대부분 사라짐 = 다른 화면
+    var changed = loop.directStep(7, "muse", tapped.screenId(), search, "tap", "", false);
+
+    // then
+    assertThat(tapped.outcome()).isEqualTo("TAPPED");
+    assertThat(changed.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods().stream().filter("tap"::equals)).hasSize(1);
+  }
+
+  @Test
+  void givenAppNameWithDifferentSpacing_whenOpening_thenFindsTheApp() {
+    // given
+    var phone = phone(7, stateIn("com.example.home", "홈", button("앱", 300)))
+        .answer("packages", params -> "[{\"packageName\":\"com.nhn.android.nmap\",\"label\":\"네이버지도\"},"
+            + "{\"packageName\":\"com.nhn.android.search\",\"label\":\"NAVER\"}]");
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    // when
+    var opened = loop.directStep(7, "muse", read.screenId(), null, "open_app", "네이버 지도", false);
+    // then
+    assertThat(opened.outcome()).isEqualTo("ACTED");
+    assertThat(phone.methods()).contains("app");
+    assertThat(PhoneTaskLoop.appName(" 네이버 지도 ")).isEqualTo(PhoneTaskLoop.appName("네이버지도"));
+    assertThat(PhoneTaskLoop.appName("네이버")).isEqualTo(PhoneTaskLoop.appName("NAVER")).isNotEqualTo(PhoneTaskLoop.appName("네이버지도"));
+    assertThat(PhoneTaskLoop.appName("뮤즈")).isEqualTo(PhoneTaskLoop.appName("Muse"));
+  }
+
+  @Test
+  void givenTwoNamesDifferingOnlyBySpaces_whenOpeningExactName_thenOpensThatOne() {
+    // given
+    var opened = new java.util.ArrayList<String>();
+    phone(7, stateIn("com.example.home", "홈", button("앱", 300)))
+        .answer("packages", params -> "[{\"packageName\":\"com.a.spaced\",\"label\":\"네이버 지도\"},"
+            + "{\"packageName\":\"com.b.joined\",\"label\":\"네이버지도\"}]")
+        .answer("app", params -> {
+          opened.add(params.toString());
+          return "\"ok\"";
+        });
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    // when
+    var result = loop.directStep(7, "muse", read.screenId(), null, "open_app", "네이버지도", false);
+    // then
+    assertThat(result.outcome()).isEqualTo("ACTED");
+    assertThat(opened).singleElement().asString().contains("com.b.joined");
+  }
+
+  @Test
+  void givenButtonMovedOrGone_whenTapping_thenStaysStale() {
+    // given
+    var moved = new java.util.concurrent.atomic.AtomicBoolean();
+    var phone = phone(7, "").answer("state", params -> stateIn("com.example.app", "화면", button("C", moved.get() ? 700 : 500)));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    int node = read.targets().getFirst().node();
+    moved.set(true);
+
+    // when
+    var result = loop.directStep(7, "muse", read.screenId(), node, "tap", "", false);
+
+    // then
+    assertThat(result.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods()).doesNotContain("tap");
+  }
+
+  @Test
+  void givenBrowserGrantAndCalculator_whenTappingFreshNode_thenRealTapWithoutModelOrImage() {
+    var pkg = "com.sec.android.app.popupcalculator";
+    var front = new String[] {stateIn(pkg, "계산기", button("1", 300))};
+    var phone = phone(7, front[0]).answer("state", params -> front[0]).answer("tap", params -> {
+      front[0] = stateIn(pkg, "계산기", text("1", 300), button("2", 600));
+      return "\"ok\"";
+    });
+    var loop = loop(5, 60);
+    var read = loop.scopedDirectStep(7, "web-phone:42", null, null, "screen", "", Set.of(pkg));
+    var tapped = loop.scopedDirectStep(7, "web-phone:42", read.screenId(),
+        read.targets().getFirst().node(), "tap", "", Set.of(pkg));
+    assertThat(tapped.outcome()).isEqualTo("TAPPED");
+    assertThat(tapped.screen().lines()).contains("1");
+    assertThat(tapped.screen().screenshot()).isNull();
+    assertThat(phone.methods()).containsExactly("state", "state", "tap", "state");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenExternalAgentChoosesBack_whenDirectStepRuns_thenOneGlobalCommandAndNoBrain() {
+    // given
+    var phone = phone(7, state("앱", button("검색", 300))).answer("global", params -> "\"ok\"");
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
+
+    // when
+    var result = loop.directStep(7, "gemini", read.screenId(), null, "back", "", false);
+
+    // then
+    assertThat(result.outcome()).isEqualTo("ACTED");
+    assertThat(phone.methods()).containsExactly("state", "state", "global", "state");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenOwnerPausedSharing_whenExternalAgentReads_thenSharePausedAndNothingPressed() {
+    // given: 사용자가 코디 앱 알림에서 화면 공유를 멈췄다
+    var phone = phone(7, state("앱", button("검색", 300))).answer("state", params -> {
+      throw new PhonePortalConnections.Refused("share_paused");
+    });
+    var loop = loop(5, 60);
+
+    // when
+    var result = loop.directStep(7, "gemini", null, null, "screen", "", true);
+
+    // then
+    assertThat(result.outcome()).isEqualTo("SHARE_PAUSED");
+    assertThat(result.screen().summary()).contains("다시 공유");
+    assertThat(result.targets()).isEmpty();
+    assertThat(phone.methods()).containsExactly("state");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenPriorScreenChangesOrGrantDiffers_whenExternalAgentTaps_thenNoTapOrModelCall() {
+    // given
+    var front = new String[] {state("홈", button("검색", 300))};
+    var phone = phone(7, front[0]).answer("state", params -> front[0]);
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
+    int node = read.targets().getFirst().node();
+
+    // when
+    var wrongGrant = loop.directStep(7, "muse", read.screenId(), node, "tap", "", false);
+    var fresh = loop.directStep(7, "gemini", null, null, "screen", "", false);
+    front[0] = state("홈", button("메뉴", 300));
+    var changed = loop.directStep(7, "gemini", fresh.screenId(), node, "tap", "", false);
+
+    // then
+    assertThat(wrongGrant.outcome()).isEqualTo("STALE");
+    assertThat(changed.outcome()).isEqualTo("STALE");
+    assertThat(changed.screen().lines()).contains("[버튼] 메뉴");
+    assertThat(phone.methods()).doesNotContain("tap");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenAgentChoosesASingleEditableField_whenTyping_thenOnlyInputRunsAndNoModel() {
+    // given
+    var search = node("android.widget.EditText", "", "검색어 입력", "", 300, true, true, false);
+    var current = state("검색", search).replace("\"keyboardVisible\":false", "\"keyboardVisible\":true");
+    var phone = phone(7, current).answer("keyboard/input", params -> "\"ok\"");
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
+
+    // when
+    var result = loop.directStep(7, "gemini", read.screenId(), read.targets().getFirst().node(), "type", "날씨", false);
+
+    // then
+    assertThat(result.outcome()).isEqualTo("ACTED");
+    assertThat(phone.methods()).containsExactly("state", "state", "keyboard/input", "state");
+    assertThat(observations).isEmpty();
+  }
+
+  private static String strictState(String app, boolean keyboard, String... fields) {
+    return state(app, fields).replace("\"keyboardVisible\":false", "\"strictInput\":true,\"keyboardVisible\":" + keyboard);
+  }
+
+  private static String focusedComposer(String text) {
+    return node("android.view.View", text, "메시지 보내기", "com.example:id/message_input", 1700, false, false, false)
+        .replace("\"isEditable\":false", "\"isEditable\":false,\"isFocusable\":true,\"supportsSetText\":true,\"isFocused\":true");
+  }
+
+  @Test
+  void givenNonClickableFocusedComposer_whenTypingWithoutNode_thenOnlyInputAndFreshTextAndPicture() {
+    // given: the same accessibility contract in three independent app fixtures, not physical-device validation.
+    for (String app : List.of("피클", "카카오톡", "네이버")) {
+      var start = strictState(app, true, focusedComposer(""), button("전송", 1800));
+      var after = strictState(app, true, focusedComposer("코디 입력 시험"), button("전송", 1800));
+      var current = new String[] {start};
+      var phone = phone(7, start).answer("state", params -> current[0])
+          .answer("keyboard/input_focused", params -> { current[0] = after; return "\"ok\""; });
+      var loop = loop(5, 60);
+      var read = loop.directStep(7, "muse", null, null, "screen", "", true);
+
+      // when
+      var typed = loop.directStep(7, "muse", read.screenId(), null, "type", "코디 입력 시험", true);
+
+      // then
+      assertThat(read.targets()).anyMatch(t -> t.editable() && t.focused() && t.label().equals("메시지 보내기"));
+      assertThat(typed.outcome()).isEqualTo("ACTED");
+      assertThat(typed.screen().lines()).anyMatch(line -> line.contains("코디 입력 시험"));
+      assertThat(typed.screen().screenshot()).isNotNull();
+      assertThat(phone.methods()).contains("keyboard/input_focused").doesNotContain("tap", "button/send_approved", "keyboard/enter");
+    }
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenTitleAndBodyInputs_whenTypingWithNumber_thenTypesOnlyIntoTheFocusedChosenField() {
+    // given: 블로그 글쓰기처럼 입력칸이 둘이고 커서는 제목 칸에 있다
+    var title = focusedComposer("").replace("1700", "300").replace("1800", "400");
+    var body = focusedComposer("").replace("\"isFocused\":true", "\"isFocused\":false");
+    var phone = phone(7, strictState("네이버 블로그", true, title, body));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    int titleNode = read.targets().stream().filter(t -> t.editable() && t.focused()).findFirst().orElseThrow().node();
+    int bodyNode = read.targets().stream().filter(t -> t.editable() && !t.focused()).findFirst().orElseThrow().node();
+
+    // when
+    var wrong = loop.directStep(7, "muse", read.screenId(), bodyNode, "type", "본문", false);
+    boolean typedWrong = phone.methods().contains("keyboard/input_focused");
+    var typed = loop.directStep(7, "muse", wrong.screenId(), titleNode, "type", "제목", false);
+
+    // then
+    assertThat(wrong.outcome()).isEqualTo("node_required");
+    assertThat(typedWrong).isFalse();
+    assertThat(typed.outcome()).isEqualTo("ACTED");
+    assertThat(phone.methods()).contains("keyboard/input_focused").doesNotContain("keyboard/input", "tap");
+  }
+
+  @Test
+  void givenKeyboardRisesAfterRead_whenTyping_thenTypesAndRetriesOnceButOtherRoomStaysStale() {
+    // given: 검색칸을 누른 직후 읽고, 그 사이 키보드만 올라온다(2026-12-22 네이버·네이버지도 실사용)
+    var current = new String[] {strictState("네이버", false, focusedComposer(""))};
+    var tries = new java.util.concurrent.atomic.AtomicInteger();
+    var phone = phone(7, current[0]).answer("state", params -> current[0])
+        .answer("keyboard/input_focused", params -> tries.getAndIncrement() == 0 ? "!no_focused_input" : "\"ok\"");
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    current[0] = strictState("네이버", true, focusedComposer(""));
+
+    // when
+    var typed = loop.directStep(7, "muse", read.screenId(), null, "type", "서울 날씨", false);
+
+    // then: 첫 거절 뒤 한 번만 더 보낸다
+    assertThat(typed.outcome()).isEqualTo("ACTED");
+    assertThat(tries.get()).isEqualTo(2);
+    // 키보드가 올라오는 사이 다른 대화방으로 바뀌었으면 넣지 않는다
+    current[0] = strictState("네이버", false, text("김 선생님", 60), focusedComposer(""));
+    var room = loop.directStep(7, "muse", null, null, "screen", "", false);
+    current[0] = strictState("네이버", true, text("박 선생님", 60), focusedComposer(""));
+    assertThat(loop.directStep(7, "muse", room.screenId(), null, "type", "안녕", false).outcome()).isEqualTo("STALE");
+    assertThat(tries.get()).isEqualTo(2);
+    assertThat(phone.methods()).doesNotContain("tap", "keyboard/enter");
+  }
+
+  @Test
+  void givenGeminiHomeStillSettling_whenTypingOnce_thenSameFieldIsFoundButChangedDraftStaysStale() {
+    // given: 읽은 뒤 단추가 늦게 뜨고 안내 글이 바뀌어 번호가 밀린다(2026-12-23 제미나이 첫 화면). 읽을 때는 같은 칸이 두 번 잡혔다
+    var first = strictState("Google", true, text("사이드바 열기", 60), focusedComposer(""), focusedComposer(""));
+    var later = strictState("Google", true, text("사이드바 열기", 60), button("태스크", 1500),
+        focusedComposer("").replace("메시지 보내기", "더 많은 기능을 보려면 @을 입력하세요."));
+    var written = strictState("Google", true, text("사이드바 열기", 60), button("태스크", 1500), focusedComposer("사람이 쓴 글"));
+    var current = new String[] {first};
+    var phone = phone(7, first).answer("state", params -> current[0]).answer("keyboard/input_focused", params -> "\"ok\"");
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    int seen = read.targets().stream().filter(t -> t.editable()).findFirst().orElseThrow().node();
+    current[0] = later;
+
+    // when
+    var typed = loop.directStep(7, "muse", read.screenId(), seen, "type", "길 찾아 줘", false);
+    long sent = phone.methods().stream().filter("keyboard/input_focused"::equals).count();
+    current[0] = written;
+    var overwritten = loop.directStep(7, "muse", typed.screenId(),
+        typed.targets().stream().filter(t -> t.editable()).findFirst().orElseThrow().node(), "type", "다른 글", false);
+
+    // then: 그 사이 사람이 글을 썼으면 덮어쓰지 않는다
+    assertThat(typed.outcome()).isEqualTo("ACTED");
+    assertThat(sent).isEqualTo(1);
+    assertThat(overwritten.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods().stream().filter("keyboard/input_focused"::equals).count()).isEqualTo(1);
+  }
+
+  @Test
+  void givenWrittenField_whenTypingEmptyText_thenPhoneClearsTheField() {
+    // given
+    var current = new String[] {strictState("Google", true, focusedComposer("잘못 쓴 글"))};
+    var sent = new java.util.ArrayList<String>();
+    phone(7, current[0]).answer("state", params -> current[0]).answer("keyboard/input_focused", params -> {
+      sent.add(params.path("base64_text").asText("없음") + params.path("clear").asBoolean());
+      current[0] = strictState("Google", true, focusedComposer(""));
+      return "\"ok\"";
+    });
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+
+    // when
+    var cleared = loop.directStep(7, "muse", read.screenId(), null, "type", "", false);
+
+    // then
+    assertThat(cleared.outcome()).isEqualTo("ACTED");
+    assertThat(sent).containsExactly("true");
+    assertThat(cleared.screen().lines()).noneMatch(line -> line.contains("잘못 쓴 글"));
+  }
+
+  @Test
+  void givenRiskScreen_whenActing_thenStopsUntilUserConfirmsOnPhoneAndNewRiskStopsAgain() {
+    // given
+    var notices = new java.util.concurrent.atomic.AtomicInteger();
+    var pressed = new java.util.concurrent.atomic.AtomicBoolean();
+    String code = text("방금 받은 인증번호 6자리 알려주세요", 600);
+    var state = new String[] {strictState("메시지", true, text("모르는 번호", 60), code, focusedComposer(""))};
+    phone(7, state[0]).answer("state", params -> state[0])
+        .answer("codi/risk", params -> { notices.incrementAndGet(); return "\"ok\""; })
+        .answer("codi/risk_allowed", params -> pressed.get() ? "\"allowed\"" : "\"waiting\"");
+    var loop = loop(5, 60);
+    // when
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var stopped = loop.directStep(7, "muse", read.screenId(), null, "type", "안녕", false);
+    var alone = loop.directStep(7, "muse", stopped.screenId(), null, "risk_continue", "", false);
+    pressed.set(true);
+    var agreed = loop.directStep(7, "muse", alone.screenId(), null, "risk_continue", "", false);
+    var done = loop.directStep(7, "muse", agreed.screenId(), null, "type", "안녕", false);
+    state[0] = strictState("메시지", true, text("모르는 번호", 60), code, text("안전계좌로 송금해 주세요", 800), focusedComposer(""));
+    var next = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var again = loop.directStep(7, "muse", next.screenId(), null, "type", "안녕", false);
+    // then
+    assertThat(read.risk()).isEqualTo(PhoneRisk.Kind.SECRET_CODE);
+    assertThat(stopped.outcome()).isEqualTo("RISK_SCREEN");
+    assertThat(alone.outcome()).isEqualTo("RISK_WAITING");
+    assertThat(agreed.outcome()).isEqualTo("RISK_ACCEPTED");
+    assertThat(done.outcome()).isEqualTo("ACTED");
+    assertThat(next.risk()).isEqualTo(PhoneRisk.Kind.IMPERSONATION);
+    assertThat(again.outcome()).isEqualTo("RISK_SCREEN");
+    assertThat(notices.get()).isEqualTo(3); // 처음, 확인 전에 다시, 새 위험
+  }
+
+  @Test
+  void givenRiskScreenAndOldApp_whenLeaving_thenHomeStillWorks() {
+    // given: 옛 앱은 경고 명령을 모른다
+    String state = strictState("메시지", false, text("모르는 번호", 60), text("방금 받은 인증번호 6자리 알려주세요", 600));
+    phone(7, state).answer("state", params -> state).answer("codi/risk", params -> "!unknown_method codi/risk");
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    // when
+    var home = loop.directStep(7, "muse", read.screenId(), null, "home", "", false);
+    // then
+    assertThat(read.outcome()).isEqualTo("READY");
+    assertThat(home.outcome()).isEqualTo("ACTED");
+  }
+
+  @Test
+  void givenRoomChangesAfterRefusedInput_whenTyping_thenDoesNotTypeAgain() {
+    // given: 첫 입력이 거절된 사이 다른 대화방으로 바뀐다
+    var current = new String[] {strictState("카카오톡", true, text("김 선생님", 60), focusedComposer(""))};
+    var tries = new java.util.concurrent.atomic.AtomicInteger();
+    phone(7, current[0]).answer("state", params -> current[0]).answer("keyboard/input_focused", params -> {
+      tries.incrementAndGet();
+      current[0] = strictState("카카오톡", true, text("박 선생님", 60), focusedComposer(""));
+      return "!no_focused_input";
+    });
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    // when
+    var result = loop.directStep(7, "muse", read.screenId(), null, "type", "안녕", false);
+    // then
+    assertThat(result.outcome()).isEqualTo("no_focused_input");
+    assertThat(tries.get()).isEqualTo(1);
+  }
+
+  @Test
+  void givenAmbiguousOrUnfocusedInput_whenTyping_thenReturnsSpecificReasonAndDoesNotType() {
+    // given / when / then
+    var loop = loop(5, 60);
+    var field = focusedComposer("");
+    var cases = Map.of("node_required", strictState("피클", true, field, field.replace("1700", "1500").replace("1800", "1600")),
+        "no_focused_input", strictState("피클", true, field.replace("\"isFocused\":true", "\"isFocused\":false")),
+        "keyboard_not_open", strictState("피클", false, field));
+    for (var entry : cases.entrySet()) {
+      var phone = phone(7, entry.getValue());
+      var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+      assertThat(loop.directStep(7, "muse", read.screenId(), null, "type", "시험", false).outcome()).isEqualTo(entry.getKey());
+      assertThat(phone.methods()).doesNotContain("keyboard/input", "keyboard/input_focused", "tap");
+    }
+  }
+
+  @Test
+  void givenGeminiInputHints_whenAgentTapsSend_thenRecognizedAsComposer() {
+    // given: 제미나이 입력칸 안내 글(2026-12-22 폴드6, 에이전트·태스크)
+    for (String hint : List.of("Gemini에게 물어보세요", "태스크를 설명하세요")) {
+      var state = strictState("Gemini", true, focusedComposer("코디 입력 시험").replace("메시지 보내기", hint).replace("message_input", "input"), button("보내기", 1800));
+      assertThat(state).contains(hint);
+      var phone = phone(7, state);
+      var loop = loop(5, 60);
+      var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+      var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::send).findFirst().orElseThrow();
+      // when
+      var sent = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+      // then
+      assertThat(sent.outcome()).as(hint).isEqualTo("TAPPED");
+      assertThat(phone.methods()).contains("button/send_approved");
+    }
+  }
+
+  @Test
+  void givenComposerWithoutHint_whenAgentTapsSend_thenOnlyKnownAssistantAppSends() {
+    // given: 제미나이 채팅 화면은 글이 들어 있으면 안내 글이 없다
+    // 마이크 단추가 없는 칸(의견 쓰기 등)이나 비서가 아닌 앱은 사람이 누른다.
+    for (var entry : Map.of("Gemini", "마이크", "Gemini 의견", "닫기", "쇼핑", "마이크").entrySet()) {
+      String app = entry.getKey();
+      var state = strictState(app, true, focusedComposer("코디 입력 시험").replace("메시지 보내기", "").replace("message_input", "input"),
+          button(entry.getValue(), 1600), button("보내기", 1800));
+      var phone = phone(7, state);
+      var loop = loop(5, 60);
+      var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+      var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::send).findFirst().orElseThrow();
+      // when
+      var sent = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+      // then
+      assertThat(sent.outcome()).as(app).isEqualTo("Gemini".equals(app) ? "TAPPED" : "HUMAN_REQUIRED");
+    }
+  }
+
+  @Test
+  void givenSendButton_whenAgentTaps_thenSendsOnceWithoutCard() {
+    // given
+    var state = strictState("피클", true, focusedComposer("코디 입력 시험"), button("메시지 보내기", 1800));
+    var phone = phone(7, state);
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::send).findFirst().orElseThrow();
+
+    // when: 같은 화면 번호로 두 번 누른다
+    var sent = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+    var again = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+
+    // then
+    assertThat(sent.outcome()).isEqualTo("TAPPED");
+    assertThat(again.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods().stream().filter("button/send_approved"::equals)).hasSize(1);
+    assertThat(phone.methods()).doesNotContain("tap");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenChangedDraft_whenAgentTapsSend_thenNeverSends() {
+    // given
+    var screen = new String[] {strictState("피클", true, focusedComposer("원래 글"), button("전송", 1800))};
+    var phone = phone(7, screen[0]).answer("state", params -> screen[0]);
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::send).findFirst().orElseThrow();
+    screen[0] = strictState("피클", true, focusedComposer("변경된 글"), button("전송", 1800));
+
+    // when
+    var result = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+
+    // then
+    assertThat(result.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods()).doesNotContain("tap", "button/send_approved");
+  }
+
+  @Test
+  void givenChatRoomChanged_whenAgentTapsSend_thenNeverSends() {
+    // given: 숫자만 다른 방 제목(시세 화면에서는 같은 화면으로 보는 차이)
+    var screen = new String[] {strictState("카카오톡", true, node("android.widget.TextView", "상담방 1 2 3 4 5", "", "", 60, false, false, false), focusedComposer("같은 글"), button("전송", 1800))};
+    var phone = phone(7, screen[0]).answer("state", params -> screen[0]);
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+    var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::send).findFirst().orElseThrow();
+    screen[0] = strictState("카카오톡", true, node("android.widget.TextView", "상담방 1 2 3 4 6", "", "", 60, false, false, false), focusedComposer("같은 글"), button("전송", 1800));
+
+    // when
+    var result = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+
+    // then
+    assertThat(result.outcome()).isEqualTo("STALE");
+    assertThat(phone.methods()).doesNotContain("tap", "button/send_approved");
+  }
+
+  @Test
+  void givenBankScreenOrEmptyDraft_whenAgentTapsSend_thenHumanPresses() {
+    for (String state : new String[] {
+        strictState("은행 이체", true, focusedComposer("메모"), button("전송", 1800)),
+        strictState("피클", true, focusedComposer(""), button("전송", 1800))}) {
+      // given
+      var phone = phone(7, state);
+      var loop = loop(5, 60);
+      var read = loop.directStep(7, "muse", null, null, "screen", "", false);
+      var send = read.targets().stream().filter(PhoneTaskRunner.TapTarget::send).findFirst().orElseThrow();
+
+      // when
+      var result = loop.directStep(7, "muse", read.screenId(), send.node(), "tap", "", false);
+
+      // then
+      assertThat(result.outcome()).isEqualTo("HUMAN_REQUIRED");
+      assertThat(phone.methods()).doesNotContain("tap", "button/send_approved");
+    }
+  }
+
+  @Test
+  void givenFreshPicture_whenFocusingSpot_thenOnlyVerifiedInputFocusCommand() {
+    // given
+    var phone = phone(7, strictState("피클", false, button("전송", 1800)));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "muse", null, null, "screen", "", true);
+
+    // when
+    var step = loop.directStep(7, "muse", read.screenId(), null, "focus_spot", "300,700", false);
+
+    // then
+    assertThat(step.outcome()).isEqualTo("ACTED");
+    assertThat(phone.methods()).contains("keyboard/focus_at").doesNotContain("tap", "button/send_approved");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
+  void givenSensitiveButton_whenDirectStepTargetsIt_thenHumanRequiredWithoutTapOrModelCall() {
+    // given
+    var phone = phone(7, state("앱", button("결제", 300)));
+    var loop = loop(5, 60);
+    var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
+
+    // when
+    var result = loop.directStep(7, "gemini", read.screenId(), 1, "tap", "", false);
+
+    // then
+    assertThat(read.targets()).isEmpty();
+    assertThat(result.outcome()).isEqualTo("HUMAN_REQUIRED");
+    assertThat(phone.methods()).containsExactly("state", "state");
+    assertThat(observations).isEmpty();
+  }
+
+  @Test
   void givenHelperConnected_whenReadingScreen_thenTextAndMaskedPhotoWithoutTapsOrStoredScreens() {
     // given
     var phone = phone(7, stateIn("com.kakao.talk", "카카오톡", text("엄마", 120), text("오늘 7시에 와", 600),
@@ -2541,5 +3369,46 @@ class PhoneTaskLoopTest {
     // then
     assertThat(inChat).isEqualTo(task);
     assertThat(inTask).isNull();
+  }
+
+  @Test
+  void givenBrainNotesText_whenLaterSteps_thenNoteStaysUntilTaskEnds() {
+    // given: 적은 뒤 다시 보기 두 번, 그다음 새 작업
+    phone(7, state("메모", text("우유 2개, 달걀 30구", 200)));
+    moves.add(move("phone_note", "name", "장보기", "text", "우유 2개, 달걀 30구"));
+    moves.add(move("phone_screen"));
+    moves.add(move("phone_done", "result", "완료"));
+    moves.add(move("phone_done", "result", "완료"));
+    var loop = loop(5, 60);
+    // when
+    var first = loop.run(7, "장보기 메모를 쇼핑 앱에 옮겨 줘");
+    var second = loop.run(7, "메모 앱 열어 줘");
+    // then
+    assertThat(first.status()).isEqualTo(Status.DONE);
+    assertThat(second.status()).isEqualTo(Status.DONE);
+    assertThat(observations.get(0)).doesNotContain("\"notes\"");
+    assertThat(observations.get(1)).contains("\"notes\":{\"장보기\":\"우유 2개, 달걀 30구\"}", "메모했음: 장보기");
+    assertThat(observations.get(2)).contains("\"notes\":{\"장보기\":\"우유 2개, 달걀 30구\"}");
+    assertThat(observations.get(3)).doesNotContain("\"notes\"");
+  }
+
+  @Test
+  void givenNoteLimits_whenNoting_thenSameNameReplacesAndOverflowIsTold() {
+    // given
+    var notes = new java.util.LinkedHashMap<String, String>();
+    // when
+    for (int i = 0; i < PhoneTaskLoop.NOTES_MAX; i++) PhoneTaskLoop.note(notes, "메모" + i, "글");
+    String over = PhoneTaskLoop.note(notes, "하나 더", "글");
+    String replaced = PhoneTaskLoop.note(notes, "메모0", "바뀐 글");
+    String longText = PhoneTaskLoop.note(notes, "메모1", "가".repeat(PhoneTaskLoop.NOTE_LIMIT + 1));
+    String empty = PhoneTaskLoop.note(notes, " ", "글");
+    String longName = PhoneTaskLoop.note(notes, "가".repeat(41), "글");
+    // then
+    assertThat(over).contains("더 적지 못했음");
+    assertThat(notes).hasSize(PhoneTaskLoop.NOTES_MAX).doesNotContainKey("하나 더").containsEntry("메모0", "바뀐 글");
+    assertThat(replaced).isEqualTo("메모했음: 메모0");
+    assertThat(longText).contains("나머지는 다른 이름으로");
+    assertThat(empty).contains("적지 않았음");
+    assertThat(longName).contains("짧은 이름으로");
   }
 }

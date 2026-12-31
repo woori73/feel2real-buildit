@@ -74,6 +74,8 @@ body:has(.run-head) .tp-nav { position: static; }
 body:has(.run-head) .run-head { top: 0; }
 .run-head .wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .timer { font-weight: 800; font-size: 18px; color: var(--navy); font-variant-numeric: tabular-nums; }
+.rec-on { background: var(--bad); border-color: var(--bad); color: #fff; font-size: 16px; padding: 12px 18px; }
+.open-jump { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; }
 .timer.low { color: var(--bad); }
 .sec-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .sec-tab { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13.5px; cursor: pointer; }
@@ -93,6 +95,7 @@ body:has(.run-head) .run-head { top: 0; }
 .chip.used { opacity: .35; cursor: default; }
 .sentence-box { min-height: 46px; border: 2px dashed var(--line); border-radius: 10px; padding: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
 .sentence-box .chip { background: var(--accent-2); border-color: var(--accent); color: var(--accent); }
+.ctw-input { width: 100%; max-width: 260px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 17px; letter-spacing: 1px; background: #fff; }
 textarea.answer { width: 100%; min-height: 140px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: inherit; font-size: 15px; }
 .audio-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
 .saved-note { font-size: 12.5px; color: var(--muted); }
@@ -161,6 +164,7 @@ table.tp td { padding: 10px 14px; border-top: 1px solid var(--line); }
   .grid { grid-template-columns: 1fr; margin-top: -20px; }
   .fact-grid { grid-template-columns: repeat(2, 1fr); }
   .tp-auth { width: 100%; justify-content: flex-end; }
+  .tp-nav { position: static; } /* 휴대폰에서는 여러 줄 메뉴가 화면을 가리지 않게 함께 올라간다. */
   .exam-card { flex-direction: column; align-items: flex-start; }
   .tp-menu a { padding: 6px 10px; }
   .stat { min-width: 110px; }
@@ -201,3 +205,21 @@ table.tp td { padding: 10px 14px; border-top: 1px solid var(--line); }
   .review-item { padding: 14px; }
   .modal-card { padding: 20px; }
 }
+/* 복습 화면: 틀린 문항에서 내가 고른 보기가 왜 틀렸는지 */
+.rv-picked { margin: 10px 0 0; padding: 10px 12px; border-left: 4px solid #c0392b; background: #fdf1f0; border-radius: 6px; font-size: 14px; line-height: 1.55; }
+.rv-picked strong { display: block; color: #a93226; margin-bottom: 2px; }
+
+/* 말하기·쓰기 예상 점수와 첨삭 */
+.ai-score { margin-top: 12px; padding: 14px 16px; border: 1px solid #cfe0f1; border-radius: 12px; background: #f6faff; font-size: 15px; line-height: 1.6; }
+.ai-score.is-wait { color: #40566d; }
+.ai-score p { margin: 4px 0; }
+.ai-score h4 { margin: 12px 0 2px; font-size: 14px; color: #40566d; }
+.ai-score ul { margin: 0; padding-left: 18px; }
+.ai-score li { margin: 6px 0; overflow-wrap: anywhere; }
+.ai-score li span { display: block; color: #40566d; font-size: 14px; }
+.ai-score del { color: #a3281e; }
+.ai-score ins { color: #14613a; font-weight: 700; text-decoration: none; }
+.ai-score textarea.answer { margin: 10px 0 8px; }
+.ai-score [data-rewrite] { margin-top: 10px; }
+.ai-score .ai-head b { font-size: 28px; color: #17477a; }
+.ai-score .ai-note { margin-top: 10px; font-size: 13px; color: #5b6b7d; }

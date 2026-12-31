@@ -44,3 +44,12 @@ test('given 동영상 고르기 창으로 잠깐 나감 when 숨김·보임 then
   assert.equal(leaving, 'keep');
   assert.equal(returning, 'keep');
 });
+
+const { codiAccount } = require('../../main/resources/static/js/codi_chat.js');
+
+test('given 일반 회원 when 서버가 회원 화면으로 열었을 때만 then 코디 계정으로 본다', () => {
+  // given / when / then
+  assert.equal(codiAccount('TUTOR', false), true);
+  assert.equal(codiAccount('STUDENT', true), true);
+  assert.equal(codiAccount('STUDENT', false), false);
+});

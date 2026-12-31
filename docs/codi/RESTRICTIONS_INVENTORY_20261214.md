@@ -30,7 +30,7 @@
 |---:|---|---|---|
 | B1 | `domain/mcp/McpController.java:37` (`McpRequestIdentity.resolve`) | MCP 호출마다 OAuth 연결·코디 턴 열쇠로 신원 확인 | 로그인한 본인만 자기 자료에 닿게 하는 인증(정보통신망법 접근통제). |
 | B2 | `domain/mcp/CodiAgentMcp.java:525` (`invalid_owner`), `domain/coordinator/CoordinatorService.java:1561` (`allowedBusiness`) | 턴 열쇠의 원장·학원과 다르면 거절, 사업체는 연결된 것만 | 학원 분리: 원장은 자기 학원 자료만 본다(개인정보보호법 제29조 안전조치). |
-| B3 | `domain/mcp/CodiAgentMcp.java:758` (`connectorGate`), `domain/unifiedassistant/CodiPhoneAction.java:299` (`needsApproval`), `domain/phoneportal/PhoneSafety.java:23` (`FINAL_ACTION`) | 기록·저장은 승인 카드(`f2r_confirm`), 카톡·외부 비서 보내기는 기기에서 승인, 휴대폰의 결제·송금·삭제·전송·로그인 단추는 사람이 누름 | 되돌릴 수 없는 일(결제·송금·삭제·발송)은 본인 의사 확인이 필요하다(전자금융거래법·팩트 인증 원칙). |
+| B3 | `domain/unifiedassistant/CodiPhoneAction.java:299` (`needsApproval`), `domain/phoneportal/PhoneSafety.java:23` (`FINAL_ACTION`) | 코디 대화의 기록·저장은 승인 카드, 외부 연결(Claude 앱 등)은 대화 동의(`f2r_confirm`, 2026-12-24 원장 지시로 카드 관문 `connectorGate` 삭제), 카톡·외부 비서 보내기는 기기에서 승인, 휴대폰의 결제·송금·삭제·전송·로그인 단추는 사람이 누름 | 되돌릴 수 없는 일(결제·송금·삭제·발송)은 본인 의사 확인이 필요하다(전자금융거래법·팩트 인증 원칙). |
 | B4 | `domain/phoneportal/PhoneSafety.java:35` (`SECRET_FIELD`), `domain/mcp/McpServerGuide.java:19`(계좌·비밀번호는 대화에서 받지 않음), `domain/mcp/McpGateway.java:386`(LG 열쇠) | 비밀번호·인증번호·카드번호·API 키는 코디·모델·MCP 인자로 오가지 않음 | 비밀값 유출 방지(전자금융거래법 접근매체 보호, CLAUDE.md 금고 원칙). |
 | B5 | `domain/unifiedassistant/CodiChatPrivacy.java:14` (`MOBILE`), `domain/unifiedassistant/CodiPhoneAction.java:340`·`509` (`PHONE`·`noContacts`), `McpServerGuide.java:19`(학부모 연락처 요구 금지) | 휴대폰 번호·학부모 연락처는 AI를 거치지 않음 | 학부모 연락처는 제3자 개인정보라 AI 공급자로 넘기면 국외 이전·제3자 제공이 된다(개인정보보호법 제17·28조의8). |
 | B6 | `domain/studentapp/codi/StudentCodiService.java:217`, `StudentCodiPrompt.java:61`, `CodiStudentModels`(학생 본인 자료만 읽는 도구) | 만 14세 미만은 보호자 동의 뒤 시작, 다른 학생 이야기·전화번호·주소 묻지 않음, 학생 코디에는 원장 F2R 도구가 붙지 않음 | 아동 개인정보(개인정보보호법 제22조의2 법정대리인 동의)와 다른 학생 정보 보호. |
@@ -48,7 +48,7 @@
 
 | # | 위치 | 지금 값 | 왜 이번에 안 바꿨나 |
 |---:|---|---|---|
-| C1 | `application.yaml` `buildit.student-codi.daily-limit`·`monthly-cost-cap-krw` | 학생 하루 30회, 학원 월 130,000원 | 원장 확정(2026-12-13) 무료 파일럿 비용 상한. 올리려면 원장 결정. |
+| C1 | `application.yaml` `buildit.student-codi.daily-limit`·`monthly-cost-cap-krw` | 학생 하루 50회(2026-12-24 원장 확정, 그 전 30회), 학원 월 130,000원 | 원장 확정(2026-12-13) 무료 파일럿 비용 상한. 올리려면 원장 결정. |
 | C2 | `application.yaml` `codi.lecture.default-monthly-minute-limit` | 인강 월 60분 | 요금제·GPU 비용 결정. |
 | C3 | `domain/unifiedassistant/CodiAgentConversation.java:336` | 원장 코디 턴 사용자당 분당 30회 | PR #1812가 같은 파일을 고치는 중. 머지 뒤 `McpRateLimit.PER_GRANT` 수준으로 올리기 권장. |
 | C4 | `domain/mcp/McpGateway.java:1451`, `admissions_search` 설명·안내문의 입시 답변 규칙 | 30회/분, 「근거로만 답·합격 가능성 판단 안 함」 | 입시 도구는 `feat/mcp-newstart-read-1214`가 맡는다. |
@@ -66,6 +66,6 @@
 
 ## 원장 결정 (2026-12-14)
 
-- 비용 숫자(학생 코디 하루 30회, 학원 월 비용 상한, 인강 월 60분)는 원칙이므로 유지한다.
+- 비용 숫자(학생 코디 하루 50회, 학원 월 비용 상한, 인강 월 60분)는 원칙이므로 유지한다.
 - 학원 간 분리는 원칙이므로 유지한다. 다른 학원 정보를 보면 안 된다.
 - 원장(TUTOR)은 코디로 자기 학원 관리를 전부 한다(「원장이 코디로 자기 학원 관리를 해야지」). C절의 원장 역할 막힌 기능은 #1819에서 자기 학원 한정으로 연다.

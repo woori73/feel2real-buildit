@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>F2R 코디</title>
+  <!-- 재원생 파일럿(2026-12-26). 학생 앱(/student). 디지털 모의고사와 주소·설치·로그인이 따로다. 초대 링크(/s/…)로 들어온 학생의 첫 화면. 데이터는 /api/naesintest/app/codi/** 가 학생 본인 것만 준다. -->
+  <link rel="manifest" href="/manifest-student.json">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="학원 코디">
+  <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261229-today">
+  <script defer src="/js/pwa.js"></script>
+  <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
+    integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1-em-1"></script>
+  <script defer src="/js/student_member.js?v=2"></script>
+  <script defer src="/js/student_mirror.js?v=1"></script>
+  <script defer src="/js/student_codi.js?v=20261229-today"></script>
+  <script type="module" src="/js/student_share.js?v=1"></script>
+  <link rel="stylesheet" href="/css/app_ad.css?v=2">
+  <script defer src="/js/app_ad.js?v=2"></script>
+  <link rel="stylesheet" href="/css/codi_season.css?v=1">
+  <script defer src="/js/codi_season.js?v=2"></script>
+</head>
+<body class="na-body" th:data-kakao-key="${kakaoKey}">
+<header class="na-top sc-top">
+  <span class="sc-brand"><img class="sc-avatar" src="/img/agents/codi/idle.webp" alt="코디" width="44" height="44"><img class="sc-logo" src="/img/F2R_logo_pure.svg" alt="F2R" width="20" height="20"></span>
+  <div><h1>F2R 학원 전용 코디</h1><p id="scHello">나만의 공부 비서</p></div>
+  <a class="sc-update" id="scTeacherBack" href="/teacher?app=1" hidden>원장용으로</a>
+  <button type="button" class="sc-update" id="scUpdate" hidden>새 버전 · 업데이트</button>
+</header>
+<main class="na-main sc-main">
+  <div class="sc-status" id="scStatus" role="status" aria-live="polite" hidden>
+    <span id="scStatusText"></span>
+    <button type="button" class="na-btn is-line sc-small" id="scRetry" hidden>다시 시도</button>
+    <a class="na-btn sc-small" id="scCharge" href="/points" hidden>포인트 충전</a>
+  </div>
+
+  <section class="na-card" id="scInstall" hidden aria-labelledby="scInstallTitle">
+    <h2 id="scInstallTitle"><img src="/img/pwa/codi-180.png" alt="" width="40" height="40" style="border-radius:10px;vertical-align:middle;margin-right:8px">코디 앱 설치</h2>
+    <p id="scInstallText" role="status"></p>
+    <button type="button" class="na-btn sc-wide" id="scInstallBtn" hidden>설치</button>
+  </section>
+
+  <!-- 회원용 학생 앱: 학원 링크 없이 들어온 사람. 홈페이지에 로그인했으면 학교·학년만 확인하고 시작한다. -->
+  <section class="na-card" id="smStart" hidden aria-labelledby="smStartTitle">
+    <h2 id="smStartTitle">F2R 코디</h2>
+    <p>모르는 문제를 찍으면 코디가 풀어 줘. 코디 대화는 하루에 10번까지 무료야.</p>
+    <p>우리 학교 예상문제는 포인트로 만들어 줘. 40문항 6,000포인트, 80문항 10,000포인트.</p>
+    <div id="smLogin">
+      <a class="na-btn sc-wide" href="/?login=required&amp;returnUrl=%2Fstudent">로그인하고 시작하기</a>
+    </div>
+    <form class="sm-form" id="smStartForm" hidden>
+      <div class="sm-pair">
+        <label>학교<input id="smSchool" maxlength="30" required placeholder="○○고"></label>
+        <label>학년<select id="smGrade" required></select></label>
+      </div>
+      <button type="submit" class="na-btn sc-wide" id="smStartBtn">시작하기</button>
+      <p class="na-muted" id="smStartState" role="status"></p>
+    </form>
+  </section>
+
+  <!-- 처음: 동의(만 14세 미만은 보호자). 보호자 연락처는 받지 않는다. -->
+  <section class="na-card" id="scConsent" hidden aria-labelledby="scConsentTitle">
+    <h2 id="scConsentTitle"><span class="only-academy not-connected">F2R 학원 전용 코디</span><span class="only-member also-connected">F2R 코디</span> 시작하기</h2>
+    <p>모르는 문제(학교 시험·수능·모의고사)를 찍으면 풀어 주고, 시험까지 남은 날과 오늘 할 공부를 먼저 알려 줘요. <span class="only-academy not-connected">학원 재원생은 무료예요.</span><span class="only-member also-connected">코디 대화는 하루에 10번까지 무료이고, 그 뒤에는 한 번에 10포인트예요. 사진 풀이와 어려운 질문은 50포인트예요. 비슷한 문제 만들기(100포인트)와 우리 학교 예상문제(6,000포인트부터)는 무료 횟수와 따로예요.</span></p>
+    <p class="sc-notice">질문·사진·말한 소리는 외부 AI가 처리합니다. 말한 소리는 F2R에 저장하지 않습니다.</p>
+    <p class="sc-notice" id="scUsageNotice"></p>
+    <fieldset class="sc-age">
+      <legend>나이를 골라 줘</legend>
+      <label><input type="radio" name="scAge" value="14plus"> 만 14세 이상</label>
+      <label><input type="radio" name="scAge" value="under14"> 만 14세 미만</label>
+    </fieldset>
+    <label class="sc-guardian" id="scGuardianRow" hidden>
+      <input type="checkbox" id="scGuardian">
+      <span class="only-member">(보호자) 학생의 코디 사용과, 서비스 개선을 위한 익명 사용 기록 수집에 동의합니다. 앱에 적은 개선 의견이 이름 가운데를 가리고 F2R 회의방에 올라가는 것에도 동의합니다.</span>
+      <span class="only-academy">(보호자) 학생의 코디 사용과, 서비스 개선을 위한 익명 사용 기록 수집에 동의합니다. 학생이 「학교 자료 올리기」·「수행평가 도움」으로 보낸 사진과 도움 기록은 학원에 보관되어 원장·선생님이 수업 자료로 쓰는 것과, 앱에 적은 개선 의견이 이름 가운데를 가리고 학원 회의방에 올라가 원장과 AI 비서들이 보는 것에도 동의합니다. 연락처는 받지 않아요.</span>
+    </label>
+    <button type="button" class="na-btn sc-wide" id="scConsentBtn">시작하기</button>
+    <p class="only-academy"><a href="/naesintest/app?exams=1">시험만 보기</a></p>
+  </section>
+
+  <section id="scHome" data-on="home" hidden>
+    <!-- 지금 할 것 하나(원장 지시 2026-12-24 「기능은 숨겨 놓고 필요할 때만」). 어느 칸을 보일지는 SC.nowQueue가 정하고, 나머지는 「다음」으로 넘긴다. -->
+    <section id="scNow" data-tab="home" aria-label="지금 할 것">
+      <div class="na-card" data-now="order" hidden>
+        <p class="na-muted">예상문제</p>
+        <p class="sc-now-main">우리 학교 예상문제가 왔어</p>
+        <div class="sc-now-acts"><button type="button" class="na-btn" data-go="order">받으러 가기</button></div>
+      </div>
+      <div class="na-card" data-now="letter" hidden>
+        <p class="na-muted">선생님</p>
+        <p class="sc-now-main" id="scLetterNew"></p>
+        <div class="sc-now-acts">
+          <button type="button" class="na-btn" id="scLetterReply">답하기</button>
+          <button type="button" class="na-btn is-line" id="scLetterSeen">확인</button>
+        </div>
+      </div>
+      <div class="na-card" id="scAttendance" data-now="attendance" hidden>
+        <div class="sc-now-acts">
+          <button type="button" class="na-btn" data-attendance="CHECK_IN">등원</button>
+          <button type="button" class="na-btn" data-attendance="CHECK_OUT">하원</button>
+        </div>
+      </div>
+      <div class="na-card" data-now="daylog" hidden>
+        <p class="sc-now-main">오늘 배운 것 정리할까?</p>
+        <div class="sc-now-acts"><button type="button" class="na-btn" data-go="daylog">정리하기</button></div>
+      </div>
+      <div class="na-card" id="scHomework" data-now="homework" hidden>
+        <p class="sc-now-kind"><b>숙제</b><span>다음 수업까지</span></p>
+        <p class="sc-now-main" id="scHomeworkText"></p>
+        <p class="sc-now-meta" id="scHomeworkWhen"></p>
+        <div class="sc-now-acts"><button type="button" class="na-btn" id="scHomeworkDone">다 했어</button></div>
+        <div class="sc-now-acts sc-now-more">
+          <button type="button" class="na-btn is-line" id="scHomeworkStuck">막힌 문제 찍기</button>
+          <button type="button" class="na-btn is-line" id="scHomeworkDoing">하는 중</button>
+        </div>
+      </div>
+      <div class="na-card" data-now="exam" hidden>
+        <p class="sc-now-kind"><b id="scNowExamKind"></b><span id="scNowExamDue"></span></p>
+        <p class="sc-now-main" id="scNowExam"></p>
+        <div class="sc-now-bar" id="scNowExamBar" aria-hidden="true" hidden><i></i></div>
+        <p class="sc-now-meta" id="scNowExamMeta"></p>
+        <div class="sc-now-acts"><button type="button" class="na-btn" id="scNowExamGo"></button></div>
+      </div>
+      <div class="na-card" data-now="practice" hidden>
+        <p class="sc-now-kind"><b>오늘 할 일</b></p>
+        <p class="sc-now-main" id="scNowPractice"></p>
+        <p class="sc-now-meta" id="scNowPracticeMeta"></p>
+        <div class="sc-now-acts"><a class="na-btn" id="scNowPracticeGo"></a></div>
+      </div>
+      <div class="na-card" data-now="mirror" hidden>
+        <p class="na-muted">내 거울</p>
+        <p class="sc-now-main" id="scNowMirror"></p>
+        <div class="sc-now-acts"><button type="button" class="na-btn" data-go="mirror">보러 가기</button></div>
+      </div>
+      <ul class="sc-cards" id="scCards" data-now="card" hidden></ul>
+      <button type="button" class="na-link" id="scNowNext" hidden></button>
+      <p class="na-muted" id="scNowDone" role="status"></p>
+    </section>
+
+    <section class="only-academy" id="scAcademyLinks" data-tab="study" aria-label="학원 바로가기">
+      <div class="sc-row">
+        <h2 class="sc-h" id="scExamsTitle">내 시험</h2>
+        <a class="na-btn is-line" id="scAcademyUrl" hidden target="_blank" rel="noopener noreferrer">학원 홈페이지</a>
+      </div>
+      <p class="na-muted" id="scExamState" role="status">배정된 시험을 확인하고 있어요.</p>
+      <div id="scExamsBox" hidden>
+        <ul class="sc-cards" id="scExams" aria-labelledby="scExamsTitle"></ul>
+      </div>
+    </section>
+
+    <!-- 선생님과 이야기: 원장용 앱(/teacher)과 주고받는 글. -->
+    <section class="only-academy na-card" id="scLetters" data-tab="letters" aria-labelledby="scLettersTitle">
+      <h2 id="scLettersTitle">선생님과 이야기</h2>
+      <p class="na-muted" id="scHomeworkState" role="status"></p>
+      <ol class="sc-log" id="scLetterLog" aria-live="polite"></ol>
+      <form class="sc-composer" id="scLetterForm">
+        <label for="scLetterText" class="na-sr">선생님께 보낼 글</label>
+        <textarea class="sc-comp-text" id="scLetterText" maxlength="1000" rows="1" placeholder="선생님께 할 말"></textarea>
+        <div class="sc-comp-bar"><span class="sc-comp-hint" id="scLetterHint" role="status">학원 선생님이 봐. 글은 학원에 보관돼</span><button type="button" class="sc-mic sc-call" id="scLetterCodi" aria-label="코디에게도 물어보기"><img src="/img/agents/codi/idle.webp" alt="" width="34" height="34"></button><button type="button" class="sc-mic" id="scLetterMic" aria-label="선생님께 말로 하기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit" class="sc-send" aria-label="선생님께 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+      </form>
+    </section>
+
+    <section class="only-academy na-card" id="scDayLog" data-tab="daylog" aria-labelledby="scDayLogTitle">
+      <h2 id="scDayLogTitle">오늘 공부 정리</h2>
+      <p class="na-muted">집에 가기 전에 교재·노트를 찍고 숙제를 말해 줘. 코디가 정리해서 저장할게.</p>
+      <form id="scDayLogForm">
+        <div class="sc-composer">
+          <div class="sc-thumbs" id="scDayLogThumbs" hidden></div>
+          <label for="scDayLogText" class="na-sr">오늘 배운 것과 숙제</label>
+          <textarea class="sc-comp-text" id="scDayLogText" maxlength="2000" rows="2" placeholder="예: 관계대명사 배웠고, 숙제는 워크북 40쪽"></textarea>
+          <div class="sc-comp-bar">
+            <label class="na-btn is-line sc-small" for="scDayLogPhotos">📷 사진<span class="na-sr"> 붙이기(5장까지)</span></label>
+            <input type="file" class="na-sr" id="scDayLogPhotos" accept="image/*" multiple>
+            <button type="button" class="na-btn is-line sc-small" id="scDayLogMic" hidden>🎤 말하기</button>
+            <button type="submit" class="na-btn sc-small" id="scDayLogSend">정리해 줘</button>
+          </div>
+        </div>
+      </form>
+      <p class="na-muted sc-notice">사진은 정리하는 데만 쓰고 저장하지 않아. 정리한 글은 선생님이 보고 고칠 수 있어.</p>
+      <div id="scDayLogResult" hidden>
+        <p id="scDayLogDone" role="status"></p>
+        <label for="scDayLogLearned">배운 것</label>
+        <textarea class="sc-daylog-field" id="scDayLogLearned" maxlength="300" rows="2"></textarea>
+        <label for="scDayLogHomework">다음까지 숙제</label>
+        <textarea class="sc-daylog-field" id="scDayLogHomework" maxlength="500" rows="2"></textarea>
+        <button type="button" class="na-btn is-line sc-small" id="scDayLogFix">고쳐서 저장</button>
+      </div>
+      <div id="scPush" hidden>
+        <p class="na-muted" id="scPushText">숙제가 나오면, 그리고 수업 전날 저녁에 휴대폰으로 알려 줄게.</p>
+        <button type="button" class="na-btn is-line sc-small" id="scPushBtn">🔔 숙제 알림 켜기</button>
+      </div>
+      <details id="scDayLogPast" hidden>
+        <summary>지금까지 공부한 것</summary>
+        <ul class="sc-news" id="scDayLogList"></ul>
+      </details>
+    </section>
+
+    <section class="only-academy na-card" id="scRecords" data-tab="records" aria-labelledby="scRecordsTitle">
+      <h2 id="scRecordsTitle">내 학습 기록</h2>
+      <p class="na-muted" id="scRecordsNone">아직 기록이 없어.</p>
+      <div id="scTalkBox" hidden>
+        <p class="na-muted" id="scTalkWhen"></p>
+        <button type="button" class="na-btn sc-small" id="scTalk">부족한 부분·숙제 알려 줘</button>
+        <div id="scTalkResult" hidden>
+          <p id="scTalkText" role="status"></p>
+          <button type="button" class="na-btn is-line sc-small" id="scTalkVoice" hidden>🔊 소리로 듣기</button>
+        </div>
+      </div>
+      <details id="scGradingBox" hidden>
+        <summary>채점·오답</summary>
+        <div id="scGradingList"></div>
+      </details>
+      <details id="scAttendBox" hidden>
+        <summary>출결</summary>
+        <ul class="sc-news" id="scAttendList"></ul>
+      </details>
+    </section>
+
+    <!-- 숨겨 둔 기능 모음. 홈에서는 코디가 필요할 때 하나씩 권한다. -->
+    <section aria-labelledby="scMenuTitle" data-tab="more">
+      <h2 class="sc-h" id="scMenuTitle">더보기</h2>
+      <div class="sc-tiles">
+        <button type="button" class="only-member also-connected sc-tile" data-go="order">우리 학교 예상문제</button>
+        <button type="button" class="only-academy sc-tile" data-go="letters">선생님과 이야기</button>
+        <button type="button" class="only-academy sc-tile" data-feature="ATTENDANCE">등원·하원</button>
+        <button type="button" class="sc-tile" data-go="study">시험·공부</button>
+        <button type="button" class="sc-tile" data-go="mirror">내 거울</button>
+        <button type="button" class="only-academy sc-tile" data-go="daylog">오늘 공부 정리</button>
+        <button type="button" class="only-academy sc-tile" data-go="records">내 학습 기록</button>
+        <button type="button" class="sc-tile" data-go="academy" id="scTabAcademy">수행평가<span class="only-academy">·학교 자료</span></button>
+        <button type="button" class="sc-tile" data-go="admissions" id="scTabAdmissions">입시</button>
+        <button type="button" class="sc-tile" data-go="chief">비서 앱</button>
+      </div>
+    </section>
+
+    <!-- 처음 안내: 처음 열었을 때만. 누르면 그 말 그대로 코디에게 묻거나 화면을 연다. -->
+    <section class="na-card sc-guide" id="scGuide" data-tab="more" hidden aria-labelledby="scGuideTitle">
+      <div class="sc-row">
+        <h2 id="scGuideTitle">이렇게 말해 봐</h2>
+        <button type="button" class="sc-x" id="scGuideClose" aria-label="안내 닫기">×</button>
+      </div>
+      <div class="sc-chips" id="scGuideChips" role="group" aria-label="처음 해 볼 것"></div>
+    </section>
+
+    <section aria-labelledby="scChipTitle" data-tab="more">
+      <h2 class="sc-h" id="scChipTitle">눌러서 바로 시작</h2>
+      <div class="sc-chips" role="group" aria-label="바로 시작 버튼">
+        <button type="button" class="sc-chip" data-feature="CHIP_TODAY">오늘 할 공부</button>
+        <button type="button" class="sc-chip" data-feature="CHIP_PERFORMANCE" hidden>수행평가 도와줘</button>
+        <button type="button" class="sc-chip" data-feature="CHIP_EXAM_DAYS">시험까지 며칠?</button>
+        <button type="button" class="sc-chip" data-feature="CHIP_WEAK">약점 3문제</button>
+      </div>
+      <p class="sc-tip">시험 시간에 찍은 문제는 받지 않아. 시험 끝나고 같이 보자!</p>
+      <p class="sc-limit" id="scLimit"></p>
+    </section>
+
+    <!-- 코디 비서실장: 흩어져 있던 「비서 앱에 맡기기」·「AI 답 비교」·「일정 넣기」를 한 칸에 모은다. 보내기·저장은 학생이 직접 누른다. -->
+    <section class="sc-chief" aria-labelledby="scChiefTitle" data-tab="chief">
+      <div class="sc-chief-head">
+        <img src="/img/agents/codi/idle.webp" alt="" width="40" height="40">
+        <div><h2 id="scChiefTitle">코디 비서실장</h2><p>내 휴대폰의 다른 AI·앱을 코디가 같이 챙겨 줘</p></div>
+      </div>
+      <div class="sc-chief-acts">
+        <button type="button" class="sc-act" id="scChiefHandoff"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg><span>비서 앱에 맡기기</span></button>
+        <button type="button" class="sc-act" id="scChiefCompare"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg><span>AI 답 비교</span></button>
+        <button type="button" class="sc-act" id="scChiefCalendar"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><path d="M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"/><path d="M3 10h18"/><path d="M16 19h6"/><path d="M19 16v6"/></svg><span>시험 일정 넣기</span></button>
+      </div>
+      <div class="sc-assistants" id="scAssistants">
+        <h3>비서 앱 8개</h3>
+        <p>누르면 설치 화면이 열려. 이미 있으면 거기서 「열기」를 눌러. 가입할 수 있는 나이가 앱마다 달라서, 만 18세 미만이면 보호자와 먼저 확인해 줘.</p>
+        <ul id="scAssistantList"></ul>
+      </div>
+    </section>
+
+    <!-- 내 거울(원장 결정 2026-12-27): 공부 탭 맨 위 카드와 자세한 화면. 화면 동작은 student_mirror.js. -->
+    <section class="na-card" id="scMirror" data-tab="study" aria-labelledby="scMirrorTitle" hidden>
+      <h2 id="scMirrorTitle">내 거울</h2>
+      <div id="scMirrorCard"></div>
+    </section>
+    <section data-tab="mirror" aria-labelledby="scMirrorPageTitle">
+      <div class="sc-row"><h2 class="sc-h" id="scMirrorPageTitle">내 거울</h2><button type="button" class="na-link" data-go="study">공부로 돌아가기</button></div>
+      <p class="na-muted">목표는 나만 볼 수 있어.</p>
+      <div class="na-card">
+        <h2>내 목표</h2>
+        <p id="scMirrorNoGoal">목표를 정하면 얼마나 남았는지 보여 줄게.</p>
+        <ul class="sc-mirror-list" id="scMirrorGoals"></ul>
+        <button type="button" class="na-btn is-line sc-small" id="scMirrorNew">목표 정하기</button>
+        <form class="sc-exam" id="scMirrorForm" hidden>
+          <label for="scMirrorKind">어떤 시험</label>
+          <select id="scMirrorKind" name="kind"><option value="NAESIN">내신</option><option value="MOCK">모의고사</option></select>
+          <label for="scMirrorSubject">과목</label>
+          <select id="scMirrorSubject" name="subject"><option>국어</option><option>영어</option><option>수학</option><option>한국사</option><option>사회</option><option>과학</option></select>
+          <div id="scMirrorGradeBox" hidden>
+            <label for="scMirrorGrade">목표 등급</label>
+            <select id="scMirrorGrade" name="targetGrade"><option value="">점수로 정하기</option><option value="1">1등급</option><option value="2">2등급</option><option value="3">3등급</option><option value="4">4등급</option><option value="5">5등급</option></select>
+          </div>
+          <div id="scMirrorScoreBox">
+            <label for="scMirrorScore">목표 점수(100점 기준)</label>
+            <input id="scMirrorScore" name="targetScore" type="number" inputmode="numeric" min="1" max="100">
+          </div>
+          <label for="scMirrorExam">시험 이름(없어도 돼)</label>
+          <input id="scMirrorExam" name="examTitle" maxlength="60" placeholder="예: 1학기 중간고사">
+          <label for="scMirrorDate">시험 날짜(없어도 돼)</label>
+          <input id="scMirrorDate" name="examDate" type="date">
+          <div class="sc-now-acts"><button type="submit" class="na-btn">저장</button><button type="button" class="na-btn is-line" id="scMirrorCancel">닫기</button></div>
+        </form>
+        <p class="sc-mirror-state-line" id="scMirrorState" role="status"></p>
+      </div>
+      <div class="na-card" id="scMirrorScores" hidden>
+        <h2>점수 흐름</h2>
+        <div class="sc-chips" id="scMirrorSubjects"></div>
+        <p class="na-muted" id="scMirrorChartText"></p>
+        <div class="sc-mirror-chart"><canvas id="scMirrorChart" role="img" aria-labelledby="scMirrorChartText"></canvas></div>
+        <details><summary>시험별 점수</summary><ul class="sc-mirror-table" id="scMirrorTable"></ul></details>
+      </div>
+      <div class="na-card">
+        <h2>다시 틀리는 유형</h2>
+        <p id="scMirrorNoRepeat">두 번 넘게 틀린 유형이 생기면 여기 모아 줄게.</p>
+        <ul class="sc-mirror-list" id="scMirrorRepeats"></ul>
+      </div>
+      <div class="na-card">
+        <h2>공부 습관</h2>
+        <ul class="sc-mirror-list" id="scMirrorHabits"></ul>
+      </div>
+    </section>
+
+    <!-- 공부: 오답노트·수능 자료(시험·시험 날짜·답 비교도 이 탭). -->
+    <section aria-labelledby="scStudyTitle" data-tab="study">
+      <h2 class="sc-h" id="scStudyTitle">공부</h2>
+      <div class="sc-tiles">
+        <button type="button" class="sc-tile" id="scWrongNote" data-feature="WRONG_NOTE_OPEN"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M16 2v20"/></svg><span>오답노트</span></button>
+        <a class="sc-tile" id="scPractice" href="/naesintest/app/practice" hidden><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>코디와 연습</span></a>
+        <a class="sc-tile" id="scGlobal" href="/naesintest/app/global" data-feature-link="EXAM_APP"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><span>토플·SAT·토익</span></a>
+        <a class="sc-tile" id="scCsat" href="/csat/2027-english"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg><span>수능 해설·자료</span></a>
+        <button type="button" class="only-member also-connected sc-tile" data-go="order"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="m9 14 2 2 4-4"/></svg><span>우리 학교 예상문제</span></button>
+        <a class="only-member also-connected sc-tile" id="smLibrary" href="/library" hidden><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span>자료실</span></a>
+        <a class="only-member also-connected sc-tile" href="/wiki#weekly"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/></svg><span>무료 주간지</span></a>
+        <a class="only-member also-connected sc-tile" href="/naesintest/pre-high"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg><span>모의고사</span></a>
+        <a class="only-academy sc-tile" href="/naesintest/app?exams=1" data-feature-link="EXAM_APP"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg><span>배정된 시험</span></a>
+      </div>
+    </section>
+
+    <!-- 우리 학교 예상문제 의뢰(회원, 포인트). 화면 동작은 student_member.js. -->
+    <section class="na-card only-member also-connected" data-tab="order" aria-labelledby="smOrderTitle">
+      <h2 class="sc-h" id="smOrderTitle">우리 학교 예상문제</h2>
+      <p>기출과 시험 범위를 보내면 우리 학교 시험과 같은 유형으로 새 문제와 해설을 만들어 줘. 포인트로 만들고, 무료 대화 횟수와는 따로야.</p>
+      <div id="smOrders" hidden><ul class="sc-cards sm-orders" id="smOrderList" aria-label="내 의뢰"></ul></div>
+      <form class="sm-form" id="smOrderForm">
+        <div class="sm-pair">
+          <label>학교<input id="smOrderSchool" name="school" maxlength="30" required></label>
+          <label>학년<select id="smOrderGrade" name="grade" required></select></label>
+          <label>과목<select id="smOrderSubject" name="subject" required></select></label>
+          <label>시험<select id="smOrderTerm" name="term" required></select></label>
+        </div>
+        <label>시험 범위<textarea id="smOrderRange" name="range" maxlength="1000" rows="3" required placeholder="예: 교과서 3~4과, 9월 모의고사 20~30번"></textarea></label>
+        <label>학교 기출 시험지<input type="file" id="smOrderExams" name="exams" multiple accept="image/jpeg,image/png,image/webp,application/pdf"></label>
+        <label>선생님 필기·프린트<input type="file" id="smOrderNotes" name="notes" multiple accept="image/jpeg,image/png,image/webp,application/pdf"></label>
+        <label>선생님이 강조하신 것<textarea id="smOrderTips" name="tips" maxlength="2000" rows="2" placeholder="예: 관계사 어법, 3과 마지막 문단"></textarea></label>
+        <label>시험 날짜<input type="date" id="smOrderDate" name="examDate"></label>
+        <fieldset class="sm-count"><legend>문항 수</legend>
+          <label><input type="radio" name="smCount" value="40" checked><span>40문항<small>6,000포인트</small></span></label>
+          <label><input type="radio" name="smCount" value="80"><span>80문항<small>10,000포인트</small></span></label>
+        </fieldset>
+        <label class="sc-check"><input type="checkbox" id="smOrderRights" name="rights" value="true" required> 올린 자료를 써도 되는지 내가 확인했어. 자료는 내 문제를 만드는 데만 쓰여.</label>
+        <p class="na-muted">이름과 반·번호는 가리고 찍어 줘. 파일은 20개까지 올릴 수 있어. 만들기 어려우면 포인트를 모두 돌려줄게.</p>
+        <button type="submit" class="na-btn sc-wide" id="smOrderSend">의뢰하기</button>
+        <p id="smOrderState" role="status"></p>
+        <a class="na-btn is-line sc-wide" id="smCharge" href="/points" hidden>포인트 충전</a>
+        <p class="na-muted" id="smOrderPoints"></p>
+      </form>
+    </section>
+
+    <!-- 입시: 「바뀌는 입시」 새 글(하루 3편)과 입시상담 AI(입시 자료를 찾아 근거와 함께 답함). -->
+    <section class="na-card sc-admissions" id="scAdmissions" aria-labelledby="scAdmTitle" data-tab="admissions" hidden>
+      <h2 class="sc-h" id="scAdmTitle">입시</h2>
+      <ul class="sc-news" id="scNews"></ul>
+      <a class="na-link" id="scNewsMore" href="/admissions/articles">「바뀌는 입시」 전체 보기</a>
+      <form class="sc-composer" id="scAdmForm">
+        <label for="scAdmText" class="na-sr">입시 질문</label>
+        <textarea class="sc-comp-text" id="scAdmText" maxlength="2000" rows="1" placeholder="입시 질문 (예: 2028 수시 학생부 반영)"></textarea>
+        <div class="sc-comp-bar">
+          <select class="sc-pill" id="scAdmYear" aria-label="학년도">
+            <option value="2028">2028학년도</option>
+            <option value="2027">2027학년도</option>
+          </select>
+          <button type="submit" class="sc-send" aria-label="입시상담 묻기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 수행평가 도움: 하이쿠가 먼저 단계별로, 막히면 [더 깊게 도와줘]. 질문·답은 학원 받은 자료함에 기록된다. -->
+    <section class="na-card" id="scCoach" aria-labelledby="scCoachTitle" data-tab="academy" hidden>
+      <h2 class="sc-h" id="scCoachTitle">수행평가 도움</h2>
+      <form class="sc-composer" id="scCoachForm">
+        <div class="sc-thumbs" id="scCoachThumbs" hidden></div>
+        <label for="scCoachText" class="na-sr">수행평가 과제</label>
+        <textarea class="sc-comp-text" id="scCoachText" maxlength="2000" rows="2" placeholder="과제 내용이나 막힌 부분을 써 줘"></textarea>
+        <div class="sc-comp-bar">
+          <label class="sc-plus" for="scCoachPhoto" title="과제지 사진"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="na-sr">과제지 사진 붙이기</span></label>
+          <input type="file" class="na-sr" id="scCoachPhoto" accept="image/*">
+          <span class="sc-comp-hint">과제지 사진도 같이 보낼 수 있어</span>
+          <button type="submit" class="sc-send" aria-label="수행평가 도움 받기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        </div>
+      </form>
+      <p class="only-academy na-muted sc-notice" id="scCoachNotice">올린 사진과 수행평가 도움 기록은 학원 서버에 보관돼서 원장님·선생님이 보고 수업 자료로 써. 친구 얼굴·이름·전화번호가 나온 사진은 올리지 마.</p>
+    </section>
+
+    <!-- 학교 자료 올리기: 시험지·프린트·수행평가 사진을 학원 받은 자료함으로 바로 보낸다. -->
+    <section class="na-card" id="scMaterials" aria-labelledby="scMatTitle" data-tab="academy" hidden>
+      <h2 class="sc-h" id="scMatTitle">학교 자료 올리기</h2>
+      <form id="scMatForm">
+        <fieldset class="sc-kinds">
+          <legend class="na-sr">자료 종류</legend>
+          <label><input type="radio" name="scMatKind" value="PAST_EXAM" checked><span>시험지</span></label>
+          <label><input type="radio" name="scMatKind" value="SCOPE"><span>범위·프린트</span></label>
+          <label><input type="radio" name="scMatKind" value="PERFORMANCE"><span>수행평가</span></label>
+          <label><input type="radio" name="scMatKind" value="OTHER"><span>기타</span></label>
+        </fieldset>
+        <div class="sc-composer">
+          <div class="sc-thumbs" id="scMatThumbs" hidden></div>
+          <label for="scMatSubject" class="na-sr">과목</label>
+          <input class="sc-comp-sub" id="scMatSubject" maxlength="20" placeholder="과목 (예: 영어)" autocomplete="off">
+          <label for="scMatNote" class="na-sr">메모</label>
+          <textarea class="sc-comp-text" id="scMatNote" maxlength="500" rows="1" placeholder="메모 (선택)"></textarea>
+          <div class="sc-comp-bar">
+            <label class="sc-plus" for="scMatPhotos" title="자료 사진"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="na-sr">자료 사진 붙이기(10장까지)</span></label>
+            <input type="file" class="na-sr" id="scMatPhotos" accept="image/*" multiple>
+            <span class="sc-comp-hint">사진 10장까지 · 학원으로 바로 가</span>
+            <button type="submit" class="sc-send" aria-label="학원에 보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+          </div>
+        </div>
+      </form>
+      <p class="na-muted sc-notice" id="scMatNotice">올린 사진과 수행평가 도움 기록은 학원 서버에 보관돼서 원장님·선생님이 보고 수업 자료로 써. 친구 얼굴·이름·전화번호가 나온 사진은 올리지 마.</p>
+      <ul class="sc-news" id="scMatList"></ul>
+    </section>
+
+    <form class="na-card sc-exam" id="scExamForm" data-tab="study" hidden>
+      <h2>다음 시험 날짜</h2>
+      <label for="scExamTitle">시험 이름</label>
+      <input id="scExamTitle" maxlength="60" placeholder="예: 1학기 중간고사">
+      <label for="scExamDate">날짜</label>
+      <input id="scExamDate" type="date">
+      <button type="submit" class="na-btn sc-wide">저장</button>
+    </form>
+
+    <section class="sc-chat" aria-label="코디와 이야기" data-tab="home">
+      <ol class="sc-log" id="scLog" aria-live="polite"></ol>
+      <form class="sc-composer" id="scAskForm">
+        <label for="scText" class="na-sr">코디에게 말하기</label>
+        <input class="sc-comp-text" id="scText" maxlength="2000" placeholder="적거나 말해 봐" autocomplete="off">
+        <div class="sc-comp-bar">
+          <label class="sc-plus" for="scPhoto" title="문제 사진"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="na-sr">문제 사진 찍기</span></label>
+          <input type="file" id="scPhoto" accept="image/*" capture="environment" class="na-sr">
+          <span class="only-academy sc-comp-hint" id="scCompHint">선생님께 할 말도 여기에</span>
+          <button type="button" class="sc-comp-hint na-link" id="scToTeacher" aria-label="선생님께 보내기 그만두기" hidden>선생님께 가요 ×</button>
+          <button type="button" class="sc-mic" id="scMic" aria-label="말로 묻기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <button type="submit" class="sc-send" aria-label="보내기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        </div>
+      </form>
+      <p class="only-member also-connected sm-left"><span id="smLeft" role="status"></span><a href="/points" id="smPoints"></a></p>
+      <button type="button" class="only-member also-connected na-btn is-line sc-wide" data-go="order">우리 학교 예상문제 · 6,000포인트부터</button>
+      <button type="button" class="na-link" id="scHandoff" hidden>비서 앱에 맡기기</button>
+      <div class="na-card sc-handoff" id="scHandoffBox" hidden>
+        <h3>비서 앱에 넘길 내용</h3>
+        <p class="sc-notice">이름·연락처는 넣지 않았어. 확인하고 「승인하고 보내기」를 누르면 보낼 앱을 고를 수 있어.</p>
+        <pre id="scHandoffText"></pre>
+        <div class="sc-row">
+          <button type="button" class="na-btn sc-small" id="scHandoffOk">승인하고 보내기</button>
+          <button type="button" class="na-btn is-line sc-small" id="scHandoffNo">취소</button>
+        </div>
+      </div>
+    </section>
+
+    <section data-tab="home" aria-label="F2R 코디 영상"><div th:replace="~{fragments/app_ad :: card}"></div></section>
+
+    <!-- 답 비교: 같은 질문을 내 AI 앱 두 곳에 묻고, 받은 답을 코디가 비교(코디 앱에서는 「공유 → 코디」로 답이 바로 들어온다). -->
+    <details class="na-card sc-compare" id="scCompare" data-tab="study">
+      <summary><h2>AI 답 비교하기</h2></summary>
+      <p class="sc-notice">같은 질문을 내 휴대폰의 AI 앱 두 곳에 물어보고, 받은 두 답을 코디가 비교해 줘. 이름·전화번호는 넣지 마.</p>
+      <label for="scCmpQ">물어볼 것</label>
+      <textarea id="scCmpQ" maxlength="2000" rows="3" placeholder="예: 광합성과 호흡의 차이를 표로 정리해 줘"></textarea>
+      <div class="sc-row sc-tool-actions" id="scCmpSend"></div>
+      <p class="sc-notice" id="scCmpHow"></p>
+      <div class="sc-row"><label for="scCmpA">첫 번째 AI 답</label><button type="button" class="na-link" data-paste="scCmpA">붙여 넣기</button></div>
+      <textarea id="scCmpA" rows="4" placeholder="받은 답을 여기에"></textarea>
+      <div class="sc-row"><label for="scCmpB">두 번째 AI 답</label><button type="button" class="na-link" data-paste="scCmpB">붙여 넣기</button></div>
+      <textarea id="scCmpB" rows="4" placeholder="받은 답을 여기에"></textarea>
+      <button type="button" class="na-btn sc-wide" id="scCmpGo">답 비교</button>
+      <div class="sc-msg is-codi sc-cmp-result" id="scCmpResult" hidden aria-live="polite">
+        <b>코디가 비교했어</b>
+        <div id="scCmpReport"></div>
+      </div>
+    </details>
+
+    <!-- 친구 초대하기: 링크에는 무작위 코드만(이름·학교·연락처 없음). 보내기는 학생이 직접. -->
+    <details class="na-card sc-invite" id="scInvite" data-tab="more">
+      <summary><h2>친구 초대하기</h2></summary>
+      <p class="sc-notice">내 초대 링크를 친구에게 직접 보내 줘. 링크에는 이름·학교·전화번호가 들어가지 않아.</p>
+      <label for="scInviteLink" class="na-sr">내 초대 링크</label>
+      <input id="scInviteLink" readonly>
+      <div class="sc-row sc-tool-actions">
+        <button type="button" class="na-btn sc-small sc-kakao" id="scInviteKakao">카카오톡으로 보내기</button>
+        <button type="button" class="na-btn is-line sc-small" id="scInviteShare">공유</button>
+        <button type="button" class="na-btn is-line sc-small" id="scInviteCopy">링크 복사</button>
+      </div>
+      <p class="sc-notice" id="scInviteJoined" role="status"></p>
+    </details>
+
+    <!-- 학원 초대 링크로 연결한 회원 학생만 본다(원장 지시 2026-12-26). -->
+    <section class="na-card" id="scConnected" data-tab="more" hidden>
+      <h2 id="scConnectedName"></h2>
+      <p class="sc-notice">연결된 뒤의 앱 기록은 학원에서 볼 수 있어. 끊으면 앱은 혼자 계속 쓸 수 있어.</p>
+      <button type="button" class="na-btn is-line sc-small" id="scDisconnect">학원 연결 끊기</button>
+    </section>
+
+    <details class="only-academy na-card sc-phone" id="scShare" data-tab="more">
+      <summary><h2>화면 공유</h2></summary>
+      <p role="status">공식 코디 앱 미연결 · 공유 꺼짐 · 전송 대상 없음</p>
+      <p>이용하려면 공식 코디 앱 연결과 휴대폰 승인이 필요해요. 지금은 가상 계정의 연습 화면만 읽기 전용으로 시험합니다.</p>
+      <p>학생 앱, 시험 문제, 개인정보와 휴대폰 전체 화면은 공유하지 않아요. 외부 AI에 보내지 않아요.</p>
+      <div class="sc-row" style="flex-wrap:wrap">
+        <button type="button" class="na-btn is-line" disabled>공유 시작</button>
+        <button type="button" class="na-btn is-line" disabled>일시정지</button>
+        <button type="button" class="na-btn is-line" disabled>다시 공유</button>
+        <button type="button" class="na-btn is-line" disabled>종료</button>
+      </div>
+    </details>
+
+    <!-- 휴대폰 사용부터 돕기(웹 안내. 앱 점검은 학원용 휴대폰 점검 작업을 재사용 예정) -->
+    <details class="na-card sc-phone" id="scPhone" data-tab="more">
+      <summary><h2>휴대폰 사용 도와주기</h2></summary>
+      <ol class="sc-steps" id="scSteps"></ol>
+    </details>
+
+    <!-- 개선을 바라는 점(코디 함께 만들기). 글은 이름 가운데를 가리고 비서방에 올라간다. -->
+    <details class="na-card sc-make" id="scMake" data-tab="more">
+      <summary><h2>개선을 바라는 점</h2></summary>
+      <p class="sc-notice" id="scIdeaNotice"></p>
+      <form id="scIdeaForm">
+        <div class="sc-row" role="group" aria-label="코디 어때?">
+          <button type="button" class="sc-chip" data-rating="1" aria-label="좋아요">👍</button>
+          <button type="button" class="sc-chip" data-rating="-1" aria-label="별로예요">👎</button>
+        </div>
+        <label for="scIdeaKind">종류</label>
+        <select id="scIdeaKind">
+          <option value="FEEDBACK">코디에게 바라는 점</option>
+          <option value="SUGGESTION">기능 제안</option>
+          <option value="ISSUE">불편 신고</option>
+        </select>
+        <label for="scIdeaText">내용</label>
+        <textarea id="scIdeaText" maxlength="1000" rows="3" placeholder="예: 과학 문제도 풀어 줬으면"></textarea>
+        <button type="submit" class="na-btn sc-wide">보내기</button>
+      </form>
+      <h3>이번 주 개선 후보 투표</h3>
+      <ul class="sc-votes" id="scVotes"></ul>
+      <h3>내가 한 기여</h3>
+      <ul class="sc-mine" id="scMine"></ul>
+      <h3>설정</h3>
+      <label for="scNick">별명(코디가 부를 이름)</label>
+      <input id="scNick" maxlength="20" placeholder="비우면 이름으로 불러">
+      <label class="sc-check"><input type="checkbox" id="scCredit"> 내 제안이 반영되면 별명으로 표시해도 돼</label>
+      <label class="sc-check"><input type="checkbox" id="scBeta"> 새 기능 먼저 써 보기(베타)</label>
+      <label class="only-academy sc-check"><input type="checkbox" id="scPromo"> 학원 소개에 내 성과를 숫자로만 넣어도 돼(만 14세 미만은 보호자와 함께)</label>
+      <button type="button" class="na-btn is-line sc-wide" id="scSaveSettings">설정 저장</button>
+      <button type="button" class="na-btn is-line sc-wide" disabled aria-disabled="true">내 미니앱·판 만들기(준비 중)</button>
+      <button type="button" class="na-link" id="scDelete">내 사용 기록 지우기</button>
+    </details>
+
+    <div data-tab="more">
+      <p class="sc-foot sc-notice">질문·사진·말한 소리는 외부 AI가 처리합니다. 말한 소리는 F2R에 저장하지 않습니다.</p>
+      <p class="sc-foot sc-notice" id="scFootNotice"></p>
+    </div>
+
+    <!-- 아래 탭: 엄지로 누르기 쉬운 자리. 다른 기능은 「더보기」에 있다. -->
+    <nav class="sc-tabs" aria-label="코디 메뉴">
+      <button type="button" class="sc-tab" data-go="home" aria-current="page"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>홈</button>
+      <button type="button" class="sc-tab" data-go="more"><svg class="sc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>더보기</button>
+    </nav>
+  </section>
+</main>
+</body>
+</html>

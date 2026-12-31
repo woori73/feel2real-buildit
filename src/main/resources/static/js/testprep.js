@@ -12,7 +12,7 @@
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' }
     }, opts));
-    if (res.status === 401 && TP.isApp()) { location.href = '/naesintest/app'; throw new Error('접속 코드로 다시 로그인해 주세요.'); }
+    if (res.status === 401 && TP.isApp()) { location.href = '/student'; throw new Error('학원에서 받은 링크를 다시 눌러 주세요.'); }
     if (res.status === 401 && url !== '/api/auth/me') { TP.openLoginModal(); throw new Error('login required'); }
     if (!res.ok) {
       let msg = res.statusText;
@@ -99,7 +99,7 @@
   };
   // 앱이 아니면 그 화면의 원래 목록(fallback)으로, 앱이면 앱 첫 화면으로.
   TP.homeUrl = function (fallback) {
-    return TP.isApp() ? '/naesintest/app' : fallback;
+    return TP.isApp() ? '/student' : fallback;
   };
 
   // 응시 화면 주소: SAT은 전용 시험 화면(/testprep/sat/run), 그 밖은 기존 화면(/testprep/run). 앱이면 앱 안의 같은 화면.
@@ -108,6 +108,83 @@
     const base = kind === 'SAT' ? (app ? '/naesintest/app/sat-run' : '/testprep/sat/run') : (app ? '/naesintest/app/tp-run' : '/testprep/run');
     return base + '?attempt=' + encodeURIComponent(attemptId);
   };
+  // 해설 맨 위 「쓰기·말하기 점수 보기」: 채점받는 문항으로 바로 간다(틀린 문항 이동 막대에는 이 문항들이 없다).
+  TP.openJumpHtml = function (items) {
+    const open = (items || []).filter(it => it.ai);
+    if (!open.length) return '';
+    const NAMES = { WRITE_EMAIL: '이메일 쓰기', WRITE_DISCUSSION: '토론 글쓰기', SPEAK_REPEAT: '따라 말하기', SPEAK_INTERVIEW: '인터뷰' };
+    return '<div class="open-jump"><strong>쓰기·말하기 점수 보기</strong>' + open.map(it => '<button type="button" class="btn btn-outline btn-sm" data-open-jump="' + TP.esc(it.questionId) + '">'
+      + TP.esc(it.orderNo) + '번 ' + TP.esc(NAMES[it.taskType] || '') + '</button>').join('') + '</div>';
+  };
+
+  /** 그 문항으로 바로 간다. 화면이 아직 그려지는 중이면 자리가 밀리므로 잠시 뒤 두 번 더 맞춘다(그 사이 사람이 움직이면 그만둔다). */
+  TP.jumpTo = function (card, later) {
+    const wait = later || setTimeout;
+    let moved = false;
+    const stop = () => { moved = true; };
+    ['wheel', 'touchmove', 'keydown'].forEach(k => window.addEventListener(k, stop, { once: true, passive: true }));
+    const go = () => { if (!moved) card.scrollIntoView({ block: 'start', behavior: 'instant' }); };
+    go();
+    wait(go, 500);
+    wait(go, 1500);
+  };
+
+  // 예전 해설 앞머리의 「자동 채점 없음(…)」은 이제 맞지 않아 보여 주지 않는다.
+  TP.withoutManualNote = function (text) {
+    return String(text || '').replace(/^자동 채점 없음\([^)]*\)\.?\s*/, '');
+  };
+
+  // 말하기·쓰기 예상 점수와 첨삭. ai: { status, score, heard, why, good[], fix[{from,to,why}], next }
+  /** 값이 드는 회원에게는 누르기 전에 단추에서 값을 보여 준다. */
+  TP.rewriteLabel = w => '다시 채점받기' + (w && w.rewrite ? ' (' + w.rewrite + '포인트)' : '');
+
+  TP.aiScoreHtml = function (ai, canRewrite) {
+    if (!ai) return '';
+    if (ai.status === 'PENDING') return '<div class="ai-score is-wait" role="status">채점 중입니다. 끝나면 여기에 바로 나타납니다.</div>';
+    if (ai.status !== 'DONE') return '<div class="ai-score is-wait">채점하지 못했습니다. 1분 뒤 이 화면을 다시 열면 다시 채점합니다.</div>';
+    const e = TP.esc;
+    const list = (title, items) => items.length ? '<h4>' + title + '</h4><ul>' + items.join('') + '</ul>' : '';
+    return '<div class="ai-score"><p class="ai-head"><b>' + e(ai.score) + '</b> <span>/ 5 예상 점수</span></p>'
+      + (ai.why ? '<p>' + e(ai.why) + '</p>' : '')
+      + (ai.heard ? '<h4>이렇게 들렸습니다</h4><p class="ai-heard" lang="en">' + e(ai.heard) + '</p>' : '')
+      + list('잘한 점', (ai.good || []).map(g => '<li>' + e(g) + '</li>'))
+      + list('고칠 곳', (ai.fix || []).map(f => '<li>' + (f.from ? '<del lang="en">' + e(f.from) + '</del> ' : '')
+        + (f.from && f.to ? '→ ' : '') + (f.to ? '<ins lang="en">' + e(f.to) + '</ins>' : '') + (f.why ? '<span>' + e(f.why) + '</span>' : '') + '</li>'))
+      + (ai.next ? '<h4>다음에 할 것</h4><p>' + e(ai.next) + '</p>' : '')
+      + (canRewrite ? '<textarea class="answer" hidden aria-label="고쳐 쓴 답"></textarea><button type="button" class="btn btn-outline btn-sm" data-rewrite>고쳐서 다시 채점받기</button><div data-rewrite-result aria-live="polite"></div>' : '')
+      + '<p class="ai-note">ETS가 공개한 채점표를 참고한 예상 점수이며 공식 점수가 아닙니다.' + (ai.heard ? ' 발음과 억양은 점수에 넣지 않았습니다.' : '') + '</p></div>';
+  };
+
+  // 녹음을 16kHz 한 줄 WAV로 바꾼다(기기마다 다른 녹음 형식을 채점 쪽이 똑같이 읽게). samples: -1~1 소리 값.
+  TP.wavBytes = function (samples, rate) {
+    const out = new DataView(new ArrayBuffer(44 + samples.length * 2));
+    const text = (at, s) => { for (let i = 0; i < s.length; i++) out.setUint8(at + i, s.charCodeAt(i)); };
+    text(0, 'RIFF'); out.setUint32(4, 36 + samples.length * 2, true); text(8, 'WAVEfmt ');
+    out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+    out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+    text(36, 'data'); out.setUint32(40, samples.length * 2, true);
+    for (let i = 0; i < samples.length; i++) {
+      const v = Math.max(-1, Math.min(1, samples[i]));
+      out.setInt16(44 + i * 2, v < 0 ? v * 32768 : v * 32767, true);
+    }
+    return out.buffer;
+  };
+  // 바꾸지 못하면(오래된 브라우저) 녹음 원본을 그대로 돌려준다.
+  TP.speechBlob = async function (blob) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Ctx || !Offline) return blob;
+    const ctx = new Ctx();
+    try {
+      const sound = await ctx.decodeAudioData(await blob.arrayBuffer());
+      const off = new Offline(1, Math.max(1, Math.ceil(Math.min(sound.duration, 90) * 16000)), 16000);
+      const src = off.createBufferSource();
+      src.buffer = sound; src.connect(off.destination); src.start();
+      return new Blob([TP.wavBytes((await off.startRendering()).getChannelData(0), 16000)], { type: 'audio/wav' });
+    } catch (e) { return blob; }
+    finally { if (ctx.close) ctx.close(); }
+  };
+
   TP.reviewUrl = function (attemptId) {
     return (TP.isApp() ? '/naesintest/app/tp-review' : '/testprep/review') + '?attempt=' + encodeURIComponent(attemptId);
   };
@@ -223,9 +300,10 @@
   // start = 묶음 첫 문항의 자리(questions 안의 index). 묶음이 아닌 문항은 문항 하나짜리 묶음이다.
   // - 떨어져 있는 같은 글은 묶지 않는다(이웃한 것만). bodyText가 없으면 묶지 않는다.
   // - 듣기(audioMode = 'TTS')와 읽기는 글이 같아도 묶지 않는다.
-  // - 객관식만 묶는다(선택지가 있고 BUILD_SENTENCE가 아님). 쓰기·말하기·문장 만들기는 언제나 문항 하나씩이다.
+  // - 객관식(선택지가 있고 BUILD_SENTENCE가 아님)과 지문 속 빈칸 쓰기(COMPLETE_THE_WORDS)만 묶는다. 쓰기·말하기·문장 만들기는 언제나 문항 하나씩이다.
   TP.groupQuestions = function (questions) {
-    const canJoin = q => !!q.bodyText && Array.isArray(q.choices) && q.choices.length > 0 && q.taskType !== 'BUILD_SENTENCE';
+    const canJoin = q => !!q.bodyText && q.taskType !== 'BUILD_SENTENCE'
+      && (q.taskType === 'COMPLETE_THE_WORDS' || (Array.isArray(q.choices) && q.choices.length > 0));
     const groups = [];
     (questions || []).forEach((q, i) => {
       const prev = i > 0 ? questions[i - 1] : null;
@@ -243,6 +321,20 @@
     const part = TP.toeicPart(first.taskType);
     if (part) return 'Part ' + part + ' · ' + TP.TOEIC_PART_NAMES[part] + ' · No. ' + first.orderNo + '–' + last.orderNo;
     return first.section + ' · ' + String(first.taskType || '').replace(/_/g, ' ') + ' · Q' + (group.start + 1) + '–' + (group.start + group.questions.length) + (total ? '/' + total : '');
+  };
+
+  // 학생이 고른 오답 보기(letter)가 왜 틀렸는지를 해설에서 찾아 돌려준다. 없으면 null.
+  // 해설 형식 두 가지: 「오답 풀이」 아래 "(B) 이유" 한 줄씩, 또는 한 줄 「오답: (B) 이유 (C) 이유」.
+  TP.pickedWrongReason = function (explanation, letter) {
+    const text = String(explanation == null ? '' : explanation);
+    if (!/^[A-F]$/.test(String(letter || ''))) return null;
+    const at = text.search(/(^|\n)오답( 풀이)?\s*[:\n]/);
+    if (at < 0) return null;
+    const tail = text.slice(at);
+    const line = new RegExp('(?:^|\\n)\\(' + letter + '\\)\\s*([^\\n]+)').exec(tail);
+    if (line) return line[1].trim();
+    const inline = new RegExp('\\(' + letter + '\\)\\s*([^\\n]+?)(?=\\s*\\([A-F]\\)|\\n|$)').exec(tail.split('\n').slice(0, 2).join(' '));
+    return inline ? inline[1].trim() : null;
   };
 
   // bodyText를 "읽어 줄 글(spoken)"과 "듣기 문항에서도 화면에 보여 줄 시각자료(shown)"로 나눈다.
@@ -433,14 +525,14 @@
     const noEstimate = card.totalScaled == null;
     const count = key => sections.reduce((sum, s) => sum + (s[key] || 0), 0);
     const rows = sections.map(s =>
-      '<tr><td>' + TP.esc(TP.TOEIC_SECTION_NAMES[s.section] || s.section) + '</td><td>' + TP.esc(TP.scaledText(s.scaled, s.scaleMax))
-      + '</td><td>' + s.correct + ' / ' + s.autoCount + '</td><td>' + (s.accuracy != null ? s.accuracy + '%' : '—') + '</td></tr>').join('');
+      '<tr><td>' + TP.esc(TP.TOEIC_SECTION_NAMES[s.section] || s.section) + '</td>' + (noEstimate ? '' : '<td>' + TP.esc(TP.scaledText(s.scaled, s.scaleMax)) + '</td>')
+      + '<td>' + s.correct + ' / ' + s.autoCount + '</td><td>' + (s.accuracy != null ? s.accuracy + '%' : '—') + '</td></tr>').join('');
     return `<div class="q-card" style="text-align:center">
       <div class="q-type">${auto ? 'Auto-submitted at time limit' : 'Submitted'}</div>
       <div class="band-big">${noEstimate ? count('correct') + ' / ' + count('autoCount') : TP.esc(TP.scaledText(card.totalScaled, card.totalMax))}</div>
-      <p class="lead">${noEstimate ? 'Correct answers — no score estimate for a wrong-answer retry<span class="ko">정답 수 — 오답만 다시 풀기는 추정 점수를 내지 않습니다</span>' : 'F2R score estimate<span class="ko">F2R 내부 추정 점수(5점 단위)</span>'}</p>
-      <table class="tp" style="margin:16px 0"><tr><th>Section<span class="ko">영역</span></th><th>Estimate<span class="ko">추정 점수</span></th><th>Correct<span class="ko">정답 수</span></th><th>Accuracy<span class="ko">정답률</span></th></tr>${rows}</table>
-      <p class="disclaimer" style="display:inline-block">${TP.esc(card.bandDisclaimer)}<span class="ko" style="color:#7a5300">F2R 내부 추정 점수 — ETS 공식 TOEIC 점수가 아닙니다. 정답 비율을 점수 범위에 편 값이라 실제 환산 점수와 다릅니다.</span></p>
+      <p class="lead">${noEstimate ? 'Correct answers — no score estimate for short practice<span class="ko">정답 수 — 오답 다시 풀기와 10문제 연습은 추정 점수를 내지 않습니다</span>' : 'F2R score estimate<span class="ko">F2R 내부 추정 점수(5점 단위)</span>'}</p>
+      <table class="tp" style="margin:16px 0"><tr><th>Section<span class="ko">영역</span></th>${noEstimate ? '' : '<th>Estimate<span class="ko">추정 점수</span></th>'}<th>Correct<span class="ko">정답 수</span></th><th>Accuracy<span class="ko">정답률</span></th></tr>${rows}</table>
+      ${noEstimate ? '' : `<p class="disclaimer" style="display:inline-block">${TP.esc(card.bandDisclaimer)}<span class="ko" style="color:#7a5300">F2R 내부 추정 점수 — ETS 공식 TOEIC 점수가 아닙니다. 정답 비율을 점수 범위에 편 값이라 실제 환산 점수와 다릅니다.</span></p>`}
       <div style="margin-top:16px;display:flex;gap:10px;justify-content:center">
         <a class="btn btn-primary" href="${TP.esc(TP.reviewUrl(card.attemptId))}">Review answers &amp; explanations</a>
         <a class="btn btn-outline" href="${TP.esc(TP.homeUrl('/testprep/toeic'))}">${TP.isApp() ? '앱 첫 화면' : 'TOEIC sets'}</a>

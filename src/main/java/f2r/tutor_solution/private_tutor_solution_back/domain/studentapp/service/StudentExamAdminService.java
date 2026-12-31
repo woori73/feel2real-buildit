@@ -66,6 +66,9 @@ public class StudentExamAdminService {
   private final StudentExamItemCheckRepository itemChecks;
   /** 예비고1 모의고사 1~7부 배정(2026-12-12). 없으면(단위 테스트) 1~7부는 배정 목록에 나오지 않는다. */
   private final PreHighAppExams preHigh;
+  /** 학원이 만든 예상문제 배정(2026-12-24). 배정 목록에는 나오지 않고 코디 대화에서 packId로만 고른다. */
+  @Autowired(required = false)
+  private StudyPackAppExams studyPacks;
 
   public StudentExamAdminService(StudentExamAssignmentRepository assignments, StudentExamResultRepository results,
       StudentExamViewerRepository viewers, StudentAppCodeService codes, EasyStudentRepository students,
@@ -99,7 +102,7 @@ public class StudentExamAdminService {
    */
   public static final Map<String, String> KIND_LABELS = Map.of(
       TestPrepService.KIND_NAESIN, "내신", TestPrepService.KIND_TOEIC, "TOEIC", "PRACTICE", "iBT", "VOCAB", "어휘",
-      TestPrepService.KIND_SAT, "SAT");
+      TestPrepService.KIND_SAT, "SAT", TestPrepService.KIND_STUDYPACK, "학원 예상문제");
   /** 예비고1 모의고사 묶음 이름 앞머리(원장 배정 목록). */
   public static final String PREHIGH_LABEL = "예비고1 모의고사";
   /** 배정 목록에 보일 순서. */
@@ -177,7 +180,7 @@ public class StudentExamAdminService {
   public StudentPanel assign(Long businessId, Long studentId, String examCode, Long by) {
     EasyStudent s = student(studentId);
     if (s.getStatus() != EasyStudentStatus.ENROLLED) throw new IllegalArgumentException("재원 중인 학생에게만 시험을 배정합니다.");
-    put(businessId, studentId, assignable(examCode), by, LocalDateTime.now());
+    put(businessId, studentId, assignable(businessId, examCode), by, LocalDateTime.now());
     return panel(businessId, studentId);
   }
 
@@ -186,14 +189,19 @@ public class StudentExamAdminService {
    * 뺐던 배정은 다시 연다. 대상 확인(사업체에 연결된 재원생)은 호출한 쪽(ExamAssignments)이 이미 했다. 새로 들어간 수를 돌려준다.
    */
   public int assignAll(Long businessId, List<Long> studentIds, String examCode, Long by) {
-    TpExam exam = assignable(examCode);
+    TpExam exam = assignable(businessId, examCode);
     LocalDateTime now = LocalDateTime.now();
     int added = 0;
     for (Long id : studentIds) if (put(businessId, id, exam, by, now)) added++;
     return added;
   }
 
-  private TpExam assignable(String examCode) {
+  private TpExam assignable(Long businessId, String examCode) {
+    // 학원이 만든 예상문제는 이 사업체와 연결된 학원의 자료일 때만 배정한다.
+    if (StudyPackAppExams.isPack(examCode)) {
+      return Optional.ofNullable(studyPacks).flatMap(s -> s.ensure(businessId, examCode, null))
+          .orElseThrow(() -> new IllegalArgumentException("이 학원에서 배정할 수 있는 자료가 아닙니다."));
+    }
     // 예비고1 모의고사 회차는 처음 배정할 때 그 회차만 시험으로 만든다(PreHighAppExams).
     Optional<TpExam> found = preHigh != null && PreHighAppExams.isPreHigh(examCode) ? preHigh.ensure(examCode)
         : exams.findByExamCodeAndStatus(examCode, "PUBLISHED").filter(e -> ASSIGNABLE_KINDS.contains(e.getKind()));
@@ -343,8 +351,8 @@ public class StudentExamAdminService {
   }
 
   private Map<String, TpExam> examMap() {
-    return Stream.concat(assignableExams().stream(),
-            exams.findByKindAndStatusOrderByExamIdAsc(PreHighAppExams.KIND, "PUBLISHED").stream())
+    return Stream.concat(assignableExams().stream(), Stream.of(PreHighAppExams.KIND, StudyPackAppExams.KIND)
+            .flatMap(k -> exams.findByKindAndStatusOrderByExamIdAsc(k, "PUBLISHED").stream()))
         .collect(Collectors.toMap(TpExam::getExamCode, Function.identity(), (a, b) -> a));
   }
 

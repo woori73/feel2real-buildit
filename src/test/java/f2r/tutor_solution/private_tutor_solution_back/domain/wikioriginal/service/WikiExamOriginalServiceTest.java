@@ -234,6 +234,37 @@ class WikiExamOriginalServiceTest {
   }
 
   @Test
+  @DisplayName("given 과목 when 등록 then 그 과목으로, 비우면 영어로, 모르는 과목은 400")
+  void create_subject() throws Exception {
+    // given
+    when(fileStorage.saveRaw(anyLong(), anyString(), any(), anyLong())).thenReturn("stored/a.pdf");
+    when(repository.save(any(WikiExamOriginal.class))).thenAnswer(inv -> inv.getArgument(0));
+    // when
+    var math = service.create("고1 3월 수학", 1, null, "QUESTION", true, pdf("a.pdf"), 2026, 3, "MATH");
+    var blank = service.create("고1 3월", 1, null, "QUESTION", true, pdf("a.pdf"), 2026, 3, " ");
+    // then
+    assertThat(math.subject()).isEqualTo("MATH");
+    assertThat(math.subjectLabel()).isEqualTo("수학");
+    assertThat(blank.subjectLabel()).isEqualTo("영어");
+    assertThatThrownBy(() -> service.create("t", 1, null, "QUESTION", true, pdf("a.pdf"), 2026, 3, "ART"))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("과목");
+  }
+
+  @Test
+  @DisplayName("given 과목을 비운 수정 when 저장 then 지금 과목을 유지한다")
+  void update_keepsSubject() {
+    // given
+    WikiExamOriginal saved = WikiExamOriginal.builder().title("t").grade(1).examLabel("l")
+        .docType(f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.entity.WikiExamOriginalDocType.QUESTION)
+        .originalFileName("a.pdf").storageKey("k").fileSize(1L).visible(true).build();
+    saved.changeSubject(f2r.tutor_solution.private_tutor_solution_back.domain.wikioriginal.entity.WikiExamSubject.KOREAN);
+    when(repository.findAdminById(1L)).thenReturn(java.util.Optional.of(saved));
+    // when & then
+    assertThat(service.update(1L, "t", 1, null, "QUESTION", true, null, 2026, 3, null).subject()).isEqualTo("KOREAN");
+    assertThat(service.update(1L, "t", 1, null, "QUESTION", true, null, 2026, 3, "SCIENCE").subject()).isEqualTo("SCIENCE");
+  }
+
+  @Test
   @DisplayName("given 잘못된 월(13) when 등록 then 400")
   void create_rejectsBadMonth() {
     assertThatThrownBy(() -> service.create("t", 1, null, "EXPLANATION", true, pdf("a.pdf"), 2026, 13))

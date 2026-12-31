@@ -399,4 +399,97 @@ class CodiStudentModelsTest {
     assertThat(CodiStudentModels.mediaType(null)).isEqualTo(com.anthropic.models.messages.Base64ImageSource.MediaType.IMAGE_JPEG);
     assertThat(CodiStudentModels.imageBlocks(null)).isEmpty();
   }
+
+  @Test
+  void givenClaudeStrongModel_whenAsked_thenSonnetAnswersWithWebSearchAndMoreRoom() throws Exception {
+    // given
+    var sent = new java.util.concurrent.atomic.AtomicReference<com.anthropic.models.messages.MessageCreateParams>();
+    var answer = claudeReply("정답은 e-2", "claude-sonnet-5-6");
+    when(engine.studentAttempt(any(), eq(true))).thenAnswer(inv -> {
+      sent.set(inv.getArgument(0));
+      return answer;
+    });
+    var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
+    // when
+    var result = models.replyStrong("claude-sonnet-5-6", INSTRUCTIONS, List.of(), "풀어 줘", null, null,
+        (model, rule) -> com.anthropic.models.messages.MessageCreateParams.builder().model(model).maxTokens(100).addUserMessage("풀어 줘").build(), null);
+    // then
+    assertThat(result.tier()).isEqualTo("sonnet");
+    assertThat(result.text()).isEqualTo("정답은 e-2");
+    assertThat(sent.get().model().asString()).isEqualTo("claude-sonnet-5-6");
+    assertThat(sent.get().maxTokens()).isEqualTo(CodiStudentModels.STRONG_TOKENS);
+    assertThat(sent.get().tools().orElseThrow().toString()).contains("web_search");
+    assertThat(requests).isEmpty();
+  }
+
+  @Test
+  void givenOpenAiStrongModel_whenAsked_thenThatModelAnswers() throws Exception {
+    // given
+    texts.put("picked-sol", "정답은 3이야.");
+    var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
+    // when
+    var result = models.replyStrong("picked-sol", INSTRUCTIONS, List.of(), "풀어 줘", null, null, null, null);
+    // then
+    assertThat(result.tier()).isEqualTo("sol");
+  }
+
+  @Test
+  void givenSearchSplitsAnswer_whenJoined_thenOnlyTextAfterSearchWithoutBreaks() {
+    // given
+    var before = claudeReply("찾아볼게.", "m").content().getFirst();
+    var search = mock(ContentBlock.class);
+    when(search.webSearchToolResult()).thenReturn(Optional.of(mock(com.anthropic.models.messages.WebSearchToolResultBlock.class)));
+    var one = claudeReply("시험은 ", "m").content().getFirst();
+    var two = claudeReply("3월이야.", "m").content().getFirst();
+    // when / then
+    assertThat(CodiStudentModels.answerText(List.of(before, search, one, two))).isEqualTo("시험은 3월이야.");
+    assertThat(CodiStudentModels.answerText(List.of(one, two))).isEqualTo("시험은 \n\n3월이야.");
+  }
+
+  @Test
+  void givenChosenOpenAiModel_whenPhotoTurn_thenThatModelAnswersWithPhoto() throws Exception {
+    // given
+    texts.put("picked-sol", "정답은 3이야.");
+    var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
+    // when
+    var result = models.replyWithOpenAi("picked-sol", INSTRUCTIONS, List.of(), "풀어 줘", new byte[] {1, 2}, "image/jpeg", null);
+    // then
+    assertThat(models()).containsExactly("picked-sol");
+    assertThat(result.tier()).isEqualTo("sol");
+    assertThat(result.input()).isEqualTo(6);
+    assertThat(requests.getFirst().path("input").toString()).contains("input_image");
+  }
+
+  @Test
+  void givenChosenOpenAiModelReturnsBlankOrFails_whenAsked_thenNullSoCallerFallsBack() throws Exception {
+    // given
+    texts.put("picked-sol", " ");
+    var models = new CodiStudentModels(new CodiBrain("chatgpt"), openAi(), engine);
+    // when
+    var blank = models.replyWithOpenAi("picked-sol", INSTRUCTIONS, null, "안녕", null, null, null);
+    server.stop(0);
+    var failed = models.replyWithOpenAi("picked-sol", INSTRUCTIONS, null, "안녕", null, null, null);
+    // then
+    assertThat(blank).isNull();
+    assertThat(failed).isNull();
+  }
+
+  @Test
+  void givenOpenAiQuotaUsedUp_whenStudentAsks_thenItThrowsSoCallerCanSwitchToHaiku() throws Exception {
+    // given: 사용 한도 소진은 안내 글(정상 답)이 아니라 예외로 와야 학생 코디가 하이쿠로 넘길 수 있다.
+    server.removeContext("/v1/responses");
+    server.createContext("/v1/responses", exchange -> {
+      byte[] out = "{\"error\":{\"type\":\"insufficient_quota\",\"code\":\"insufficient_quota\"}}".getBytes(StandardCharsets.UTF_8);
+      exchange.sendResponseHeaders(429, out.length);
+      try (var stream = exchange.getResponseBody()) { stream.write(out); }
+    });
+    var chatGpt = openAi();
+    var models = new CodiStudentModels(new CodiBrain("chatgpt"), chatGpt, engine);
+    // when
+    var failure = org.assertj.core.api.Assertions.catchThrowable(
+        () -> models.reply(INSTRUCTIONS, List.of(), "affect 뜻", null, null, claudeParams));
+    // then
+    assertThat(CodiQuota.isExhausted(failure)).isTrue();
+    assertThat(models.replyWithOpenAi("sol", INSTRUCTIONS, List.of(), "affect 뜻", null, null, null)).isNull();
+  }
 }

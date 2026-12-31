@@ -165,4 +165,14 @@ class EasyTaxCalendarTest {
     assertThatThrownBy(() -> calendar.between(from, from.plusDays(401), normal))
         .isInstanceOf(IllegalArgumentException.class);
   }
+
+  @Test
+  void givenHolidayAndWeekend_whenAskingHoliday_thenWeekendAloneIsNotAHoliday() {
+    // given
+    LocalDate christmas = LocalDate.of(2026, 12, 25);
+    LocalDate saturday = LocalDate.of(2026, 12, 26);
+    // when / then
+    assertThat(calendar.isHoliday(christmas)).isTrue();
+    assertThat(calendar.isHoliday(saturday)).isFalse();
+  }
 }

@@ -136,7 +136,7 @@ test('given 재원생 앱에서 연 TOEIC·SAT 화면(data-tp-app) when 주소�
   assert.strictEqual(TP.runUrl('TOEIC', 5), '/naesintest/app/tp-run?attempt=5');
   assert.strictEqual(TP.runUrl('SAT', 5), '/naesintest/app/sat-run?attempt=5');
   assert.strictEqual(TP.reviewUrl(5), '/naesintest/app/tp-review?attempt=5');
-  assert.strictEqual(TP.homeUrl('/testprep/toeic'), '/naesintest/app');
+  assert.strictEqual(TP.homeUrl('/testprep/toeic'), '/student');
 });
 
 test('given 일반 TestPrep 화면 when 주소를 만들면 then 기존 주소 그대로(회원 API·/testprep 화면)', () => {

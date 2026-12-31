@@ -205,7 +205,7 @@ function renderSidebarStudent(detail) {
   box.innerHTML = `
     <div class="sidebar-student-name">
       ${escapeHtml(student.name || '')}
-      <span class="sidebar-student-grade">· ${student.grade ? `Grade ${student.grade}` : ''}</span>
+      <span class="sidebar-student-grade">· ${StudentGrade.label(student.schoolName, student.grade)}</span>
     </div>
     <div class="sidebar-student-meta">
       ${escapeHtml(student.schoolName || '')}<br>

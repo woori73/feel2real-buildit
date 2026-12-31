@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F4F6F8">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="F2R 지피지기">
+  <title>F2R 지피지기</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="manifest" href="/manifest-member.json">
+  <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
+  <link rel="stylesheet" href="/css/codi_member.css?v=9">
+  <link rel="stylesheet" href="/css/codi_member_home.css?v=11">
+  <script defer src="/js/codi_member.js?v=10"></script>
+  <script defer src="/js/codi_filing.js?v=3"></script>
+  <script defer src="/js/codi_member_home.js?v=13"></script>
+  <script defer src="/js/case_predict.js?v=2"></script>
+  <script defer src="/js/codi_rate.js?v=3"></script>
+  <link rel="stylesheet" href="/css/codi_season.css?v=1">
+  <script defer src="/js/codi_season.js?v=3"></script>
+</head>
+<body>
+  <!-- 카페 회원 앱(원장 지시 2026-12-27 「기능은 줄이고 링크는 없애고 세련되게」): 아래 단추 다섯 개로 오가고, 홈페이지로 나가는 링크는 두지 않는다.
+       칸은 주소의 #이름으로 열어 휴대폰의 뒤로 가기로 돌아온다. -->
+  <header class="cmh-top">
+    <a id="cmhBack" href="#me" hidden>‹ 뒤로</a>
+    <img src="/img/agents/codi/idle.webp" alt="" width="40" height="40">
+    <div><b>F2R 지피지기</b><small>새출발을 돕습니다!</small></div>
+  </header>
+  <main>
+    <section data-view="home">
+      <h1 class="cmh-hidden" id="cmhAskTitle">지피지기에게 묻기</h1>
+      <form id="cmhForm" class="cmh-search">
+        <textarea id="cmhQuestion" rows="1" maxlength="1900" aria-labelledby="cmhAskTitle" placeholder="지피지기에게 물어보세요"></textarea>
+        <button type="submit">묻기</button>
+      </form>
+      <nav class="cmh-grid" aria-label="바로 하기">
+        <a href="#fss"><i class="c1"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4"/></svg></i>금감원 민원</a>
+        <a href="#fund"><i class="c2"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6"/></svg></i>새출발기금</a>
+        <a href="#call"><i class="c3"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3c0 2-1 3-3 3C10 21 3 14 3 6c0-2 1-3 3-3z"/></svg></i>추심 대응</a>
+        <a href="#debt"><i class="c4"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16v12H4zM4 7l3-3h10l3 3M9 12h6"/></svg></i>내 상황</a>
+        <a href="#talk"><i class="c5"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.400 1.600 6 5M16 6.200a3 3 0 0 1 0 5.600M18 14.500c1.700.8 2.700 2.300 3 4.500"/></svg></i>회원 대화</a>
+        <a target="_blank" rel="noopener" href="https://cafe.naver.com/newhopero"><i class="c6"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h2a2.500 2.500 0 0 1 0 5h-2M8 3v3M12 3v3"/></svg></i>카페</a>
+      </nav>
+      <a class="cmh-big cmh-rate" href="#rate"><i class="c2"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19L19 5"/><circle cx="7.500" cy="7.500" r="2.500"/><circle cx="16.500" cy="16.500" r="2.500"/></svg></i><span><b>감면율 예측</b><small>내 빚이 얼마나 줄어들까?</small></span><em>보기</em></a>
+      <h2>많이 묻는 질문</h2>
+      <!-- 정해 둔 답이다. AI에게 묻지 않으므로 무료 횟수와 토큰을 쓰지 않는다(원장 지시 2026-12-27). 제도가 바뀌면 여기 글과 날짜를 함께 고친다. -->
+      <div class="cmh-list">
+        <details class="cmh-faq" id="faqWho"><summary class="cmh-row"><span><b>나는 부실차주일까?</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
+          <div>
+            <p>대출 가운데 <b>하나라도 90일(3개월) 이상</b> 밀렸으면 부실차주입니다. 그보다 짧으면 부실우려차주를 확인해 보세요.</p>
+            <ul><li><b>부실차주</b>: 새출발기금(캠코)에 신청하고, 원금도 줄 수 있어요.</li><li><b>부실우려차주</b>: 신용회복위원회에 신청하고, 이자를 낮춰요. 원금은 줄지 않아요.</li></ul>
+            <p>2020년 4월부터 2025년 6월 사이에 사업을 했어야 해요. 2027년부터는 2026년 6월까지로 넓어지고, 최소 6개월은 영업했어야 해요. 쉬거나 폐업한 개인사업자도 됩니다. 업종과 빚 금액에 따라 안 되는 경우도 있어요.</p>
+            <p class="cmh-src">새출발기금·신용회복위원회 안내, 2026년 12월 확인</p>
+            <a class="cmh-go" href="#debt">내 연체 확인하기</a></div></details>
+        <details class="cmh-faq" id="faqChange"><summary class="cmh-row"><span><b>신청하면 뭐가 달라져요?</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
+          <div>
+            <p>부실차주의 신용대출을 기준으로 적었어요.</p>
+            <ul><li><b>추심</b>: 신청 다음 날부터 멈춰요.</li><li><b>원금</b>: 재산을 뺀 나머지를 보고 0~80% 줄여요. 고령·취약계층은 최대 90%예요.</li><li><b>이자</b>: 이자와 연체이자를 줄여요.</li><li><b>갚는 기간</b>: 최장 10년으로 나눠 갚고, 처음 1년까지는 미룰 수 있어요.</li></ul>
+            <p>얼마나 줄지는 재산과 소득을 심사한 뒤 정해집니다. 채무조정을 받은 기록이 남고, 1년 동안 성실히 갚으면 지워져요.</p>
+            <p class="cmh-src">새출발기금 안내, 2026년 9월 확인</p>
+            <a class="cmh-go" href="#help">함께 신청하기</a></div></details>
+        <details class="cmh-faq" id="faqCall"><summary class="cmh-row"><span><b>추심 연락이 와요</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
+          <div>
+            <ul><li>전화로 길게 말하지 말고 <b>문자로 답하세요.</b> 기록이 남아요.</li><li>전화한 회사와 담당자 이름, 날짜와 시간을 적어 두세요.</li><li>밤 9시부터 아침 8시 사이나 되풀이되는 연락으로 불안하게 하는 것은 법으로 금지돼 있어요.</li><li>갚을 의무가 없는 가족에게 대신 갚으라고 하는 것도 금지예요.</li></ul>
+            <p>이런 일을 겪었다면 금융감독원에 민원을 낼 수 있어요. 전화는 1332번이에요.</p>
+            <p class="cmh-src">채권추심법 제9조, 2026년 9월 확인</p>
+            <a class="cmh-go" href="#call">문자로 보낼 글 보기</a></div></details>
+        <details class="cmh-faq" id="faqReady"><summary class="cmh-row"><span><b>무엇을 준비해요?</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
+          <div>
+            <ul><li>신분증</li><li>본인 이름의 휴대폰과 금융인증서</li><li>사업자등록증 또는 폐업사실증명서</li><li>집과 가게의 임대차계약서</li><li>내 대출과 연체 내역</li></ul>
+            <p>사람마다 더 내는 서류가 있어요. 새출발기금 상담센터 1660-1378에 미리 물어보면 정확합니다.</p>
+            <p class="cmh-src">카페 운영자와 회원 경험, 2025~2026년. 공식 서류 목록은 아니에요.</p>
+            <a class="cmh-go" href="#debt">내 대출 내역 정리하기</a></div></details>
+      </div>
+      <div class="cmh-list">
+        <a class="cmh-row" href="/codi"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></i><span><b>지난 대화</b><small th:if="${left}" th:text="${left}"></small></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a>
+      </div>
+      <p class="codi-member-note">답은 참고용입니다. 신청 전에 공식 안내를 확인하세요.</p>
+    </section>
+
+    <section data-view="help" hidden>
+      <h1>함께 신청하기</h1>
+      <p class="cmh-lead">본인인증과 마지막 승인만 직접 하세요.</p>
+      <a class="cmh-big" href="#fss"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4"/></svg></i><span><b>금감원 민원</b><small>심한 추심을 멈춰 달라고 할 때</small></span><em>시작</em></a>
+      <a class="cmh-big" href="#fund"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6"/></svg></i><span><b>새출발기금 신청</b><small>1월 10일까지는 평일 오전 9시~오후 6시에만 열려요</small></span><em>시작</em></a>
+      <a class="cmh-big" href="#call"><i class="c3"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3c0 2-1 3-3 3C10 21 3 14 3 6c0-2 1-3 3-3z"/></svg></i><span><b>추심 전화 대응</b><small>문자로 보낼 글이 준비돼 있어요</small></span><em>열기</em></a>
+    </section>
+
+    <!-- 금감원 민원·새출발기금(원장 지시 2026-12-27): 여기서는 AI를 부르지 않는다. 적은 내용은 이 휴대폰에만 두고 서버로 보내지 않는다. -->
+    <section data-view="fss" hidden>
+      <h1>금감원 민원</h1>
+      <p class="cmh-lead">아래만 고르면 민원 글이 완성돼요. 금감원 화면에는 제가 넣어 드려요.</p>
+      <form id="fssForm" class="cmh-card">
+        <label for="fssCompany">추심하는 회사</label>
+        <input id="fssCompany" name="company" maxlength="20" autocomplete="off" placeholder="예: ○○카드" required>
+        <p id="fssElsewhere" class="cmh-warn" hidden>신용보증재단·신용보증기금은 금감원이 다루지 않아요. 그 기관에 직접 민원을 내야 합니다.</p>
+        <label for="fssStage">새출발기금</label>
+        <select id="fssStage" name="stage"><option value="before">신청 준비 중</option><option value="after">신청하고 심사 중</option></select>
+        <fieldset><legend>받은 연락</legend><div class="cmh-chips">
+          <label><input type="checkbox" name="how" value="call"><span>전화</span></label><label><input type="checkbox" name="how" value="sms"><span>문자</span></label><label><input type="checkbox" name="how" value="visit"><span>방문</span></label><label><input type="checkbox" name="how" value="law"><span>법적 조치 예고</span></label></div></fieldset>
+        <label for="fssWhen">언제, 얼마나 자주</label>
+        <input id="fssWhen" name="when" maxlength="60" autocomplete="off" placeholder="예: 12월 20일부터 하루 3번">
+        <label for="fssAgent">담당자 이름과 전화 (알면)</label>
+        <input id="fssAgent" name="agent" maxlength="60" autocomplete="off">
+        <label for="fssReply">이 회사에서 대표 직인이 찍힌 공식 답변을 받았나요?</label>
+        <select id="fssReply" name="reply"><option value="N">없다</option><option value="Y">있다</option></select>
+        <label for="fssBefore">같은 내용으로 금감원 답변을 받은 적이 있나요?</label>
+        <select id="fssBefore" name="before"><option value="N">없다</option><option value="Y">있다</option></select>
+        <details class="cmh-hint"><summary>내 이름·연락처도 넣어 두기</summary>
+          <label for="fssName">이름</label><input id="fssName" name="name" maxlength="30" autocomplete="name">
+          <label for="fssPhone">휴대폰 번호</label><input id="fssPhone" name="phone" type="tel" inputmode="numeric" maxlength="13" autocomplete="tel">
+          <label for="fssEmail">이메일</label><input id="fssEmail" name="email" type="email" maxlength="50" autocomplete="email">
+        </details>
+        <button type="submit" class="cmh-go">민원 글 만들기</button>
+        <p class="codi-member-note">적은 내용은 이 휴대폰에만 남고, 금감원 화면에만 들어가요.</p>
+      </form>
+      <div id="fssReady" class="cmh-card" hidden>
+        <label for="fssTitle">제목</label><input id="fssTitle" maxlength="40">
+        <label for="fssGist">요지</label><textarea id="fssGist" rows="3" maxlength="200"></textarea>
+        <label for="fssBody">내용</label><textarea id="fssBody" rows="10" maxlength="2000"></textarea>
+        <p class="codi-member-note">내 상황과 다른 곳은 고쳐 주세요.</p>
+        <button type="button" id="fssOpen" class="cmh-go">금감원 화면 열고 채우기</button>
+        <p id="fssNeedApp" class="codi-member-note" hidden><span></span> <a target="_blank" rel="noopener" href="/download/newstart">새 버전 받기</a></p>
+        <div id="fssCopies" class="cmh-copies" hidden><button type="button" data-copy="fssTitle">제목 복사</button><button type="button" data-copy="fssGist">요지 복사</button><button type="button" data-copy="fssBody">내용 복사</button></div>
+      </div>
+      <p id="fssNote" class="cmh-said" role="status"></p>
+      <button type="button" id="fssAsk" class="cmh-text">막히면 코디에게 물어보기 (질문 1번 사용)</button>
+    </section>
+
+    <section data-view="fund" hidden>
+      <h1>새출발기금 신청</h1>
+      <div class="cmh-card">
+        <label for="fundLate">가장 오래 밀린 대출</label>
+        <select id="fundLate"><option value="">고르세요</option><option value="90">90일(3개월) 이상</option><option value="some">90일보다 짧아요</option><option value="none">밀린 것이 없어요</option></select>
+        <label for="fundBiz">사업을 한 기간</label>
+        <select id="fundBiz"><option value="">고르세요</option><option value="yes">네 (쉬거나 폐업했어도)</option><option value="no">아니요</option></select>
+        <p class="codi-member-note">신청하는 날에 따라 기준이 달라요.<br>12월 31일까지: 2020년 4월~2025년 6월에 사업. 6개월 조건 없음<br>1월 1일부터: 2020년 4월~2026년 6월에 사업, 신청일까지 6개월 이상 영업</p>
+        <p id="fundSaid" class="cmh-said" role="status"></p>
+      </div>
+      <h2>미리 준비하세요</h2>
+      <div class="cmh-card"><ul class="cmh-ready"><li>신분증, 본인 이름의 휴대폰, 금융인증서</li><li>사업자등록증 또는 폐업사실증명서</li><li>집과 가게의 임대차계약서</li><li>내 대출과 연체 내역</li></ul></div>
+      <p id="fundClosed" class="cmh-warn" hidden></p>
+      <button type="button" id="fundOpen" class="cmh-go">신청 화면 열기</button>
+      <p id="fundNote" class="cmh-said" role="status"></p>
+      <button type="button" id="fundAsk" class="cmh-text">막히면 코디에게 물어보기 (질문 1번 사용)</button>
+    </section>
+
+    <!-- 감면율 예측(원장 승인 2026-12-28): AI를 부르지 않는다. 적은 내용은 이 휴대폰에만 두고, 「내 결과 남기기」를 누를 때만 이름 없이 보낸다. -->
+    <section data-view="rate" hidden>
+      <h1>감면율 예측</h1>
+      <p class="cmh-lead">부실차주의 신용 빚을 기준으로 어림해 드려요.</p>
+      <form id="rateForm">
+        <div class="cmh-card"><h2>내 상황</h2>
+        <label class="cmh-num" for="rate_debt"><span>신용대출·카드 빚<small>담보대출은 빼고</small></span><input id="rate_debt" type="number" inputmode="numeric" min="0" max="1000000" required><em>만원</em></label>
+        <label class="cmh-num" for="rate_income"><span>지난해 소득금액<small>1년치. 홈택스 소득금액증명의 「소득금액」</small></span><input id="rate_income" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_family"><span>가족 수<small>나 포함</small></span><input id="rate_family" type="number" inputmode="numeric" min="0" max="1000000"><em>명</em></label>
+        <label class="cmh-num" for="rate_age"><span>나이</span><select id="rate_age"><option value="20">20대</option><option value="30">30대</option><option value="40" selected>40대</option><option value="50">50대</option><option value="60">60대</option><option value="70">70세 이상</option></select></label>
+        <label class="cmh-num" for="rate_weak"><span>기초수급자·중증장애인</span><input id="rate_weak" type="checkbox"></label>
+        <label class="cmh-num" for="rate_sick"><span>6개월 넘게 입원·희귀난치 질환</span><input id="rate_sick" type="checkbox"></label>
+        <label class="cmh-num" for="rate_care"><span>이 중 하나에 해당<small>차상위·한부모·장애인·실업급여·국민취업지원제도, 6세 미만 아이나 미성년 자녀 3명 이상, 70세 이상 부모나 장애인 부양</small></span><input id="rate_care" type="checkbox"></label>
+        </div>
+        <div class="cmh-card"><h2>내 재산</h2>
+        <label class="cmh-num" for="rate_region"><span>사는 지역</span><select id="rate_region"><option value="seoul">서울</option><option value="metro">수도권</option><option value="city">광역시</option><option value="etc">그 밖</option></select></label>
+        <label class="cmh-num" for="rate_home"><span>집 시세<small>공동명의면 내 몫만</small></span><input id="rate_home" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_homeLoan"><span>집 담보대출<small>세입자 보증금도 더해서</small></span><input id="rate_homeLoan" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_deposit"><span>전세·월세·가게 보증금<small>전세대출은 빼고</small></span><input id="rate_deposit" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_car"><span>자동차 홈택스 시세<small>차 대출은 빼고. 4,000만원 이하는 재산에 넣지 않아요</small></span><input id="rate_car" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_cash"><span>예금·주식·코인</span><input id="rate_cash" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        <label class="cmh-num" for="rate_land"><span>토지</span><input id="rate_land" type="number" inputmode="numeric" min="0" max="1000000"><em>만원</em></label>
+        </div>
+        <button type="submit" class="cmh-go">예상 감면율 보기</button>
+        <p class="codi-member-note">적은 내용은 이 휴대폰에만 남아요. 결과 남기기를 누를 때만 보내요.</p>
+      </form>
+      <div id="rateOut" hidden>
+        <div class="cmh-card" role="status">
+          <span class="cmh-tag">데이터 바탕 추정치</span><p id="rateBig" class="cmh-bigno"></p><p id="rateWhy"></p>
+          <dl class="cmh-pairs"><div><dt>재산으로 잡힐 금액</dt><dd id="rateAsset"></dd></div><div><dt>감면 대상 빚</dt><dd id="rateNet"></dd></div><div><dt>줄어드는 금액</dt><dd id="rateCut"></dd></div></dl>
+          <p class="codi-member-note">지피지기 DB의 실제 결과와 운영자 예측 40건, 새출발기금 취약계층 감면표, 공식 기준(30~90%)으로 계산했어요. 집·보증금 공제는 담당자마다 달라서 폭으로 보여 드려요. 실제 심사 결과는 다를 수 있어요.</p>
+          <p class="codi-member-note">정해진 교육을 마치면 최대 10%p 더 줄 수 있어요. 재산을 빠뜨리고 신청하면 약정이 취소될 수 있어요.</p>
+        </div>
+        <div id="rateLike" class="cmh-card" hidden><h2>나와 소득이 비슷한 사례</h2><dl id="rateLikeList" class="cmh-pairs"></dl><p class="codi-member-note">임시안과 확정안이 섞여 있고 교육 추가 감면은 뺀 숫자예요.</p></div>
+        <div class="cmh-card"><h2>카페 회원들의 실제 확정 결과</h2>
+          <dl class="cmh-pairs"><div><dt>0%</dt><dd>2건 · 집 재산이 큰 경우</dd></div><div><dt>30~40%</dt><dd>3건</dd></div><div><dt>75~77%</dt><dd>7건</dd></div><div><dt>90%</dt><dd>7건</dd></div><div id="rateMembers" hidden><dt>회원이 남긴 결과</dt><dd id="rateMembersValue"></dd></div></dl>
+          <p class="codi-member-note">회원이 카페에 남긴 글에서 센 숫자예요. 최종 감면율은 새출발기금 심사로 정해집니다. 기준은 금융위원회·캠코 2026년 6월·12월 발표예요.</p>
+        </div>
+        <div class="cmh-card"><h2>감면율을 받으셨나요?</h2>
+          <form id="rateResult">
+            <label class="cmh-num" for="rateKind"><span>받은 안내</span><select id="rateKind"><option value="FINAL">확정안</option><option value="TEMP">임시안</option></select></label>
+            <label class="cmh-num" for="rateGot"><span>감면율<small>교육 추가 감면은 빼고</small></span><input id="rateGot" type="number" inputmode="numeric" min="0" max="100" required><em>%</em></label>
+            <label class="cmh-num" for="rateMonth"><span>신청한 달<small>알면</small></span><input id="rateMonth" type="month" min="2022-10"></label>
+            <p class="codi-member-note">감면율과 위에 적은 빚·소득·가족 수·나이대·취약계층·지역·재산 합계를 이름 없이 남겨요. 다른 회원의 예측을 더 정확하게 만드는 데만 써요.</p>
+            <button type="submit" class="cmh-go cmh-soft">내 결과 남기기</button>
+          </form>
+          <p id="rateNote" class="cmh-said" role="status"></p>
+          <button type="button" id="rateRemove" class="cmh-text" hidden>남긴 결과 지우기</button>
+        </div>
+      </div>
+    </section>
+
+    <section data-view="call" hidden>
+      <h1>추심 전화 대응</h1>
+      <p class="cmh-lead">전화를 끊고 이 글을 문자로 보내세요.</p>
+      <div class="cmh-card">
+        <label for="cmhCallWhen">지금 상황</label>
+        <select id="cmhCallWhen"><option value="before">아직 신청 전</option><option value="after">신청하고 심사 중</option><option value="partial">일부라도 입금하라고 할 때</option></select>
+        <textarea id="cmhCall" rows="5" maxlength="300" aria-label="문자로 보낼 글"></textarea>
+        <a id="cmhCallSms" class="cmh-go" href="sms:">문자로 보내기</a>
+        <div class="cmh-two"><button type="button" id="cmhCallAsk" class="cmh-text">지피지기에게 다듬어 달라기</button><button type="button" id="cmhCallReset" class="cmh-text">기본 멘트로 되돌리기</button></div>
+        <p class="codi-member-note">사실에 맞는 글만 보내세요. 신청 전에는 추심이 이어질 수 있어요. 아주 오래된 빚이면 상환 이야기는 빼고 보내세요.</p>
+      </div>
+    </section>
+
+    <section data-view="debt" hidden>
+      <h1>내 상황 정리</h1>
+      <p class="cmh-lead">세 단계면 끝나요. 사진은 저장하지 않습니다.</p>
+      <h2 class="cmh-step"><i>1</i>신용정보 사진 올리기</h2>
+      <input id="cmhDebtFile" class="cmh-hidden" type="file" tabindex="-1" aria-label="신용정보 사진 고르기" accept="image/jpeg,image/png,image/webp,application/pdf">
+      <button type="button" id="cmhDebtPick" class="cmh-go">사진·PDF 올리기</button>
+      <details class="cmh-hint"><summary>신용정보 화면은 어디서 보나요?</summary><p>한국신용정보원의 크레딧포유(credit4u.or.kr)에 본인인증으로 들어가면 내 대출과 연체가 나옵니다. 그 화면을 찍어 올리세요.</p></details>
+      <h2 class="cmh-step"><i>2</i>읽은 내용 확인하고 저장</h2>
+      <form id="cmhDebt" class="cmh-card">
+        <label for="cmhStage">지금 단계</label>
+        <select id="cmhStage"><option value="">선택</option><option>정보 확인 중</option><option>신청 준비 중</option><option>신청 완료</option><option>심사 진행 중</option><option>협약·약정 단계</option><option>기타</option></select>
+        <label for="cmhMemo">내 채무</label>
+        <textarea id="cmhMemo" rows="6" maxlength="10000" placeholder="예: ○○은행 신용대출 2천만원, 3개월 연체"></textarea>
+        <button type="submit" class="cmh-go">저장</button>
+      </form>
+      <p id="cmhDebtNote" class="codi-member-note" role="status">나만 볼 수 있어요. 주민번호·계좌번호는 쓰지 마세요.</p>
+      <h2 class="cmh-step"><i>3</i>다음에 할 일 묻기</h2>
+      <button type="button" id="cmhDebtAsk" class="cmh-go cmh-soft">이 내용으로 지피지기에게 묻기</button>
+    </section>
+
+    <section data-view="talk" class="cmh-talk" hidden>
+      <div class="cmh-talkhead"><h1>회원 대화</h1><p id="ns-chat-online" class="cmh-online" hidden></p></div>
+      <p class="cmh-lead">회원이 모두 봅니다. 실명·연락처·계좌번호는 쓰지 마세요.</p>
+      <div id="ns-chat-list" class="cmh-log" role="log" aria-live="polite" aria-label="회원 대화">
+        <button type="button" id="ns-chat-more" class="cmh-text" hidden>이전 대화 더 보기</button>
+        <p id="ns-chat-empty" hidden>아직 대화가 없어요. 첫 인사를 남겨 보세요.</p>
+      </div>
+      <p id="ns-chat-status" class="codi-member-note" role="status"></p>
+      <div id="ns-chat-login" hidden>
+        <p>로그인이 풀렸어요.</p>
+        <a class="cmh-go" id="ns-chat-login-btn" href="/auth/naver/start?returnUrl=%2Fcodi%2Fin">다시 로그인</a>
+        <p id="ns-chat-login-alert" hidden></p>
+      </div>
+      <form id="ns-chat-form" hidden>
+        <textarea id="ns-chat-input" rows="1" maxlength="500" aria-label="회원들에게 할 말" placeholder="여기에 쓰세요"></textarea>
+        <button type="submit" id="ns-chat-send" class="cmh-go">보내기</button>
+      </form>
+    </section>
+
+
+    <section data-view="me" hidden>
+      <h1>내 정보</h1>
+      <div class="cmh-card cmh-points" th:if="${left}"><p th:text="${left}"></p><a class="cmh-go cmh-soft" href="/points?from=debt">포인트 충전</a></div>
+      <div class="cmh-list">
+        <th:block th:unless="${thanks}"><a class="cmh-row" href="/codi/in?thanks=true"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 4 2.400 5 5.600.7-4 3.900 1 5.400-5-2.700-5 2.700 1-5.400-4-3.900 5.600-.7z"/></svg></i><span><b>감사회원 확인</b><small>하루 무료 횟수가 늘어요</small></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a></th:block>
+        <th:block th:if="${thanks}"><a class="cmh-row" href="#connect"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></i><span><b>다른 AI 비서에서 쓰기</b><small>뮤즈·제미나이 연결</small></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a></th:block>
+        <a class="cmh-row" data-cafe target="_blank" rel="noopener" href="https://cafe.naver.com/newhopero"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h2a2.500 2.500 0 0 1 0 5h-2M8 3v3M12 3v3"/></svg></i><span><b>네이버 카페</b><small>공지와 최근 소식</small></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a>
+        <th:block th:if="${memberPhone}"><a class="cmh-row" href="/codi/phone"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h3l2 5-2.500 1.500a11 11 0 0 0 6 6L16 13l5 2v3c0 2-1 3-3 3C10 21 3 14 3 6c0-2 1-3 3-3z"/></svg></i><span><b>코디 손 켜기·끄기</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a></th:block>
+      </div>
+      <details class="cmh-fold">
+        <summary><i><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.400 1.600 6 5M16 6.200a3 3 0 0 1 0 5.600M18 14.500c1.700.8 2.700 2.300 3 4.500"/></svg></i><span><b id="cmhIdea">바라는 점 보내기</b></span></summary>
+        <form id="cmhFeedback">
+          <textarea id="cmhFeedbackText" rows="3" maxlength="1000" required aria-labelledby="cmhIdea" placeholder="예: 글씨가 작아요. 이런 기능이 있으면 좋겠어요."></textarea>
+          <button type="submit" class="cmh-go">보내기</button>
+        </form>
+        <p id="cmhFeedbackNote" class="codi-member-note" role="status">운영자와 운영을 돕는 AI 비서들이 이름 없이 읽습니다. 이름·연락처·빚 내용은 쓰지 마세요.</p>
+      </details>
+      <details class="cmh-fold">
+        <summary><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4"/></svg></i><span><b>내 정보는 어떻게 쓰이나요?</b></span></summary>
+        <ul>
+          <li>답을 만들려고 내가 쓴 글과 사진을 미국 AI 회사(Anthropic, OpenAI)로 보냅니다.</li>
+          <li>물어볼 때만 암호화해서 보냅니다.</li>
+          <li>그 회사들은 받은 글을 AI 학습에 쓰지 않고, 30일 안에 지웁니다. 이용 규정 위반으로 표시되면 더 오래 보관할 수 있습니다.</li>
+          <li>원하지 않으면 묻기를 쓰지 않으면 됩니다. 나머지 기능은 그대로 쓸 수 있습니다.</li>
+          <li><a href="/policies/privacy?from=debt">개인정보 처리방침 전체 보기</a></li>
+          <li><a href="/codi?consent=true">사용 기록 동의 바꾸기 (선택)</a></li>
+        </ul>
+      </details>
+    </section>
+
+    <section data-view="connect" th:if="${thanks}" hidden>
+      <h1>다른 AI 비서에서 쓰기</h1>
+      <p>이 앱은 이미 지피지기에 연결돼 있어요. 쓰시는 AI 비서에서도 묻고 싶을 때 연결하세요.</p>
+      <div class="codi-member-connect">
+        <h2>뮤즈 (현재 무료)</h2>
+      <ol>
+        <li>뮤즈를 설치하고 로그인하세요. <a class="codi-member-go" data-store="muse" target="_blank" rel="noopener" href="https://play.google.com/store/apps/details?id=com.facebook.aura">뮤즈 설치하기</a></li>
+        <li>새 대화에 이 글을 보내세요. <span class="codi-member-url"><code id="codiMuseAsk" th:text="|F2R 지피지기를 맞춤 커넥터로 연결해 줘. 주소는 ${mcpUrl} 야|"></code><button type="button" id="codiMuseCopy">복사</button></span></li>
+        <li>뮤즈가 보내 준 「연결」을 누르고, 「클라이언트 ID」 칸에 이 글을 넣으세요. <span class="codi-member-url"><code id="codiMuseId">f2r-meta-ai</code><button type="button" id="codiMuseIdCopy">복사</button></span></li>
+        <li>키보드를 내리고 맨 아래 「추가」를 누르세요. F2R 로그인 화면이 나오면 지금 이 계정으로 로그인하고 「지피지기 연결하기」를 누르세요.<span th:if="${memberPhone}"> 코디 손도 쓰려면 그 위의 칸을 먼저 체크하세요.</span></li>
+      </ol>
+      <p>연결한 뒤에는 뮤즈에게 바로 물어보세요. 누르면 물어볼 글이 복사됩니다.</p>
+      <div class="cmh-copies"><button type="button" class="cmh-copy" data-ask="F2R 지피지기에서 찾아서 답해 줘. 추심 연락을 받고 있습니다. 지금 할 수 있는 대응을 지피지기 자료에서 찾아 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요.">추심 연락 대응</button><button type="button" class="cmh-copy" data-ask="F2R 지피지기에서 찾아서 답해 줘. 금감원에 민원을 넣으려고 합니다. 지피지기 자료를 찾아 준비할 것과 적을 내용을 정리해 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 제출은 제가 직접 합니다.">금감원 민원 준비</button><button type="button" class="cmh-copy" data-ask="F2R 지피지기에서 찾아서 답해 줘. 새출발기금 부실차주로 신청하려고 합니다. 지피지기 자료를 찾아 대상이 되는지와 준비할 것을 순서대로 알려 주세요. 필요한 것은 한 가지씩 물어봐 주세요. 신청은 제가 직접 합니다.">부실차주 신청</button></div>
+      <p id="codiMcpCopied" role="status"></p>
+      </div>
+      <details class="codi-member-connect">
+        <summary>다른 AI 비서</summary>
+      <div id="cmhStores" class="cmh-links"></div>
+      <p>지피지기를 연결하려면 이름은 「F2R 지피지기」, 주소는 <span class="codi-member-url"><code id="codiMcpUrl" th:text="${mcpUrl}"></code><button type="button" id="codiMcpCopy">복사</button></span></p>
+        <details><summary>제미나이 (현재 무료, 휴대폰 웹에서)</summary><ol>
+          <li><a class="codi-member-go" target="_blank" rel="noopener" th:href="@{https://gemini.google.com/customize/connectors(mcp_url=${mcpUrl})}">제미나이 연결 화면 열기</a> 주소가 미리 채워진 「MCP 서버에 연결」 화면이 나와요.</li>
+          <li>「다음」을 누르세요. 화면이 안 나오면 제미나이 웹의 「커넥터」에서 +를 누르고 위 주소를 붙여 넣으세요. 계정에 따라 이 메뉴가 아직 없을 수 있어요.</li>
+        </ol></details>
+        <details><summary>Claude (유료 이용자용, 무료는 1개까지)</summary><ol>
+          <li><a class="codi-member-go" target="_blank" rel="noopener" th:href="@{https://claude.ai/customize/connectors(modal='add-custom-connector',connectorName='F2R 지피지기',connectorUrl=${mcpUrl})}">Claude 연결 화면 열기</a> 이름과 주소가 미리 채워져 있어요.</li>
+          <li>내용을 확인하고 아래로 내려 「계속」을 누르세요. 로그인 방식을 물으면 OAuth를 고르세요.</li>
+        </ol></details>
+        <details><summary>ChatGPT (유료 이용자용, 추가는 웹에서)</summary><ol>
+          <li><a class="codi-member-go" target="_blank" rel="noopener" href="https://chatgpt.com/plugins">ChatGPT 플러그인 화면 열기</a> 추가 → 「사용자 지정 MCP 서버」를 누르세요. 요금제에 따라 이 메뉴가 없을 수 있어요.</li>
+          <li>위의 이름과 주소를 넣고 안내에 동의한 뒤 만드세요.</li>
+        </ol></details>
+      </details>
+    </section>
+
+  </main>
+  <!-- AI를 부르는 단추가 닫혀 있을 때(원장 지시 2026-12-28). 글이 없으면 열린 것이다. -->
+  <dialog id="cmhClosed" class="cmh-closed" th:if="${!#strings.isEmpty(closed)}"><p th:text="${closed}"></p><p>감면율 예측, 추심 문자, 금감원 민원 글은 지금도 쓸 수 있어요.</p><form method="dialog"><button class="cmh-go">확인</button></form></dialog>
+  <nav class="cmh-tabs" aria-label="메뉴">
+    <a href="#" data-tab="home"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>홈</a>
+    <a href="#help" data-tab="help"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6"/></svg>신청</a>
+    <a href="#debt" data-tab="debt"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16v12H4zM4 7l3-3h10l3 3M9 12h6"/></svg>내 상황</a>
+    <a href="#talk" data-tab="talk"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.400 1.600 6 5M16 6.200a3 3 0 0 1 0 5.600M18 14.500c1.700.8 2.700 2.300 3 4.500"/></svg>회원 대화</a>
+    <a href="#me" data-tab="me"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-4 3.500-6 7-6s6.300 2 7 6"/></svg>내 정보</a>
+  </nav>
+</body>
+</html>

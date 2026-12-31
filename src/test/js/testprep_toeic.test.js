@@ -103,8 +103,9 @@ test('given 오답만 다시 푼 TOEIC 결과(추정 점수 없음), when toeicS
   // then
   assert.ok(html.includes('<div class="band-big">3 / 3</div>'));
   assert.ok(!html.includes('495'));
-  assert.ok(html.includes('<td>Reading</td><td>—</td><td>3 / 3</td><td>100%</td>'));
-  assert.ok(html.includes('오답만 다시 풀기는 추정 점수를 내지 않습니다'));
+  assert.ok(html.includes('<td>Reading</td><td>3 / 3</td><td>100%</td>'));
+  assert.ok(!html.includes('F2R 내부 추정 점수'));
+  assert.ok(html.includes('오답 다시 풀기와 10문제 연습은 추정 점수를 내지 않습니다'));
   assert.ok(html.includes('Auto-submitted at time limit'));
 });
 

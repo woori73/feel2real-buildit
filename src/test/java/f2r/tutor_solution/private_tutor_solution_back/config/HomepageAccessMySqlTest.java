@@ -78,7 +78,7 @@ class HomepageAccessMySqlTest {
   }
 
   private static final List<String> PUBLIC = List.of("/", "/faq", "/privacy", "/policies/terms", "/register",
-      "/naesintest", "/naesintest/app", "/testprep", "/learn", "/csat/2027-english", "/codi/consult", "/study/",
+      "/naesintest", "/student", "/testprep", "/learn", "/csat/2027-english", "/codi/consult", "/study/",
       "/admissions/articles", "/academy-posts", "/exam-analysis", "/exam-security", "/analyzes",
       "/eduholic-midterm-2026.html", "/manual/index.html");
   private static final List<String> OWNER = List.of("/dashboard", "/dashboard/info", "/dashboard/assistant", "/dashboard/parent-notices",
@@ -88,10 +88,11 @@ class HomepageAccessMySqlTest {
       "/admin/analyzes", "/admin/lesson-communities", "/admin/account", "/stdt_dashboard", "/tutor_dashboard",
       "/exam_review", "/wiki", "/chart", "/community");
   // Student start buttons and role-gated JS navigation may deliberately start a login flow.
-  private static final Set<String> LOGIN_LINKS = Set.of("/mcp/connections", "/csat/2027-english/pdf",
-      "/testprep/practice", "/testprep/vocab", "/testprep/sat", "/testprep/toeic", "/testprep/guide",
+  private static final Set<String> LOGIN_LINKS = Set.of("/mcp/connections", "/csat/2027-english/pdf", "/wiki/weekly/1-1/question.pdf", "/points",
+      "/testprep/practice", "/testprep/vocab", "/testprep/sat", "/testprep/toeic", "/testprep/guide", "/testprep/ibt-info",
       "/testprep/learning", "/testprep/scores", "/dashboard/assistant", "/tutor/academy", "/tutor/academy/videos",
-      "/tutor/academy/lessons/editor", "/oauth2/authorization/naver");
+      "/tutor/academy/lessons/editor", "/oauth2/authorization/naver",
+      "/api/naesintest/app/orders/files/"); // 뒤에 파일 번호가 붙는다. 의뢰한 본인만 받는다
   private static final Pattern STATIC_NAVIGATION = Pattern.compile("""
       (?:href\\s*=\\s*|(?:LANDING_PATH|MIDTERM_LIVE_URL)\\s*=\\s*|location\\.(?:href\\s*=\\s*|(?:assign|replace)\\s*\\(\\s*))["'](/[^\\s"'<>$`{}+]+)["']
       """.strip());
@@ -266,10 +267,11 @@ class HomepageAccessMySqlTest {
 
     // when and then
     var publicLinks = document.select("main a[href^=/], footer a[href^=/], header nav a[href^=/]").eachAttr("href").stream().distinct().toList();
-    assertThat(publicLinks).contains("/naesintest", "/naesintest/app", "/testprep", "/codi/consult",
+    // 첫 화면이 학생·원장님 앱 시작 자리다(원장 2026-12-27 시안 결정). 두 앱의 첫 화면은 로그인 없이 열린다.
+    assertThat(publicLinks).contains("/student", "/teacher", "/naesintest", "/testprep", "/codi/consult",
         "/policies/terms", "/policies/privacy").doesNotContain("/dashboard", "/wiki", "/admissions/guide");
     for (String path : publicLinks) {
-      verify(path, null, "/mcp/connections".equals(path) ? 302 : 200);
+      verify(path, null, Set.of("/mcp/connections", "/wiki/weekly/1-1/question.pdf", "/points").contains(path) ? 302 : 200);
     }
     var privateLinks = document.select("[data-account-roles]");
     assertThat(privateLinks).isNotEmpty().allMatch(link -> link.hasAttr("hidden"));

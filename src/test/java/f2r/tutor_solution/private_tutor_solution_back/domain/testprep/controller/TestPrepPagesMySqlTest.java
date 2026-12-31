@@ -58,7 +58,7 @@ class TestPrepPagesMySqlTest {
   @DisplayName("익명 하위 화면은 /testprep로 보내 로그인 안내를 띄우고 원래 경로를 returnUrl로 싣는다")
   void anonymousSubPagesRedirectToPublicHomeWithReturnUrl() throws Exception {
     for (String path : new String[] {
-        "/testprep/practice", "/testprep/vocab", "/testprep/guide", "/testprep/run", "/testprep/scores",
+        "/testprep/practice", "/testprep/vocab", "/testprep/guide", "/testprep/ibt-info", "/testprep/run", "/testprep/scores",
         "/testprep/review", "/testprep/learning", "/testprep/sat", "/testprep/sat/run", "/testprep/toeic"}) {
       MvcResult r = mockMvc.perform(get(path).accept(MediaType.TEXT_HTML)).andReturn();
       assertThat(r.getResponse().getStatus()).as("status " + path).isEqualTo(302);
@@ -82,7 +82,7 @@ class TestPrepPagesMySqlTest {
   @DisplayName("로그인 회원은 /testprep 및 서브 화면이 200으로 렌더된다")
   void authenticatedPagesRender() throws Exception {
     for (String path : new String[] {
-        "/testprep", "/testprep/practice", "/testprep/vocab", "/testprep/guide",
+        "/testprep", "/testprep/practice", "/testprep/vocab", "/testprep/guide", "/testprep/ibt-info",
         "/testprep/run", "/testprep/scores", "/testprep/review", "/testprep/learning", "/testprep/sat",
         "/testprep/toeic"}) {
       MvcResult r = mockMvc.perform(get(path).cookie(auth()).accept(MediaType.TEXT_HTML)).andReturn();
@@ -92,6 +92,25 @@ class TestPrepPagesMySqlTest {
       // 한영 병기 셸이 함께 렌더되는지 확인.
       assertThat(html).as("bilingual ko span on " + path).contains("class=\"ko\"");
     }
+  }
+
+  @Test
+  @DisplayName("given 로그인 회원 when 2026 iBT 시험 정보 화면을 열면 then 구성·점수·성적 발표·접수·일정·출제 경향과 출처가 보이고 메뉴에서 활성이다")
+  void ibtInfoShowsRevisedTestFacts() throws Exception {
+    // given / when
+    MvcResult r = mockMvc.perform(get("/testprep/ibt-info").cookie(auth()).accept(MediaType.TEXT_HTML)).andReturn();
+    // then
+    assertThat(r.getResponse().getStatus()).isEqualTo(200);
+    String html = r.getResponse().getContentAsString();
+    assertThat(html).contains("시험 구성", "점수 체계", "성적 발표", "한국 환불 규정", "id=\"dates\"", "id=\"trends\"",
+        "2026 출제 경향", "ets.org/toefl", "gohackers.com/toefl");
+    assertThat(html).contains("href=\"/testprep/ibt-info\" class=\"active\"", "Complete the Words(30)");
+    // ETS 규정이 아닌 과제별 시간은 지우지 않고 「수험자 비법」으로 구분한다.
+    assertThat(html).contains("수험자 비법", "질문당 45초");
+    // 낱말 완성은 V1303 뒤 서답형 — 가이드도 「직접 입력」으로 안내한다.
+    String guide = mockMvc.perform(get("/testprep/guide").cookie(auth()).accept(MediaType.TEXT_HTML)).andReturn()
+        .getResponse().getContentAsString();
+    assertThat(guide).contains("빠진 글자를 직접 입력").doesNotContain("you choose the pair");
   }
 
   @Test

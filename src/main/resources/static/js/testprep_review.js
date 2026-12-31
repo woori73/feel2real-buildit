@@ -9,6 +9,44 @@
     isWrong: it => !!it && it.autoScore !== false && it.correctAnswer != null && String(it.correctAnswer).trim() !== '' && it.isCorrect !== true
   };
 
+  // 채점 중인 문항이 있으면 4초마다 다시 읽어 그 칸과 밴드만 바꾼다(최대 15분).
+  function followScores(rv, aiHtml, drawBands, load, left = 225) {
+    if (!left || !rv.items.some(it => it.ai && it.ai.status === 'PENDING')) return;
+    setTimeout(async () => {
+      let next = rv;
+      try {
+        next = await load();
+        next.items.forEach((it, i) => {
+          const was = rv.items[i] && rv.items[i].ai, slot = it.ai && box.querySelector('[data-ai="' + it.questionId + '"]');
+          if (slot && (!was || was.status !== it.ai.status)) slot.innerHTML = aiHtml(it);
+        });
+        drawBands(next);
+      } catch (e) { /* 잠깐 끊긴 것이면 다음 번에 다시 읽는다 */ }
+      followScores(next, aiHtml, drawBands, load, left - 1);
+    }, 4000);
+  }
+
+  // 고쳐 쓴 답을 다시 채점한다. 처음 점수는 그대로 두고 아래에 새 결과를 보여 준다.
+  let wallet = null;
+  async function rewrite(btn, attemptId) {
+    const card = btn.closest('[data-ai]'), out = card.querySelector('[data-rewrite-result]');
+    const area = card.querySelector('textarea');
+    if (area.hidden) {
+      const own = btn.closest('.review-item').querySelector('[data-own]');
+      area.value = own ? own.textContent : ''; area.hidden = false; area.focus();
+      btn.disabled = true;
+      try { wallet = await TP.api(TP.attemptsApi().replace(/attempts$/, 'points')); } catch (e) { out.textContent = e.message; }
+      btn.disabled = false; btn.textContent = TP.rewriteLabel(wallet);
+      return;
+    }
+    btn.disabled = true; out.textContent = '채점 중… 20초쯤 걸립니다.';
+    try {
+      const ai = await TP.api(TP.attemptsApi() + '/' + attemptId + '/rewrite/' + card.dataset.ai, { method: 'POST', body: JSON.stringify({ text: area.value, price: wallet && wallet.rewrite || null }) });
+      out.innerHTML = '<strong>고친 글</strong>' + TP.aiScoreHtml(ai, false);
+    } catch (e) { out.textContent = e.message; }
+    btn.disabled = false;
+  }
+
   async function boot() {
     const id = new URLSearchParams(location.search).get('attempt');
     // 강사 함께 점검 화면(/dashboard/exam-results/{id}/review)은 응시 기록의 해설 API를 쓴다(ExamCheck.reviewApi).
@@ -58,19 +96,20 @@
       // TOEIC: 영역별 추정 점수(5~495)와 정답 수. ETS 환산표가 아니라 F2R 내부 추정치다.
       document.getElementById('rv-score').innerHTML =
         '<div class="stat-row">'
-        + '<div class="stat"><b>' + TP.esc(TP.scaledText(rv.totalScaled, rv.totalMax)) + '</b><span>total (estimate)<span class="ko">합계(추정)</span></span></div>'
-        + (rv.sections || []).map(s => '<div class="stat"><b>' + TP.esc(TP.scaledText(s.scaled, null)) + '</b><span>' + TP.esc(TP.TOEIC_SECTION_NAMES[s.section] || s.section) + ' · ' + s.correct + '/' + s.autoCount + '</span></div>').join('')
-        + '</div><p class="disclaimer">' + TP.esc(rv.bandDisclaimer) + '<span class="ko" style="color:#7a5300">F2R 내부 추정 점수 — ETS 공식 TOEIC 점수가 아닙니다.</span></p>';
+        + (rv.totalScaled == null ? '<div class="stat"><b>' + TP.correctCountText(rv.sections) + '</b><span>correct<span class="ko">맞힌 개수(추정 점수 없음)</span></span></div>'
+          : '<div class="stat"><b>' + TP.esc(TP.scaledText(rv.totalScaled, rv.totalMax)) + '</b><span>total (estimate)<span class="ko">합계(추정)</span></span></div>')
+        + (rv.sections || []).map(s => '<div class="stat"><b>' + (s.scaled == null ? s.accuracy + '%' : TP.esc(TP.scaledText(s.scaled, null))) + '</b><span>' + TP.esc(TP.TOEIC_SECTION_NAMES[s.section] || s.section) + ' · ' + s.correct + '/' + s.autoCount + '</span></div>').join('')
+        + '</div>' + (rv.totalScaled == null ? '' : '<p class="disclaimer">' + TP.esc(rv.bandDisclaimer) + '<span class="ko" style="color:#7a5300">F2R 내부 추정 점수 — ETS 공식 TOEIC 점수가 아닙니다.</span></p>');
     } else if (rv.kind === 'PREHIGH') {
       // 예비고1 모의고사: 맞힌 문항 수만(토플 밴드 칸·문구 없음).
       document.getElementById('rv-score').innerHTML = TP.preHighScoreHtml(rv);
-    } else
-    document.getElementById('rv-score').innerHTML =
+    } else drawBands(rv);
+    function drawBands(rv) { document.getElementById('rv-score').innerHTML =
       '<div class="stat-row">'
       + '<div class="stat"><b>' + (rv.overallBand != null ? rv.overallBand : '—') + '</b><span>overall band (internal)<span class="ko">종합 밴드(내부)</span></span></div>'
       + '<div class="stat"><b>' + (rv.accuracy != null ? rv.accuracy + '%' : '—') + '</b><span>auto-score accuracy<span class="ko">자동 채점 정답률</span></span></div>'
-      + (rv.sections || []).map(s => '<div class="stat"><b>' + (s.band != null ? s.band : '—') + '</b><span>' + TP.esc(s.section) + ' · ' + s.correct + '/' + s.autoCount + '</span></div>').join('')
-      + '</div><p class="disclaimer">' + TP.esc(rv.bandDisclaimer) + '<span class="ko" style="color:#7a5300">TestPrep 내부 밴드 추정치 — 공식 ETS TOEFL iBT 점수가 아닙니다.</span></p>';
+      + (rv.sections || []).map(s => '<div class="stat"><b>' + (s.band != null ? s.band : '—') + '</b><span>' + TP.esc(s.section) + (s.autoCount ? ' · ' + s.correct + '/' + s.autoCount : '') + '</span></div>').join('')
+      + '</div><p class="disclaimer">' + TP.esc(rv.bandDisclaimer) + '<span class="ko" style="color:#7a5300">TestPrep 내부 밴드 추정치 — 공식 ETS TOEFL iBT 점수가 아닙니다.</span></p>'; }
 
     // 지문·대본 칸(TOEIC·iBT). 듣기는 대본([[show]] 앞)을 글로, [[show]] 뒤의 표·그림은 시각자료로 보여 준다.
     const bodyHtml = it => {
@@ -79,9 +118,17 @@
       return '<div class="q-body">' + (isToeic ? '<strong>Script · 대본</strong>\n' : '') + TP.esc(parts.spoken) + '</div>'
         + (parts.shown ? '<div class="q-body q-visual">' + TP.richBody(parts.shown) + '</div>' : '');
     };
+    // 틀린 객관식: 내가 고른 보기가 왜 틀렸는지를 해설 위에 따로 크게 보여 준다(해설에 그 보기 줄이 있을 때만).
+    const pickedHtml = it => {
+      if (!it.autoScore || it.isCorrect || !it.choices.length || it.taskType === 'BUILD_SENTENCE') return '';
+      const reason = TP.pickedWrongReason(it.explanation, it.yourAnswer);
+      return reason ? '<div class="rv-picked"><strong>✘ 내가 고른 (' + TP.esc(it.yourAnswer) + ')가 틀린 이유</strong><span>' + richInline(reason) + '</span></div>' : '';
+    };
+    const blank = it => !it.yourAnswer || !String(it.yourAnswer).trim();
+    const aiHtml = it => TP.aiScoreHtml(it.ai, /^WRITE_/.test(it.taskType) && !staff);
     // withBody = false: 묶음의 문항(지문·대본은 묶음 위에 한 번만 그렸다).
     const itemHtml = (it, idx, withBody) => {
-      const verdict = !it.autoScore ? '<span class="tag neutral">manual review<span class="ko">수동 검토</span></span>'
+      const verdict = !it.autoScore ? (it.ai || !blank(it) ? '' : '<span class="tag neutral">no answer<span class="ko">무응답</span></span>')
         : it.isCorrect ? '<span class="tag good">correct<span class="ko">정답</span></span>' : '<span class="tag bad">wrong<span class="ko">오답</span></span>';
       let answerHtml = '';
       if (it.choices.length && it.taskType !== 'BUILD_SENTENCE') {
@@ -95,11 +142,17 @@
       } else if (it.taskType === 'BUILD_SENTENCE') {
         answerHtml = '<p style="margin:6px 0"><strong>Your order:</strong> ' + TP.esc(it.yourAnswer || '(blank)') + '<span class="ko">당신의 배열: ' + TP.esc(it.yourAnswer || '(비어 있음)') + '</span></p>'
           + '<p style="margin:6px 0"><strong>Correct:</strong> ' + TP.esc(it.correctAnswer || '—') + '<span class="ko">정답: ' + TP.esc(it.correctAnswer || '—') + '</span></p>';
+      } else if (it.taskType === 'COMPLETE_THE_WORDS') {
+        // 서답형 낱말 완성(2026-12-27): 정답 키 「빠진 글자|완성 낱말」.
+        const parts = String(it.correctAnswer || '').split('|');
+        const correct = parts[0] ? parts[0] + (parts[1] ? ' (' + parts[1] + ')' : '') : '—';
+        answerHtml = '<p style="margin:6px 0"><strong>Your answer:</strong> ' + TP.esc(it.yourAnswer || '(blank)') + '<span class="ko">입력한 답: ' + TP.esc(it.yourAnswer || '(비어 있음)') + '</span></p>'
+          + '<p style="margin:6px 0"><strong>Correct:</strong> ' + TP.esc(correct) + '<span class="ko">정답: ' + TP.esc(correct) + '</span></p>';
       } else if (it.taskType === 'SAT_MATH_SPR') {
         answerHtml = '<p style="margin:6px 0"><strong>Your answer:</strong> ' + TP.esc(it.yourAnswer || '(blank)') + '<span class="ko">입력한 답: ' + TP.esc(it.yourAnswer || '(비어 있음)') + '</span></p>'
           + '<p style="margin:6px 0"><strong>Accepted answers:</strong> ' + TP.esc((it.correctAnswer || '—').split('|').join(' or ')) + '<span class="ko">정답으로 인정하는 답</span></p>';
       } else {
-        answerHtml = '<div class="q-body">' + TP.esc(it.yourAnswer || '(no response recorded)') + '<span class="ko">작성한 답변: ' + TP.esc(it.yourAnswer || '(기록된 응답 없음)') + '</span></div>';
+        answerHtml = blank(it) ? '' : '<p style="margin:8px 0 2px"><strong>내 답</strong></p><div class="q-body" data-own>' + TP.esc(it.yourAnswer) + '</div>';
       }
       return `<div class="q-card review-item ${it.autoScore ? (it.isCorrect ? 'correct' : 'wrong') : ''}" data-qid="${TP.esc(it.questionId)}" data-order="${TP.esc(it.orderNo)}">
         <div class="q-type">${isToeic ? TP.esc(TP.questionLabel(it, idx)) : TP.esc(isSat ? (SEC[it.section] || it.section) : it.section) + ' · ' + TP.esc(isSat ? (it.taskType === 'SAT_MATH_SPR' ? 'Student-produced response' : 'Multiple choice') : it.taskType.replace(/_/g, ' ')) + ' · Q' + (idx + 1)}</div>
@@ -109,7 +162,9 @@
         ${withBody && !isSat && !isToeic && it.bodyText ? bodyHtml(it) : ''}
         ${verdict} ${answerHtml}
         ${it.correctAnswer && it.choices.length ? '<p style="margin:8px 0 0;font-size:14px"><strong>Correct answer: ' + TP.esc(it.correctAnswer) + '</strong><span class="ko">정답: ' + TP.esc(it.correctAnswer) + '</span></p>' : ''}
-        ${it.explanation ? '<p style="margin:8px 0 0;font-size:14px;color:var(--muted);white-space:pre-line">💡 ' + richInline(it.explanation) + '</p>' : ''}
+        ${pickedHtml(it)}
+        ${it.ai ? '<div data-ai="' + TP.esc(it.questionId) + '">' + aiHtml(it) + '</div>' : ''}
+        ${it.explanation ? '<p style="margin:8px 0 0;font-size:14px;color:var(--muted);white-space:pre-line">💡 ' + richInline(it.autoScore ? it.explanation : TP.withoutManualNote(it.explanation)) + '</p>' : ''}
         ${isSat ? koHelpHtml(it.koHelpJson) : ''}
       </div>`;
     };
@@ -120,11 +175,16 @@
         + g.questions.map((it, i) => itemHtml(it, g.start + i, false)).join('') + '</div>').join('')
       + '<div class="rv-actions" style="display:flex;gap:10px;margin:18px 0 40px">'
       + (staff ? '<a class="btn btn-primary" href="' + TP.esc(ExamCheck.backUrl() || '/dashboard/exam-results') + '">새 응시 기록으로</a>'
-        : TP.isApp() ? '<a class="btn btn-primary" href="/naesintest/app">앱 첫 화면으로</a>'
+        : TP.isApp() ? '<a class="btn btn-primary" href="/student">앱 첫 화면으로</a>'
         : (isSat ? '<a class="btn btn-primary" href="/testprep/sat">Back to Digital SAT</a>'
           : isToeic ? '<a class="btn btn-primary" href="/testprep/toeic">Back to TOEIC</a>' : '<a class="btn btn-primary" href="/testprep/learning">Practice wrong words again</a>')
           + '<a class="btn btn-outline" href="/testprep/scores">Back to My Scores</a>')
       + '</div>';
+    const jump = TP.openJumpHtml(rv.items);
+    if (jump) box.insertAdjacentHTML('afterbegin', jump);
+    followScores(rv, aiHtml, drawBands, () => TP.api(ExamCheck.reviewApi(TP.attemptsApi() + '/' + id + '/review')));
+    box.onclick = e => { const b = e.target.closest('[data-rewrite]'); if (b) rewrite(b, id);
+      const j = e.target.closest('[data-open-jump]'); const card = j && box.querySelector('[data-qid="' + j.dataset.openJump + '"]'); if (card) TP.jumpTo(card); };
     ExamCheck.decorate(box, rv.items, { attemptId: id, toggles: true, chips: true, ask: TP.isApp(), print: true });
   }
   boot();

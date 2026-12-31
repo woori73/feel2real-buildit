@@ -284,11 +284,12 @@
   const presence = $('codiPresence');
   // 입력창 위 다음 지시 추천. 누르면 입력창만 채운다(codi_next_steps.js).
   let personal = false;
+  const memberChat = () => $('codiChat')?.dataset?.member === 'true';
   function nextSteps(list, useDefaults = false) {
     const steps = window.codiNextSteps;
     if (!steps) return;
     // 빈 대화의 첫 화면 추천은 starters(학원이면 「회의 녹음해서 정리」 포함), 답 뒤 추천은 그 답의 것만.
-    steps.render($('codiNextSteps'), useDefaults && steps.starters ? steps.starters(list, personal) : steps.pick(list, []), input);
+    steps.render($('codiNextSteps'), useDefaults && steps.starters ? steps.starters(list, personal, memberChat()) : steps.pick(list, []), input);
   }
   let currentTurn;
   function resetLog() {
@@ -412,7 +413,7 @@
     renderPhotos();
     photoToggle.setAttribute('aria-expanded', 'false');
     photoPanel.hidden = true;
-    input.placeholder = '코디에게 말하기';
+    input.placeholder = memberChat() ? '지피지기에게 묻기' : '코디에게 말하기';
   }
   // elapsedMs: 서버가 알려 준 이 턴의 경과 시간(다시 붙을 때). step: 지금 하는 단계 이름(서버 고정 문구).
   function runCard(on, elapsedMs = 0, step = '') {
@@ -543,7 +544,7 @@
         input.setAttribute('aria-label', row.displayName + ' 기록에 포함'); student.append(input);
       }
       student.append(row.displayName);
-      tr.insertCell().textContent = row.grade > 0 ? row.grade : '—';
+      tr.insertCell().textContent = StudentGrade.label(null, row.grade) || '—';
       tr.insertCell().textContent = types[row.eventType] + (row.recorded ? ' · 이미 기록됨' : '');
       const time = document.createElement('time');
       time.dateTime = row.occurredAt;
@@ -832,6 +833,7 @@
         for (const choice of card.choices || []) button(card, choice.label, { type: card.type, choiceId: choice.id }, box);
       } else if (card.status === 'review_required') {
         const words = reviewLabels(card.type, batch);
+        box.dataset.codiReview = '';
         const hint = document.createElement('p'); hint.textContent = words.hint; box.append(hint);
         button(card, words.approve, { type: 'APPROVE' }, box);
         button(card, words.discard, { type: 'DISCARD' }, box);
@@ -845,7 +847,7 @@
           select.setAttribute('aria-label', '출결 취소 대상');
           select.add(new Option('기록한 학생 전체', ''));
           for (const row of card.rows) {
-            const label = row.displayName + (row.grade > 0 ? ' · ' + row.grade + '학년' : '');
+            const label = [row.displayName, StudentGrade.label(null, row.grade)].filter(Boolean).join(' · ');
             select.add(new Option(label, String(row.studentId)));
           }
           box.append(select);
@@ -1425,10 +1427,14 @@
     if (event.target.closest('a')?.getAttribute('href') !== '/codi/agent/connect' || !$('codiAgentConnect')) return;
     event.preventDefault(); $('codiAgentConnect').hidden=false; $('codiConsent').focus();
   });
+  let menuOwner = null;
   window.addEventListener('codi-session', event => {
     const next = event.detail?.principal || null;
     if (next !== principal) {
-      clear(); showMenu(false); if ($('codiAdvanced')) $('codiAdvanced').open = false; $('codiDebug').checked=false; app.classList.remove('debug-model');
+      // 돌아올 때마다 null → 같은 사용자로 다시 확인한다. 그 사이 열린 서랍은 같은 사용자면 닫지 않는다.
+      if (!next || next !== menuOwner) showMenu(false);
+      if (next) menuOwner = next;
+      clear(); if ($('codiAdvanced')) $('codiAdvanced').open = false; $('codiDebug').checked=false; app.classList.remove('debug-model');
       $('codiDebugOption').hidden=!next?.startsWith('ADMIN/');
     }
     principal = next;

@@ -41,11 +41,11 @@ class ScreenCatalogueCoverageTest {
         "/csat/**", "/naesintest/pre-high/**", "/exam-analysis", "/exam-security", "/exam-service",
         "/exam-service/**", "/faq", "/policies", "/policies/**", "/privacy", "/study", "/study/**", "/codi/consult",
         "/admissions/guide", "/admissions/articles", "/admissions/articles/**", "/subdomain-home", "/exam",
-        "/wiki/learning", "/wiki/learning/**", "/wiki/board/**", "/wiki/posts/**", "/testprep/guide", "/lms/*",
-        "/lms/*/courses/*", "/lms/*/cart", "/lms/*/checkout"))
+        "/wiki/learning", "/wiki/learning/**", "/wiki/board/**", "/wiki/posts/**", "/testprep/guide", "/testprep/ibt-info", "/lms/*",
+        "/lms/*/courses/*", "/lms/*/cart", "/lms/*/checkout", "/download/codi", "/download/codi-pc", "/download/newstart", "/download/newstart-hands"))
       ALLOWED.put(p, publicPage);
     for (String p : List.of("/register", "/signin/**", "/account/password-change", "/admin/login", "/auth/**",
-        "/mcp/oauth/authorize", "/s/**", "/codi/agent/connect", "/codi/agent/**", "/admin/sns/accounts/callback",
+        "/mcp/oauth/authorize", "/s/**", "/t/*", "/j/*", "/codi/agent/connect", "/codi/agent/**", "/admin/sns/accounts/callback",
         "/admin/newstart/cafe/callback", "/pay/**", "/parent-notices/read/*", "/hit-reports/share/*", "/r/*", "/i/*"))
       ALLOWED.put(p, auth);
     for (String p : List.of("/tutor/lesson/*", "/tutor/lessons/*/students", "/tutor/academy/posts/*", "/dashboard/student-invites/*",
@@ -57,7 +57,7 @@ class ScreenCatalogueCoverageTest {
         "/lms/*/midterm-live", "/admin/sns/*", "/admin/landing/preview", "/academies/*/preview", "/designcraft",
         "/builder/entry", "/tutor/academy/preview", "/tutor/academy/editor", "/help/academycraft/*"))
       ALLOWED.put(p, detail);
-    for (String p : List.of("/my/profile", "/academycraft", "/academycraft/", "/conversation/dashboard",
+    for (String p : List.of("/naesintest/app/codi", "/easy/student", "/my/profile", "/academycraft", "/academycraft/", "/conversation/dashboard",
         "/conversation/dashboard.html", "/tutor/conversations/*", "/program/intro", "/program/notice", "/grammar-items/",
         "/easy/evidence", "/wemade/login"))
       ALLOWED.put(p, redirect);

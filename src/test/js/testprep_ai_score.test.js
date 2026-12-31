@@ -1,0 +1,96 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const SG = require('../../main/resources/static/js/student_global.js');
+
+function load() {
+  const window = {}, noop = () => {};
+  const el = { addEventListener: noop, setAttribute: noop, style: {}, classList: { add: noop, remove: noop } };
+  const document = { addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: () => el, body: el };
+  const ctx = vm.createContext({ window, document, console, URLSearchParams, setTimeout, location: { search: '', href: '' }, fetch: async () => ({ ok: false }) });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../../main/resources/static/js/testprep.js'), 'utf8'), ctx);
+  const TP = ctx.TP || window.TP;
+  TP.window = window;
+  return TP;
+}
+
+test('given 채점 결과 when 그리면 then 점수·첨삭·고쳐 쓰기 단추가 있고 학생 글의 꺾쇠는 글자로 보인다', () => {
+  const TP = load();
+  const html = TP.aiScoreHtml({ status: 'DONE', score: 4, heard: null, why: '좋아요', good: ['예의'], fix: [{ from: '<b>can sent', to: 'were sent', why: '시제' }], next: '연결어' }, true);
+  assert.match(html, /<b>4<\/b>/);
+  assert.match(html, /&lt;b&gt;can sent/);
+  assert.match(html, /data-rewrite/);
+  assert.match(html, /공식 점수가 아닙니다/);
+  assert.doesNotMatch(TP.aiScoreHtml({ status: 'PENDING' }, true), /data-rewrite/);
+});
+
+test('given 예전 해설 when 앞머리를 걷으면 then 채점 안 함 문구만 빠진다', () => {
+  const TP = load();
+  assert.strictEqual(TP.withoutManualNote('자동 채점 없음(녹음 후 수동 검토).\n대본: Hi.'), '대본: Hi.');
+  assert.strictEqual(TP.withoutManualNote('정답 (A)'), '정답 (A)');
+});
+
+test('given 소리 값 when WAV로 바꾸면 then 16kHz 한 줄 머리글과 범위를 넘지 않는 값이 된다', () => {
+  const TP = load();
+  const v = new DataView(TP.wavBytes([0, 2, -2], 16000));
+  assert.strictEqual(v.byteLength, 50);
+  assert.strictEqual(v.getUint32(24, true), 16000);
+  assert.strictEqual(v.getInt16(46, true), 32767);
+  assert.strictEqual(v.getInt16(48, true), -32768);
+});
+
+test('given 토플·SAT 세트 when 목록을 그리면 then 짧은 우리말 이름과 상태에 맞는 단추가 보인다', () => {
+  const toefl = { examCode: 'TP-PRACTICE-2026-SET03', kind: 'PRACTICE', questionCount: 120, timeLimitSec: 5400, state: 'DONE', attemptId: 7, band: 4.5 };
+  assert.strictEqual(SG.name(toefl), '토플 3회');
+  assert.strictEqual(SG.name({ ...toefl, examCode: 'TP-PRACTICE-2026-MINI' }), '토플 1회 (짧은 맛보기)');
+  assert.strictEqual(SG.name({ examCode: 'TP-SAT-PRAC-01', kind: 'SAT' }), 'SAT 연습 1회');
+  assert.strictEqual(SG.name({ examCode: 'TP-SAT-MINI-02', kind: 'SAT' }), 'SAT 짧은 세트 2');
+  assert.match(SG.row(toefl), /예상 밴드 4\.5 \/ 6.*결과.*다시 풀기/s);
+  assert.match(SG.row({ ...toefl, state: 'IN_PROGRESS' }), /이어 풀기/);
+  assert.strictEqual(SG.runUrl('SAT', 3), '/naesintest/app/sat-run?attempt=3');
+});
+
+test('given 값이 드는 세트와 다시 채점 when 그리면 then 누르기 전에 값과 남은 포인트가 보이고 무료면 값이 없다', () => {
+  const TP = load();
+  const set = { examCode: 'TP-PRACTICE-2026-SET03', kind: 'PRACTICE', questionCount: 120, timeLimitSec: 5400, state: 'NEW', price: 6000 };
+  assert.match(SG.info(set), /6,000포인트/);
+  assert.strictEqual(SG.name({ examCode: 'TP-TOEIC-FULL-01', kind: 'TOEIC' }), '토익 실전 1회');
+  assert.strictEqual(SG.name({ examCode: 'TP-TOEIC-RC-04', kind: 'TOEIC' }), '토익 읽기 4회');
+  assert.match(SG.ask(set, 7000), /토플 3회는 6,000포인트예요\. 지금 7,000포인트가 있어요/);
+  assert.doesNotMatch(SG.info({ ...set, price: 0 }), /포인트/);
+  assert.strictEqual(TP.rewriteLabel({ rewrite: 200, points: 500 }), '다시 채점받기 (200포인트)');
+  assert.strictEqual(TP.rewriteLabel({ rewrite: 0, points: null }), '다시 채점받기');
+});
+
+test('given 토익 10문제 연습 when 목록을 그리면 then 맨 위에 무료로 보이고 푼 뒤에는 점수 대신 맞힌 개수가 보인다', () => {
+  const drill = { examCode: 'TP-TOEIC-DRILL-01', kind: 'TOEIC', title: '토익 연습 1 · 동사의 시제와 태', questionCount: 10, timeLimitSec: 600, state: 'DONE', attemptId: 3, score: null, correct: 8, price: 0 };
+  const full = { examCode: 'TP-TOEIC-FULL-01', kind: 'TOEIC', questionCount: 200, timeLimitSec: 7200, state: 'NEW', price: 6000 };
+  assert.deepStrictEqual(SG.order([full, drill]), [drill, full]);
+  assert.match(SG.row(drill), /토익 연습 1 · 동사의 시제와 태.*10문항 · 10분<.*8개 맞음/s);
+});
+
+test('given 채점받는 문항이 있는 해설 when 바로 가기를 그리면 then 그 문항만 단추로 나온다', () => {
+  const TP = load();
+  const html = TP.openJumpHtml([{ questionId: 1, orderNo: 1, taskType: 'READ_PASSAGE' }, { questionId: 9, orderNo: 17, taskType: 'SPEAK_REPEAT', ai: {} }]);
+  assert.match(html, /data-open-jump="9"[^>]*>17번 따라 말하기/);
+  assert.doesNotMatch(html, /data-open-jump="1"/);
+  assert.strictEqual(TP.openJumpHtml([{ questionId: 1, orderNo: 1 }]), '');
+});
+
+test('given 막 열린 해설 when 바로 가기를 누르면 then 곧바로 가고 자리를 두 번 더 맞추며, 사람이 화면을 움직이면 그만 맞춘다', () => {
+  // given
+  const TP = load();
+  const later = [], on = {}, went = [];
+  const card = { scrollIntoView: (o) => went.push(o.behavior) };
+  TP.window.addEventListener = (k, f) => { on[k] = f; };
+  // when
+  TP.jumpTo(card, (f) => later.push(f));
+  later[0]();
+  on.touchmove();
+  later[1]();
+  // then
+  assert.deepStrictEqual(went, ['instant', 'instant']);
+});

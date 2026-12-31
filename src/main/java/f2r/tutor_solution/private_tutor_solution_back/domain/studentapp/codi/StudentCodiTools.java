@@ -3,6 +3,7 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.admissions.service.AdmissionsChatService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLessonRecordService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.entity.StudentExamResult;
 import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.repository.StudentExamResultRepository;
@@ -12,6 +13,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPr
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.dto.TestPrepDtos.ReviewView;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.controller.NaesinTestPageController;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.repository.TpExamRepository;
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.service.StudyPackAppExams;
 import f2r.tutor_solution.private_tutor_solution_back.domain.testprep.service.TestPrepService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentModels;
 import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiStudentPhone;
@@ -42,8 +44,18 @@ public class StudentCodiTools {
   public static final String MATERIALS = "student_materials";
   public static final String ATTEMPT_REVIEW = "my_attempt_review";
   public static final String LEARNING_RECORD = "my_learning_record";
+  public static final String ADMISSIONS_SEARCH = "admissions_search";
+  static final CodiStudentModels.ToolSpec ADMISSIONS_SPEC = new CodiStudentModels.ToolSpec(ADMISSIONS_SEARCH,
+      "입시상담 DB(대학별 전형·일정·수능 최저, 2028 대입 제도, 고입, 학생부·내신 제도, 매일 올라오는 「바뀌는 입시」 글, EBS·유튜브 입시 영상 정리)를 찾습니다. "
+          + "입시·대입·고입·학생부·내신 제도·수능 제도 질문은 아는 내용으로 바로 답하지 말고 먼저 부르세요. "
+          + "message가 있으면 그 안내를 전하고, 없으면 evidence에서 질문에 맞는 내용만 골라 answerRules를 지켜 답합니다. "
+          + "찾은 글이 질문과 다르면 terms를 바꿔 한 번만 더 찾으세요. 답 끝에 근거 자료 제목과 날짜를 한 줄로 적습니다.",
+      Map.of("type", "object", "properties", Map.of(
+          "question", Map.of("type", "string", "description", "학생 질문. 앞 대화에서 정해진 대학·주제가 있으면 넣어 한 문장으로"),
+          "terms", Map.of("type", "array", "items", Map.of("type", "string"), "description", AdmissionsChatService.TERMS_DESCRIPTION)),
+          "required", List.of("question", "terms"), "additionalProperties", false));
   static final String LINKS_CARD = "STUDENT_LINKS";
-  static final String APP_HOME = "/naesintest/app";
+  static final String APP_HOME = "/student";
   static final int MAX_RESULTS = 5;
   static final int MAX_ITEMS = 10;
   static final int MAX_WRONG = 20;
@@ -59,11 +71,11 @@ public class StudentCodiTools {
               "query", Map.of("type", "string", "description", "시험 제목 일부(선택)")),
               "required", List.of(), "additionalProperties", false)),
       new CodiStudentModels.ToolSpec(MATERIALS,
-          "로그인한 학생 본인과 연결된 학습 자료를 봅니다(읽기만): 우리 학교 디지털 내신문제 회차(앱 링크), 학원 수업 범위와 숙제, 채점된 학습지. "
+          "로그인한 학생 본인과 연결된 학습 자료를 봅니다(읽기만): 학원이 보내 준 예상문제의 해설서·문제지, 우리 학교 디지털 내신문제 회차(앱 링크), 학원 수업 범위와 숙제, 채점된 학습지. "
               + "제목·짧은 요약·링크를 돌려줍니다. 시험 범위·숙제·우리 학교 자료를 물으면 이 도구로 확인하세요.",
           Map.of("type", "object", "properties", Map.of(
-              "kind", Map.of("type", "string", "enum", List.of("ALL", "SCHOOL", "LESSON", "GRADED"),
-                  "description", "SCHOOL=우리 학교 자료, LESSON=학원 수업 범위·숙제, GRADED=채점된 학습지. 말이 없으면 ALL"),
+              "kind", Map.of("type", "string", "enum", List.of("ALL", "PACK", "SCHOOL", "LESSON", "GRADED"),
+                  "description", "PACK=학원이 보낸 해설서·문제지(정답이 든 것은 시험을 낸 뒤에만 보임), SCHOOL=우리 학교 자료, LESSON=학원 수업 범위·숙제, GRADED=채점된 학습지. 말이 없으면 ALL"),
               "query", Map.of("type", "string", "description", "제목·범위 일부(선택)")),
               "required", List.of(), "additionalProperties", false)),
       new CodiStudentModels.ToolSpec(ATTEMPT_REVIEW,
@@ -90,6 +102,17 @@ public class StudentCodiTools {
   /** 문항 그림 읽기(my_attempt_review의 orderNo). 없으면 글만 돌려준다. */
   @Autowired(required = false)
   private StudentCodiItemImages itemImages;
+  /** 과목 개념 정리(study_topic)와 배정받은 자료 링크. 없으면 그 기능만 빠진다. */
+  @Autowired(required = false)
+  private StudentCodiTopics topics;
+  @Autowired(required = false)
+  private StudyPackAppExams packs;
+  /** 영어 지문 해설(passage_guide). 없으면 그 기능만 빠진다. */
+  @Autowired(required = false)
+  private StudentCodiPassages passages;
+  /** 입시상담 DB 찾기. 없으면 그 기능만 빠진다. */
+  @Autowired(required = false)
+  private AdmissionsChatService admissions;
 
   public StudentCodiTools(StudentExamAppService exams, StudentExamResultRepository results, EasyLessonRecordService lessons,
       TpExamRepository tpExams, ObjectMapper json) {
@@ -107,13 +130,32 @@ public class StudentCodiTools {
     this.json = json;
   }
 
+  void setTopics(StudentCodiTopics topics) {
+    this.topics = topics;
+  }
+
+  void setPassages(StudentCodiPassages passages) {
+    this.passages = passages;
+  }
+
+  void setAdmissions(AdmissionsChatService admissions) {
+    this.admissions = admissions;
+  }
+
+  void setPacks(StudyPackAppExams packs) {
+    this.packs = packs;
+  }
+
   void setItemImages(StudentCodiItemImages itemImages) {
     this.itemImages = itemImages;
   }
 
   /** 학생 한 명의 한 턴 도구. me는 StudentCodiService가 로그인 정보로 확인한 학생이다. */
   Turn open(AuthenticatedPrincipal principal, StudentCodiService.Me me, boolean phoneReady) {
-    return new Turn(principal, me.businessId(), me.student().getStudentId(), me.student().getSchool(), phoneReady);
+    var turn = new Turn(principal, me.businessId(), me.student().getStudentId(), me.student().getSchool(), phoneReady);
+    turn.admissionsOn = admissions != null && me.profile() != null && me.profile().featureOn("ADMISSIONS");
+    turn.gradeLabel = StudentCodiAdmissions.gradeLabel(me.student().getSchool(), me.grade());
+    return turn;
   }
 
   /** 한 턴: 도구 실행 결과(모델용 JSON)와 화면에 붙일 카드. */
@@ -123,6 +165,8 @@ public class StudentCodiTools {
     private final Long studentId;
     private final String school;
     private final boolean phoneReady;
+    private boolean admissionsOn;
+    private String gradeLabel;
     private final List<Map<String, Object>> cards = new ArrayList<>();
     /** 다음 모델 요청에 그림으로 붙일 문항 그림(공급자 루프가 takeImages로 꺼낸다). */
     private final List<CodiStudentModels.Image> pendingImages = new ArrayList<>();
@@ -137,7 +181,14 @@ public class StudentCodiTools {
 
     @Override
     public List<CodiStudentModels.ToolSpec> specs() {
-      return SPECS;
+      var open = topics == null ? List.<String>of() : topics.subjects(studentId);
+      var books = passages == null ? List.<String>of() : passages.books(studentId);
+      if (open.isEmpty() && books.isEmpty() && !admissionsOn) return SPECS;
+      var specs = new ArrayList<>(SPECS);
+      if (admissionsOn) specs.add(ADMISSIONS_SPEC);
+      if (!open.isEmpty()) specs.add(StudentCodiTopics.spec(open));
+      if (!books.isEmpty()) specs.add(StudentCodiPassages.spec(books));
+      return List.copyOf(specs);
     }
 
     @Override
@@ -162,7 +213,10 @@ public class StudentCodiTools {
           case MATERIALS -> materials(word(args, "kind", "ALL"), word(args, "query", ""));
           case ATTEMPT_REVIEW -> attemptReview(number(args, "attemptId"), number(args, "orderNo"));
           case LEARNING_RECORD -> learningRecord();
+          case StudentCodiTopics.TOOL -> topic(word(args, "query", ""), word(args, "subject", ""));
+          case StudentCodiPassages.TOOL -> passage(word(args, "book", ""), word(args, "no", ""), word(args, "sentence", ""));
           case CodiStudentPhone.TOOL -> phone(args);
+          case ADMISSIONS_SEARCH -> admissions(word(args, "question", ""), args.get("terms"));
           default -> Map.of("error", "학생 코디에 없는 도구야.");
         };
       } catch (IllegalArgumentException | IllegalStateException e) {
@@ -177,6 +231,34 @@ public class StudentCodiTools {
       } catch (Exception e) {
         return "{\"error\":\"결과를 만들지 못했어.\"}";
       }
+    }
+
+    /** 원장·강사 코디와 같은 검색. 고3은 올해 입시, 그 밖은 2028 제도를 먼저 본다. */
+    private Map<String, Object> admissions(String question, Object terms) {
+      if (!admissionsOn) throw new IllegalArgumentException("학생 코디에 없는 도구야.");
+      List<String> words = terms instanceof List<?> l ? l.stream().filter(Objects::nonNull).map(String::valueOf).toList() : List.of();
+      var r = admissions.retrieve(question, StudentCodiAdmissions.year(question, null, gradeLabel), words);
+      var out = new LinkedHashMap<String, Object>();
+      if (r.message() != null) out.put("message", r.message());
+      if (r.academicYear() != null) out.put("academicYear", r.academicYear());
+      if (gradeLabel != null) out.put("studentGrade", gradeLabel);
+      if (!r.evidence().isBlank()) out.put("evidence", r.evidence());
+      if (!r.notes().isBlank()) out.put("notes", r.notes());
+      out.put("sources", r.sources().stream().map(AdmissionsChatService.AnswerSource::title).filter(Objects::nonNull).distinct().toList());
+      out.put("answerRules", r.answerRules());
+      return out;
+    }
+
+    private Map<String, Object> topic(String query, String subject) {
+      if (topics == null) throw new IllegalArgumentException("학생 코디에 없는 도구야.");
+      var found = topics.find(studentId, query, subject);
+      cards.addAll(found.cards());
+      return found.result();
+    }
+
+    private Map<String, Object> passage(String book, String no, String sentence) {
+      if (passages == null) throw new IllegalArgumentException("학생 코디에 없는 도구야.");
+      return passages.find(studentId, book, no, sentence);
     }
 
     private Map<String, Object> mockExams(String status, String query) {
@@ -355,6 +437,17 @@ public class StudentCodiTools {
 
     private Map<String, Object> materials(String kind, String query) {
       var out = new LinkedHashMap<String, Object>();
+      if (packs != null && ("ALL".equals(kind) || "PACK".equals(kind))) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (var s : packs.sheets(businessId, studentId)) {
+          if (!query.isBlank() && !s.title().contains(query)) continue;
+          rows.add(Map.of("title", s.title(), "guide", s.guide(), "workbook", s.workbook()));
+          cards.add(Map.of("type", "STUDY_SHEET", "summary", s.title(), "sheet", s));
+          if (rows.size() >= 5) break;
+        }
+        out.put("packs", rows);
+        if ("PACK".equals(kind)) return out;
+      }
       if ("ALL".equals(kind) || "SCHOOL".equals(kind)) {
         List<Map<String, Object>> rows = new ArrayList<>();
         List<Map<String, String>> links = new ArrayList<>();
@@ -443,14 +536,18 @@ public class StudentCodiTools {
 
   /** 재원생 앱과 같은 주소(naesin_app.js runUrl·reviewUrl). */
   static String runUrl(String kind, Long attemptId) {
-    String base = kind == null || TestPrepService.KIND_NAESIN.equals(kind) ? "/naesintest/app/run"
+    String base = naesinScreen(kind) ? "/naesintest/app/run"
         : "SAT".equals(kind) ? "/naesintest/app/sat-run" : "/naesintest/app/tp-run";
     return base + "?attempt=" + attemptId;
   }
 
   static String reviewUrl(String kind, Long attemptId) {
-    return (kind == null || TestPrepService.KIND_NAESIN.equals(kind) ? "/naesintest/app/review" : "/naesintest/app/tp-review")
-        + "?attempt=" + attemptId;
+    return (naesinScreen(kind) ? "/naesintest/app/review" : "/naesintest/app/tp-review") + "?attempt=" + attemptId;
+  }
+
+  /** 학원이 만든 예상문제(STUDYPACK)도 ①~⑤ OMR과 밑줄·수식을 그리는 내신 화면을 쓴다. */
+  private static boolean naesinScreen(String kind) {
+    return kind == null || TestPrepService.KIND_NAESIN.equals(kind) || TestPrepService.KIND_STUDYPACK.equals(kind);
   }
 
   static String schoolLink(String examCode) {

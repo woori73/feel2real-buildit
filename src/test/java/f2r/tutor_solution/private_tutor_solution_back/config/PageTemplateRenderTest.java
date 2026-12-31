@@ -27,7 +27,6 @@ class PageTemplateRenderTest {
       "/register",
       "/stdt_dashboard",
       "/tutor_dashboard",
-      "/academies",
       "/academy-posts",
       "/conversation/materials",
       "/conversation/report",

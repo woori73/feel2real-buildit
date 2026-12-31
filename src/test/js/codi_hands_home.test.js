@@ -11,6 +11,7 @@ test('given 코디 앱·웹·대화창 선택 when 첫 화면 판단 then 앱에
   assert.equal(handsMode(app, 'chat'), false);
   assert.equal(handsMode(web, null), false);
   assert.equal(handsMode(undefined, null), false);
+  assert.equal(handsMode(app, null, true), false);
 });
 
 test('given 손 연결 상태들 when 한 줄로 then 준비·잠깐 문제·아직 안 됨을 구분', () => {

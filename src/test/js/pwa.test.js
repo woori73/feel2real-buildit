@@ -95,3 +95,25 @@ test('given 연결 안내 화면 when 열리면 then 몇 초 뒤 같은 주소�
   assert.match(html, /addEventListener\('online'/);
   assert.match(html, /새 버전으로 바뀌는 중/);
 });
+
+test('given 숙제 알림 신호 when 내용을 가져오면 then 서버 글을 쓰고 로그인이 풀렸으면 앱을 열라고만 한다', async () => {
+  // given
+  const sw = require(path.join(STATIC, 'sw.js'));
+  const registration = { pushManager: { getSubscription: async () => ({ endpoint: 'https://x' }) } };
+  const ok = { registration, fetch: async () => ({ ok: true, json: async () => ({ title: 't', body: '숙제: 40쪽' }) }) };
+  const out = { registration, fetch: async () => ({ ok: false }) };
+  // when & then
+  assert.equal((await sw.pushMessage(ok)).body, '숙제: 40쪽');
+  assert.match((await sw.pushMessage(out)).body, /앱을 열어/);
+});
+
+test('given 선생님 휴대폰 when 신호가 오면 then 학생 쪽이 거절해도 선생님 로그인으로 글을 가져와 원장용 앱을 연다', async () => {
+  // given
+  const sw = require('../../main/resources/static/sw.js');
+  const net = { registration: { pushManager: { getSubscription: async () => ({ endpoint: 'x' }) } },
+    fetch: async url => url.includes('/teacher-app/') ? { ok: true, json: async () => ({ title: '하늘', body: '네' }) } : { ok: false } };
+  // when
+  const shown = await sw.pushMessage(net);
+  // then
+  assert.deepEqual(shown, { title: '하늘', body: '네', url: '/teacher?app=1' });
+});

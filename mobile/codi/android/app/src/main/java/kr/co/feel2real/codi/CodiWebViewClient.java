@@ -37,6 +37,15 @@ final class CodiWebViewClient extends BridgeWebViewClient {
         return super.shouldOverrideUrlLoading(view, request);
     }
 
+    // 회원 앱: 홈페이지 화면으로 이어져도 맨 위 한 줄로 앱 첫 화면에 돌아온다.
+    @Override
+    public void onPageFinished(WebView view, String url) {
+        super.onPageFinished(view, url);
+        if (BackNavigation.needsAppBar(url, origin, BuildConfig.ENTRY_PATH))
+            view.evaluateJavascript("(function(){var s=document.createElement('script');s.src='/js/codi_member_back.js?app=1&v=1';"
+                + "document.head.appendChild(s);})()", null);
+    }
+
     @Override
     public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
         String url = request.getUrl().toString();

@@ -94,20 +94,25 @@ class AssistantRoomOwnerFilesTest {
 
   @Test
   void givenOneBadFile_whenOwnerPosts_thenNoPostIsCreated() {
-    // given: 두 번째 파일이 mp4 이름의 PDF
+    // given: 두 번째 파일이 빈 파일
     var good = video("a.mp4", 64);
-    var bad = new MockMultipartFile("files", "b.mp4", "video/mp4", "%PDF-1.7 nope".getBytes(StandardCharsets.ISO_8859_1));
+    var bad = new MockMultipartFile("files", "b.mp4", "video/mp4", new byte[0]);
 
     // when / then
     assertThatThrownBy(() -> sut.post(owner, 1L, REQUEST, "x", null, List.of(good, bad)))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("맞지 않습니다");
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("빈 파일");
     verify(rooms, never()).postAsOwner(any(), anyLong(), any(), any(), any());
   }
 
   @Test
-  void givenNonVideoOver10Mb_whenOwnerPosts_then413BeforeReading() {
+  void givenFileOver300Mb_whenOwnerPosts_then413BeforeReading() {
     // given
-    var big = new MockMultipartFile("files", "큰.pdf", "application/pdf", new byte[10 * 1024 * 1024 + 1]);
+    var big = new MockMultipartFile("files", "큰.pdf", "application/pdf", new byte[1]) {
+      @Override
+      public long getSize() {
+        return AssistantRoomFiles.MAX_UPLOAD_BYTES + 1;
+      }
+    };
 
     // when / then
     assertThatThrownBy(() -> sut.post(owner, 1L, REQUEST, "x", null, List.of(big)))
@@ -117,13 +122,13 @@ class AssistantRoomOwnerFilesTest {
   }
 
   @Test
-  void givenSixFiles_whenOwnerPosts_then400() {
+  void givenTooManyFiles_whenOwnerPosts_then400() {
     // given
-    var six = java.util.stream.IntStream.range(0, 6).mapToObj(i -> video(i + ".mp4", 64)).toList();
+    var many = java.util.stream.IntStream.range(0, 21).mapToObj(i -> video(i + ".mp4", 64)).toList();
 
     // when / then
-    assertThatThrownBy(() -> sut.post(owner, 1L, REQUEST, "x", null, List.copyOf(six)))
-        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("5개");
+    assertThatThrownBy(() -> sut.post(owner, 1L, REQUEST, "x", null, List.copyOf(many)))
+        .isInstanceOf(ResponseStatusException.class).hasMessageContaining("20개");
   }
 
   @Test

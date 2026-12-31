@@ -159,17 +159,22 @@ class CodiChatGptModelsTest {
   }
 
   @Test
-  void givenQuotaExhausted_whenTerraIsCalled_thenShortNoticeWithoutRetryOrFallback() throws Exception {
+  void givenQuotaExhausted_whenTerraIsCalled_thenNoRetryAndClaudeAnswers() throws Exception {
     // given
     errors.put("terra", Map.entry(429, "{\"error\":{\"message\":\"You exceeded your current quota.\","
         + "\"type\":\"insufficient_quota\",\"code\":\"insufficient_quota\"}}"));
     var provider = provider();
-    // when / then
-    assertThatThrownBy(() -> turns(provider).answer("auto", FREE, List.of(), "안녕", "안녕", null, null, quiet(), false))
-        .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
-          assertThat(e.getStatusCode().value()).isEqualTo(503);
-          assertThat(e.getReason()).isEqualTo(CodiQuota.MESSAGE);
-        });
+    var claude = mock(CodiMessages.class);
+    var continued = new CodiMessages.Reply("안녕하세요.", "claude-light", new CodiMessages.Usage(1, 1, 0, 0));
+    org.mockito.Mockito.when(claude.answer(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyString(),
+        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+        org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyBoolean(),
+        org.mockito.ArgumentMatchers.anyString())).thenReturn(continued);
+    // when
+    var done = new CodiTurns(new CodiBrain("chatgpt"), provider, claude)
+        .answer("auto", FREE, List.of(), "안녕", "안녕", null, null, quiet(), false);
+    // then
+    assertThat(done).isEqualTo(continued);
     assertThat(models()).containsExactly("terra");
   }
 

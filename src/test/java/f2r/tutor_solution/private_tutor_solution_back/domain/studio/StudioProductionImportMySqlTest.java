@@ -166,12 +166,12 @@ class StudioProductionImportMySqlTest {
         0,
         db.queryForObject(
             "SELECT COUNT(*) FROM studio_items i JOIN studio_revisions r ON r.id=i.head_id WHERE"
-                + " r.kind='STORYBOARD' AND i.approved_id IS NOT NULL",
+                + " r.kind='STORYBOARD' AND NOT (i.approved_id <=> i.head_id)",
             Integer.class));
     var approved =
         db.queryForList(
-            "SELECT f.sha256 FROM studio_items i JOIN studio_revisions r ON r.id=i.approved_id JOIN"
-                + " studio_files f ON f.id=r.file_id WHERE r.kind='CHARACTER'",
+            "SELECT f.sha256 FROM studio_events e JOIN studio_revisions r ON r.id=e.revision_id JOIN"
+                + " studio_files f ON f.id=r.file_id WHERE r.kind='CHARACTER' AND e.action='APPROVE'",
             String.class);
     assertEquals(new HashSet<>(importer.catalog().approvedSha256()), new HashSet<>(approved));
     var after = counts();
@@ -230,9 +230,19 @@ class StudioProductionImportMySqlTest {
     assertEquals(expected, actual);
     assertEquals(new HashSet<>(files.values()), reachableFiles);
     assertEquals(316, reachableFiles.size());
-    var approved = workspaceCatalog.list(admin, "review", "", "", "", "APPROVED", "all", "", 100, 0);
-    assertEquals(new HashSet<>(importer.catalog().approvedSha256()),
-        new HashSet<>(approved.stream().map(r -> (String) r.get("sha256")).toList()));
+    var approved = new ArrayList<Map<String, Object>>();
+    for (int offset = 0; ; offset += 100) {
+      var page = workspaceCatalog.list(
+          admin, "review", "", "", "", "APPROVED", "all", "", 100, offset);
+      approved.addAll(page);
+      if (page.size() < 100) break;
+    }
+    assertEquals(
+        new HashSet<>(db.queryForList(
+            "SELECT approved_id FROM studio_items WHERE approved_id IS NOT NULL", String.class)),
+        new HashSet<>(approved.stream().map(r -> (String) r.get("id")).toList()));
+    assertTrue(approved.stream().map(r -> (String) r.get("sha256")).toList()
+        .containsAll(importer.catalog().approvedSha256()));
     assertEquals(prior, snapshotQueries.stream().map(db::queryForList).toList());
   }
 

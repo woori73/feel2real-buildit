@@ -22,6 +22,7 @@
   </div>
 
   <script src="/js/api.js"></script>
+  <script src="/js/student_grade.js?v=1"></script>
   <script>
     // 진입 가드: ADMIN만 접근 가능 (sessionStorage 비어도 JWT 쿠키로 복원 — 하단 init 참고)
     let currentUser = null;
@@ -56,7 +57,7 @@
         <div class="student-card" data-student-id="${s.studentId}" onclick="impersonate(this.dataset.studentId)">
           <div class="student-name">${escapeHtml(s.name)}</div>
           <div class="student-info">
-            ${escapeHtml(s.schoolName || '')}${s.grade ? ' · ' + s.grade + '학년' : ''}<br>
+            ${escapeHtml(s.schoolName || '')}${s.grade ? ' · ' + StudentGrade.label(s.schoolName, s.grade) : ''}<br>
             <small>${escapeHtml(s.loginId)}</small>
           </div>
           <div class="student-stats">

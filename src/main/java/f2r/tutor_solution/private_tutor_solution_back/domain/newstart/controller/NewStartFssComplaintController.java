@@ -7,6 +7,7 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.fssagent.N
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.service.FssComplaintHelperService;
 import f2r.tutor_solution.private_tutor_solution_back.domain.newstart.service.NewStartEntitlementService;
 import java.util.List;
+import f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant.CodiMemberChat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 금감원 민원 도우미 API.
@@ -32,9 +34,11 @@ public class NewStartFssComplaintController {
 
   private final FssComplaintHelperService fssComplaintHelperService;
   private final NewStartEntitlementService entitlementService;
+  private final CodiMemberChat member;
 
   public NewStartFssComplaintController(FssComplaintHelperService fssComplaintHelperService,
-      NewStartEntitlementService entitlementService) {
+      NewStartEntitlementService entitlementService, CodiMemberChat member) {
+    this.member = member;
     this.fssComplaintHelperService = fssComplaintHelperService;
     this.entitlementService = entitlementService;
   }
@@ -59,12 +63,14 @@ public class NewStartFssComplaintController {
       @RequestBody ComposeRequest request) {
     entitlementService.require(principal, NewStartCapability.THANKS_MEMBER);
     FssComplaintHelperService.ComposeResult result;
-    if (request != null && request.interview() != null) {
-      result = fssComplaintHelperService.composeInterview(request.interview());
-    } else {
-      result = fssComplaintHelperService.compose(
-          request == null ? null : request.sampleId(),
-          request == null ? null : request.situationText());
+    try {
+      result = member.use(principal, "FSS_TEXT", false, () -> request != null && request.interview() != null
+          ? fssComplaintHelperService.composeInterview(request.interview())
+          : fssComplaintHelperService.compose(
+              request == null ? null : request.sampleId(),
+              request == null ? null : request.situationText()), FssComplaintHelperService.ComposeResult::ok);
+    } catch (ResponseStatusException e) { // 하루 무료와 포인트를 다 씀
+      return ResponseEntity.status(e.getStatusCode()).body(ComposeResponse.failure(e.getReason()));
     }
     if (!result.ok()) {
       return ResponseEntity.badRequest().body(

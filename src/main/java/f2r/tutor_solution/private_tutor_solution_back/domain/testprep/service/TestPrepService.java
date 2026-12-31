@@ -41,12 +41,18 @@ public class TestPrepService {
   public static final String KIND_TOEIC = "TOEIC";
   /** 예비고1·고2 디지털 영어 모의고사(1~7부)를 재원생 앱 배정용으로 옮긴 회차(2026-12-12). 맞힌 문항 수로 채점한다. */
   public static final String KIND_PREHIGH = "PREHIGH";
+  /** 학원이 만든 기출예상문제(study_packs)를 재원생 앱 배정용으로 옮긴 시험(2026-12-24). 목록에 없고 배정받은 학생만 푼다. */
+  public static final String KIND_STUDYPACK = "STUDYPACK";
+  /** iBT 읽기 첫 유형. 빠진 글자를 직접 쓰는 서답형이다(정답 키 「빠진 글자|완성 낱말」). */
+  static final String TASK_COMPLETE_THE_WORDS = "COMPLETE_THE_WORDS";
   public static final String TOEIC_DISCLAIMER =
       "F2R internal score estimate — not an official ETS TOEIC score.";
   public static final String NAESIN_DISCLAIMER =
       "F2R 예상문제 연습 점수입니다. 실제 학교 시험 점수가 아닙니다.";
   public static final String PREHIGH_DISCLAIMER =
       "F2R 예비고1 디지털 모의고사 연습 점수(맞힌 문항 수)입니다. 실제 모의고사 등급이 아닙니다.";
+  public static final String STUDYPACK_DISCLAIMER =
+      "학원에서 만든 연습용 예상문제 점수입니다. 실제 학교 시험 점수가 아닙니다.";
   public static final String FIRST_SET_ONLY_MESSAGE =
       "첫 세트는 로그인한 회원 누구나 풀 수 있습니다. 다른 세트는 F2R영어 재원생과 관리자만 풀 수 있습니다.";
   /** 일반 회원에게 첫 세트만 여는 종류. 내신은 NaesinAccessService 규칙(1회·타과목)을 따른다. */
@@ -74,7 +80,8 @@ public class TestPrepService {
 
   @Transactional(readOnly = true)
   public List<ExamListItem> listExams(String kind) {
-    List<TpExam> exams = (kind == null || kind.isBlank())
+    // 학원이 만든 예상문제는 다른 학원·회원에게 제목도 보이지 않는다.
+    List<TpExam> exams = (kind == null || kind.isBlank() || KIND_STUDYPACK.equals(kind))
         ? List.of()
         : examRepository.findByKindAndStatusOrderByExamIdAsc(kind, "PUBLISHED");
     return exams.stream()
@@ -88,8 +95,24 @@ public class TestPrepService {
   public AttemptView start(AuthenticatedPrincipal principal, StartAttemptRequest req) {
     TpExam exam = examRepository.findByExamCodeAndStatus(req.examCode(), "PUBLISHED")
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "exam not found"));
+    // 배정을 확인하는 길(startStudyPack)로만 시작한다.
+    if (KIND_STUDYPACK.equals(exam.getKind())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "exam not found");
     if (KIND_NAESIN.equals(exam.getKind())) naesinAccessService.requireCanTake(principal, exam.getExamCode(), exam.getTitle());
     else requireFirstSetOrFullAccess(principal, exam);
+    return begin(principal, exam, req);
+  }
+
+  /**
+   * 학원이 만든 예상문제 시작. 부르는 쪽(StudentExamAppService.start)이 그 학생의 살아 있는 배정을 확인한 뒤에만 부른다.
+   * 다른 종류의 시험이면 빈 값이다.
+   */
+  @Transactional
+  public Optional<AttemptView> startStudyPack(AuthenticatedPrincipal principal, String examCode) {
+    return examRepository.findByExamCodeAndStatus(examCode, "PUBLISHED").filter(e -> KIND_STUDYPACK.equals(e.getKind()))
+        .map(e -> begin(principal, e, new StartAttemptRequest(examCode, null)));
+  }
+
+  private AttemptView begin(AuthenticatedPrincipal principal, TpExam exam, StartAttemptRequest req) {
     List<TpQuestion> questions;
     String questionIdsJson = null;
     int timeLimitSec = exam.getTimeLimitSec();
@@ -139,7 +162,8 @@ public class TestPrepService {
     return new AttemptView(attempt.getAttemptId(), exam.getExamCode(), exam.getKind(), exam.getTitle(),
         attempt.getStatus(), shown(attempt, attempt.getDeadlineAt()),
         Duration.between(now, attempt.getDeadlineAt()).getSeconds(),
-        questions.stream().map(this::toRunQuestion).toList(), Map.of(), disclaimerFor(exam.getKind()));
+        questions.stream().map(this::toRunQuestion).toList(), Map.of(), disclaimerFor(exam.getKind()), null, null,
+        studyPackLimit(exam));
   }
 
   @Transactional(readOnly = true)
@@ -161,7 +185,13 @@ public class TestPrepService {
         attempt.getStatus(), shown(attempt, attempt.getDeadlineAt()), remaining,
         questions, saved, disclaimerFor(exam.getKind()), version == null ? null : version.hash(),
         version == null ? null : runImages(version),
-        version == null ? null : Duration.between(attempt.getStartedAt(), attempt.getDeadlineAt()).getSeconds());
+        // Long과 long을 섞으면 null인 Long을 풀다가 멈춘다(2026-12-26 회원 응시 다시 열기 실패). 둘 다 Long으로 맞춘다.
+        version == null ? studyPackLimit(exam) : Long.valueOf(Duration.between(attempt.getStartedAt(), attempt.getDeadlineAt()).getSeconds()));
+  }
+
+  /** 학원이 만든 예상문제는 자료마다 제한 시간이 달라 화면에 알려 준다. 다른 종류는 화면이 정한 시간을 그대로 쓴다. */
+  private static Long studyPackLimit(TpExam exam) {
+    return KIND_STUDYPACK.equals(exam.getKind()) ? Long.valueOf(exam.getTimeLimitSec()) : null;
   }
 
   @Transactional
@@ -288,7 +318,7 @@ public class TestPrepService {
     String kind = exam.getKind();
     boolean sat = KIND_SAT.equals(kind);
     // 예비고1 모의고사도 내신처럼 맞힌 문항의 배점 합(문항당 1점)으로 채점한다.
-    boolean naesin = KIND_NAESIN.equals(kind) || KIND_PREHIGH.equals(kind);
+    boolean naesin = KIND_NAESIN.equals(kind) || KIND_PREHIGH.equals(kind) || KIND_STUDYPACK.equals(kind);
     boolean toeic = KIND_TOEIC.equals(kind);
     List<SectionScore> sections = new ArrayList<>();
     for (TpQuestion q : questions) {
@@ -302,8 +332,8 @@ public class TestPrepService {
         // 삼항식에 int와 null을 섞으면 언박싱 NPE가 나므로 Integer로 나눠 정한다.
         Integer scaled = null;
         Integer scaleMax = null;
-        // 오답만 다시 풀기(부분 응시)는 몇 문항만 푼 것이라 SAT·TOEIC 추정 점수를 내지 않고 정답 수만 남긴다.
-        boolean partial = attempt.getQuestionIdsJson() != null;
+        // 오답만 다시 풀기(부분 응시)와 토익 10문제 연습은 몇 문항만 푼 것이라 SAT·TOEIC 추정 점수를 내지 않고 정답 수만 남긴다.
+        boolean partial = attempt.getQuestionIdsJson() != null || isToeicDrill(exam.getExamCode());
         if (sat) {
           scaled = satSectionScaled(partial, agg[1], agg[0]);
           scaleMax = partial ? null : 800;
@@ -607,7 +637,25 @@ public class TestPrepService {
     if (TASK_NAESIN_MULTI.equals(q.getTaskType())) {
       return isMultiChoiceCorrect(answer, q.getAnswerKey());
     }
+    if (TASK_COMPLETE_THE_WORDS.equals(q.getTaskType())) {
+      return isTypedWordCorrect(answer, q.getAnswerKey());
+    }
     return answer.trim().equalsIgnoreCase(q.getAnswerKey().trim());
+  }
+
+  /**
+   * iBT 「Complete the Words」는 실전처럼 빠진 글자를 직접 쓴다(2026-12-27). 정답 키는 「빠진 글자|완성 낱말」(예: ve|university)이고,
+   * 둘 중 하나와 같으면 맞다. 대소문자·띄어쓰기·밑줄은 보지 않는다. 예전 객관식 키(A~D)도 같은 비교로 그대로 맞는다.
+   */
+  static boolean isTypedWordCorrect(String answer, String key) {
+    if (answer == null || key == null) return false;
+    String typed = lettersOnly(answer);
+    if (typed.isEmpty()) return false;
+    return Arrays.stream(key.split("\\|")).map(TestPrepService::lettersOnly).anyMatch(typed::equals);
+  }
+
+  private static String lettersOnly(String s) {
+    return s.replaceAll("[\\s_]+", "").toLowerCase(java.util.Locale.ROOT);
   }
 
   private String normalizeWords(String s) {
@@ -713,9 +761,15 @@ public class TestPrepService {
     return (int) Math.max(60, (long) Math.ceil(sec / 60.0) * 60);
   }
 
+  /** 토익 10문제 연습(TP-TOEIC-DRILL-nn): 문항이 적어 추정 점수를 내지 않고 맞힌 개수만 보여 준다. */
+  public static boolean isToeicDrill(String examCode) {
+    return examCode != null && examCode.startsWith("TP-TOEIC-DRILL-");
+  }
+
   static String disclaimerFor(String kind) {
     if (KIND_NAESIN.equals(kind)) return NAESIN_DISCLAIMER;
     if (KIND_PREHIGH.equals(kind)) return PREHIGH_DISCLAIMER;
+    if (KIND_STUDYPACK.equals(kind)) return STUDYPACK_DISCLAIMER;
     if (KIND_TOEIC.equals(kind)) return TOEIC_DISCLAIMER;
     return KIND_SAT.equals(kind) ? SAT_DISCLAIMER : BAND_DISCLAIMER;
   }
@@ -875,5 +929,12 @@ public class TestPrepService {
   private static int sectionRank(String section) {
     int i = PRACTICE_SECTION_ORDER.indexOf(section);
     return i < 0 ? 99 : i;
+  }
+
+  /** 풀던 응시에서 답을 적은 문항. */
+  public java.util.Set<Long> answeredQuestions(Long attemptId) {
+    return answerRepository.findByAttemptId(attemptId).stream()
+        .filter(a -> a.getAnswerText() != null && !a.getAnswerText().isBlank())
+        .map(TpAttemptAnswer::getQuestionId).collect(java.util.stream.Collectors.toSet());
   }
 }

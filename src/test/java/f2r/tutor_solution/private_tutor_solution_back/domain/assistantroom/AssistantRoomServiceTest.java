@@ -260,6 +260,22 @@ class AssistantRoomServiceTest {
   }
 
   @Test
+  void givenMemberFeedback_whenPosted_thenRelayedWithContactHidden_andUnknownRoomIsNotFound() {
+    // given
+    when(rooms.findById(1L)).thenReturn(Optional.of(room));
+    when(rooms.findById(9L)).thenReturn(Optional.empty());
+
+    // when
+    var saved = service.postFeedback(1L, REQUEST, "카페 회원 의견", "글씨가 작아요 010-1234-5678");
+
+    // then
+    assertThat(saved.authorLabel()).isEqualTo("카페 회원 의견 · 코디 전달");
+    assertThat(saved.authorKind()).isEqualTo("RELAYED");
+    assertThat(saved.body()).contains("글씨가 작아요").doesNotContain("1234-5678");
+    assertThatThrownBy(() -> service.postFeedback(9L, REQUEST, "카페 회원 의견", "의견")).hasMessageContaining("404");
+  }
+
+  @Test
   void givenRelayNameOver20OrBlankOrReserved_whenPosted_thenBadRequest_andExactly20IsAccepted() {
     // given
     String twenty = "가".repeat(20);
