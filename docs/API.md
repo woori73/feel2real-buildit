@@ -53,7 +53,7 @@
 
 **CRUD 정책**: 방 만들기 — 원장(화면) 또는 `assistant-room:write` 동의한 AI. 방 닫기·방 삭제(방과 글 물리 삭제)·글 하나 삭제 — 원장만(화면). 글 수정 — 없음. AI는 글 올리기와 읽기만.
 
-**MCP 도구** (`POST /mcp`, 역할 TUTOR·ADMIN, 동의당 분당 120회(2026-12-14 남용 방지 수준으로 올림), 모든 호출은 기존 MCP 감사 기록에 남음)
+**MCP 도구** (`POST /mcp`, 역할 TUTOR·ADMIN, 동의당 분당 600회(2027-01-01 원장 승인으로 120에서 올림, 사용자 합계 1,200회), 모든 호출은 기존 MCP 감사 기록에 남음)
 - 쓰기 동의 `assistant-room:write`(민감 동의 확인 필요, 운영 기본 허용 목록에 추가. `APP_MCP_ALLOWED_SCOPES` override가 있으면 그 값에 직접 추가해야 노출됨). 읽기 2개는 이 동의 또는 코디 연결 동의 `coord:draft`로도 쓸 수 있다(코디가 「비서방에서 뭐라고 했어?」에 답하도록). **코디 앱 내부 연결**(grant의 `client_id=f2r-codi-agent`, 2026-12-11)만 `coord:draft`로 `assistant_room_post`·`assistant_room_create`도 쓸 수 있다 — 코디의 쓰기는 일반 쓰기 도구와 같이 승인 카드(본문 표시)를 거쳐 원장이 누른 뒤에만 실행된다. 다른 클라이언트는 `coord:draft`만으로 쓸 수 없다. 동의가 없으면 403 `assistant_room_consent_required`.
 - 외부 연결(`/mcp`)은 정수 인자(`roomId`·`afterPostId` 등)를 글(`"1"`)로 보내도 숫자로 읽는다(2026-12-24, 도구 설명의 형식을 받지 못한 비서용). 원장 초안 도구(`CodiAgentMcp.ownerDraftTool`)와 `/mcp/wiki`는 제외. 정수가 아닌 글은 400 `invalid_argument_type`. 코디 앱 내부 연결은 숫자만 받는다(승인 카드에 금액이 빠지지 않게).
 - `assistant_room_list {}` → `{rooms:[{roomId,title,topic,status,createdAt,updatedAt}], note}`. 열린 방만 최근 활동 순 30개. 시각은 한국 시간 ISO(`+09:00`).
@@ -5136,7 +5136,7 @@ CODEF 정식 사용은 B2B 계약·견적이 필요하므로(무료는 데모 �
   - 응답은 다른 초안 도구와 같다(`jobId`, `planHash`, `status=REVIEW_REQUIRED`, `expiresAt`=30분). `summary`에 `{title, origin, institution, accountRef, from, to, count, depositTotal, withdrawTotal, ignoredColumns}`(카드매출은 deposit=승인, withdraw=취소). 같은 인자로 다시 부르면 같은 초안을 돌려준다.
   - 초안을 만들 때 `save_easy_site_rows`의 `preview`와 같은 판정으로 장부와 겹치는 행을 세어(2026-12-12) 제목에 「새로 넣을 N건 · 합계 / 이미 장부에 있어 제외 M건 · 합계」를 붙이고 plan에 `newCount`·`existingCount`를 남긴다. 건수·합계 검증은 파일 전체 행 기준이다.
   - 원장이 대화에서 동의하면 `f2r_confirm(jobId, planHash)`로 위 `save_easy_site_rows`와 같은 저장(`EasySiteCollectionService.save`: 건수·합계 재검증, 원본 보존, 중복 제외, 자동분류, 카드 취소 역분개)을 한다. 원장이 승인 화면에서 직접 누른 승인도 받는다(2026-12-13, 대시보드 빠른 승인은 받지 않음). 결과 `label`은 「장부 저장 · 새 거래 N건 · 이미 장부에 있어 제외 M건 · 합계」이고 `existingCount`·`existingTotal`을 함께 준다. 같은 파일·기관·`accountRef`는 같은 `idempotencyKey`라 다시 올려 확정해도 장부에 한 번만 들어간다. `f2r_undo`는 거절한다(원본 보존, 장부 화면에서 정정).
-- 두 도구는 별도 동의 항목 `easy-collect:write`를 요구한다. ADMIN은 활성 사업체, TUTOR 원장은 자기 학원에 연결된 활성 사업체만 사용할 수 있다(민감 동의 경고 대상, 운영 기본 허용 목록에 추가, 연결 grant당 분당 120회). 기존 `easy:read` 토큰에 자동 추가하지 않으며 이체·삭제·승인 도구는 없다. 서버는 기관 사이트에 접속하지 않고 비밀번호·인증서·OTP를 받는 칸도 없다.
+- 두 도구는 별도 동의 항목 `easy-collect:write`를 요구한다. ADMIN은 활성 사업체, TUTOR 원장은 자기 학원에 연결된 활성 사업체만 사용할 수 있다(민감 동의 경고 대상, 운영 기본 허용 목록에 추가, 연결 grant당 분당 600회). 기존 `easy:read` 토큰에 자동 추가하지 않으며 이체·삭제·승인 도구는 없다. 서버는 기관 사이트에 접속하지 않고 비밀번호·인증서·OTP를 받는 칸도 없다.
 
 ### F2R 출결부 — /api/admin/easy/attendance (V1106)
 
@@ -6029,11 +6029,11 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 
 ### MCP `read_admin_dashboard` (학원 현황을 보며 할 일 의논, 2026-11-11)
 
-`student-roster:read` 동의 + ADMIN 또는 학원 원장(TUTOR, 2026-12-14 원장 결정 — 원장은 자기 학원 사업체만, `allowedBusinesses`·`requireAllowedBusiness`. 다른 학원 businessId는 403)(기존 학생명단 도구와 같은 동의, 새 scope 없음. `read_student_roster`는 F2R 자체 자료라 ADMIN 전용 유지). 인자 `businessId?`(없으면 첫 사업체), grant당 분당 120회, 읽기 전용. 응답: `instruction`, `privacy`, `business{businessId,name}`, `businesses[]`, `month`, `finance{income,expense,profit,receivable,studentCount,overdueStudentCount,openReviewCount}`, `weekdayStudentCounts{MON..SUN}`, `students[{alias:S01…,grade,classes,weekdays,weekdaySource,monthCheckIns,lastCheckIn}]`, `weekdayRule`, `url:/easy/attendance`. **실명·학교·연락처는 보내지 않는다**(이름순 가명). 사이트 화면 변경은 없다(학원 홈 개편은 별도 작업).
+`student-roster:read` 동의 + ADMIN 또는 학원 원장(TUTOR, 2026-12-14 원장 결정 — 원장은 자기 학원 사업체만, `allowedBusinesses`·`requireAllowedBusiness`. 다른 학원 businessId는 403)(기존 학생명단 도구와 같은 동의, 새 scope 없음. `read_student_roster`는 F2R 자체 자료라 ADMIN 전용 유지). 인자 `businessId?`(없으면 첫 사업체), grant당 분당 600회, 읽기 전용. 응답: `instruction`, `privacy`, `business{businessId,name}`, `businesses[]`, `month`, `finance{income,expense,profit,receivable,studentCount,overdueStudentCount,openReviewCount}`, `weekdayStudentCounts{MON..SUN}`, `students[{alias:S01…,grade,classes,weekdays,weekdaySource,monthCheckIns,lastCheckIn}]`, `weekdayRule`, `url:/easy/attendance`. **실명·학교·연락처는 보내지 않는다**(이름순 가명). 사이트 화면 변경은 없다(학원 홈 개편은 별도 작업).
 
 ### MCP `read_student_roster` (학원 발전 방안 논의)
 
-새 동의 범위 `student-roster:read` + ADMIN을 모두 요구한다(기존 studio·academy-move 동의에 자동 추가하지 않음, 민감 동의 확인 필요). 운영 기본 허용 scope 목록에 추가했으며 `APP_MCP_ALLOWED_SCOPES` override는 그대로 존중한다. 인자 없음, grant당 분당 120회.
+새 동의 범위 `student-roster:read` + ADMIN을 모두 요구한다(기존 studio·academy-move 동의에 자동 추가하지 않음, 민감 동의 확인 필요). 운영 기본 허용 scope 목록에 추가했으며 `APP_MCP_ALLOWED_SCOPES` override는 그대로 존중한다. 인자 없음, grant당 분당 600회.
 
 - 연도마다 최신 버전의 Word를 서버에서 읽어(docx=POI XWPF, doc=POI HWPF, 읽지 못하면 PDF 글자로 월별 수만 대체) 이름 없는 집계만 돌려준다: `instruction`(집계만으로 발전 방안을 논의하라는 안내), `sources[{archiveYear,readAs,monthTables}]`, `totalStudents`, `totalLessons`, `years[{year,students,lessons,newStudents,returningStudents,previousYearStudents,continuingFromPreviousYear,retentionRate,activeMonths,busiestMonth,consultations,lessonsByWeekday}]`, `months[{month,students,lessons,newStudents,consultations,closedDays}]`, `lessonsByWeekday`, `tenureByActiveMonths`, `students[{code,firstMonth,lastMonth,activeMonths,lessons}]`(최대 1000, 가명만).
 - 읽는 규칙: 월 표 머리글 「N월 진행표 (YYYY년)」(연도 없으면 파일 연도·월 순서로 추정), 칸 첫 줄=날짜, 이어지는 줄=「이름+회차」. `A/B3`(함께 수업)·`A5/B4`·`A2-3`·`A11&12`·괄호 메모를 처리하고, `…상담`은 상담 수, `휴무·휴원` 등은 쉬는 날로 센다. 첫 주의 앞달 날짜·마지막 주의 다음달 날짜는 해당 달로 옮기고, 같은 날짜·같은 이름은 한 번만 센다(여러 파일에 같은 달이 있어도 중복 없음).
@@ -6071,7 +6071,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 - 로드 시 검사: id·path 중복, 없는 묶음·관련 화면, 빈 이름·하는 일, 알 수 없는 역할, 학생 전용인데 가는 길 없음 → 부팅 실패.
 - **`GET /dashboard/features`**(`dashboard_features`, ADMIN·TUTOR, 기존 `/dashboard/**` 규칙): 로그인 역할이 열 수 있는 화면만 묶음별로, 이름·한 줄 설명·「열기」. 검색 칸은 이름·하는 일·찾는 말·버튼을 띄어 쓴 말 모두 포함으로 거른다(브라우저 안, 서버 호출 없음). `?q=`로 검색어를 채워 연다.
 - `_admin_topnav`의 「전체 메뉴」 펼침 목록을 없애고 같은 자리에 「전체 기능」 버튼을 둔다. 기존 주요 버튼 6개(업무 대시보드·통합 대시보드·AI 업무 비서·F2R 영어 장부·출결부·학생명단)는 그대로다. `/dashboard` 업무 메뉴 줄에도 「전체 기능」을 더했다. 예전 메뉴의 모든 화면은 목록에 있다(메뉴에서 일부러 뺀 `/admin/analyzes`·`/admin/wiki-originals`·`/admin/wiki-analysis`는 계속 빼 둔다).
-- **MCP `f2r_screen_find`**(읽기 전용, 별도 동의 없음, grant당 분당 120회): `{query, limit?(1~10, 기본 3)}` → `{query, screens:[{name,path,url(절대 주소),group,purpose,actions,steps,related:[{name,path}],screenshot?}], allFeaturesUrl?}`. 부른 사람의 역할이 열 수 있는 화면만 준다(학생에게 원장·강사 화면은 나오지 않음). 지금 서버에 GET 처리기가 없는 화면(프로필·설정으로 꺼진 화면, 예: google-accounts가 꺼진 서버의 `/academy/enrolled-approvals`)은 서버가 뜰 때 목록에서 빠져 찾기·「전체 기능」 어디에도 나오지 않는다(2026-12-13, `ScreenAvailability`). `allFeaturesUrl`은 ADMIN·TUTOR에게만. 순위: 이름 > 찾는 말 > 하는 일·버튼 > 주소(조사가 붙어도 맞음).
+- **MCP `f2r_screen_find`**(읽기 전용, 별도 동의 없음, grant당 분당 600회): `{query, limit?(1~10, 기본 3)}` → `{query, screens:[{name,path,url(절대 주소),group,purpose,actions,steps,related:[{name,path}],screenshot?}], allFeaturesUrl?}`. 부른 사람의 역할이 열 수 있는 화면만 준다(학생에게 원장·강사 화면은 나오지 않음). 지금 서버에 GET 처리기가 없는 화면(프로필·설정으로 꺼진 화면, 예: google-accounts가 꺼진 서버의 `/academy/enrolled-approvals`)은 서버가 뜰 때 목록에서 빠져 찾기·「전체 기능」 어디에도 나오지 않는다(2026-12-13, `ScreenAvailability`). `allFeaturesUrl`은 ADMIN·TUTOR에게만. 순위: 이름 > 찾는 말 > 하는 일·버튼 > 주소(조사가 붙어도 맞음).
 - 코디 앱은 이 결과로 보기 카드 `SCREEN_FIND`(「이 화면입니다」, 최대 3줄, 이름·한 줄 설명·같은 사이트 안 「열기」 링크, 다음 일 버튼 없음)를 붙인다. 설명(단계별 안내)은 모델이 결과의 `steps`·`actions`로 직접 쓴다. 지시문에 정해진 답 틀은 넣지 않았다.
 - **빠짐 방지 테스트**: `ScreenCatalogueCoverageTest`가 모든 `@Controller` GET 화면과 `WebMvcConfig` 뷰 주소를 읽어, 목록에 없고 예외(공개 홍보·로그인 절차·상세·리다이렉트·옛 화면, 이유 필수)에도 없으면 실패한다. 새 화면을 만들면 목록에 넣는다.
 
@@ -6154,7 +6154,7 @@ MCP `read_academy_move`, `post_academy_move`는 새 `academy-move:write` 동의�
 설계: [f2r-coordinator/](f2r-coordinator/README.md). AI(Claude·ChatGPT 공식 앱의 F2R 커넥터 등)가 MCP로 **초안**을 만들고, 사용자가 **대화창에서 동의**(`f2r_confirm`, 2026-11-19 추가)하거나 F2R 승인 화면에서 승인해야 기존 `EasyAttendanceService.record`로 기록된다. 관리자(ADMIN) 전용.
 
 ### MCP 도구 (scope `coord:draft`, 별도 동의·위험 확인)
-- 노출 조건: 운영 허용 목록 `app.mcp.allowed-scopes`(`APP_MCP_ALLOWED_SCOPES`)에 `coord:draft`가 있어야 하고, 연결 동의에 `coord:draft`가 있어야 한다. 관리자·시험 원장·일반 원장은 위 학원 연결 절에 열거한 각 역할의 도구를 사용할 수 있다. 실행 시 같은 조건을 다시 검사한다(`coord:draft` 동의가 없으면 403 `coord_admin_consent_required`, 동의는 있으나 역할·시범 목록 밖이면 403 `coord_role_required` — 2026-12-11). 요청 제한: 동의당 분당 120회(2026-12-14 30에서 올림).
+- 노출 조건: 운영 허용 목록 `app.mcp.allowed-scopes`(`APP_MCP_ALLOWED_SCOPES`)에 `coord:draft`가 있어야 하고, 연결 동의에 `coord:draft`가 있어야 한다. 관리자·시험 원장·일반 원장은 위 학원 연결 절에 열거한 각 역할의 도구를 사용할 수 있다. 실행 시 같은 조건을 다시 검사한다(`coord:draft` 동의가 없으면 403 `coord_admin_consent_required`, 동의는 있으나 역할·시범 목록 밖이면 403 `coord_role_required` — 2026-12-11). 요청 제한: 동의당 분당 600회(2027-01-01 120에서 올림, 2026-12-14 30에서 올림).
 - 도구 실패 문장(2026-12-11, `McpToolErrors`): `tools/call`이 실패하면 `isError:true`와 한 줄 안내를 준다. 동의 누락(`*_consent_required`·`*_scope_required`·`insufficient_scope:*`)은 「권한 없음 · 필요한 동의: <동의 화면 항목 이름>(<scope>)」 + 다시 승인 안내, 역할·소유권 거절(`AccessDeniedException`, `admin_only`·`coord_role_required` 등)은 「권한 없음 · <사유>」 + 계정 역할·학원 연결 확인 안내, 입력 오류는 서버 안내 그대로, 네트워크·DB 연결·시간 초과만 「조회 실패: 서비스 연결 상태를 확인하세요.」, 그 밖의 예상 못 한 오류는 서버 오류 안내다. 감사 기록(`mcp_audit`)은 종전처럼 실패를 `DENY`로 남긴다.
 - `academy:manage`의 LMS 도구(`academy_lms_*`)는 학원 소유자 검사를 TUTOR 또는 그 학원을 소유한 ADMIN으로 한다(2026-12-11, 원장 계정이 ADMIN인 경우 「강사 권한이 필요합니다」로 막히던 문제). 다른 회원의 학원은 ADMIN도 거절하며, 웹 LMS 운영 화면은 종전처럼 TUTOR 전용이다.
 - `f2r_student_search {query, businessId?}` → `{businessId, matches:[{studentId, displayName(김○수), grade, gradeLabel(중2), classes, weekdays, lastCheckIn}], duplicateName}`. 재원생만, 부분 일치, 최대 10명. **실명·학교는 주지 않는다.**
@@ -6353,7 +6353,7 @@ ADMIN 전용(`/api/admin/**`) + `EasyTutorAccessService.requireAllowedBusiness`.
 
 ## MCP `academy:manage` — 내 학원 관리(학원 원장 계정) (2026-11-19)
 
-별도 동의(민감 표시) + 운영 허용 목록(`app.mcp.allowed-scopes`, prd 기본값에 포함) + 계정 역할 TUTOR·ADMIN. 모든 호출은 그 계정이 소유한 학원(`academies.tutor_user_id`)에만 미치고, 기존 서비스의 소유자 검사를 그대로 쓴다(MCP 호출 동안에만 SecurityContext를 연결 사용자로 채움, `McpAcademyTools.asUser`). 동의 없이 실행하면 403 `academy_manage_consent_required`. 요청 제한 동의당 분당 120회. 학생 이름은 가린다(김○수).
+별도 동의(민감 표시) + 운영 허용 목록(`app.mcp.allowed-scopes`, prd 기본값에 포함) + 계정 역할 TUTOR·ADMIN. 모든 호출은 그 계정이 소유한 학원(`academies.tutor_user_id`)에만 미치고, 기존 서비스의 소유자 검사를 그대로 쓴다(MCP 호출 동안에만 SecurityContext를 연결 사용자로 채움, `McpAcademyTools.asUser`). 동의 없이 실행하면 403 `academy_manage_consent_required`. 요청 제한 동의당 분당 600회. 학생 이름은 가린다(김○수).
 
 - `academy_lms_overview` → `{academyHandle, lessons[{lessonId, name, schoolName, gradeLabel}], contents[{contentId, lessonId, lessonName, title, status, publishedAt}], manageUrl}`
 - `academy_lms_enrollments {lessonId}` → 수강 중(`enrollmentId, studentId, displayName, status`)·수강 가능 학생(`studentId, displayName, gradeLabel`)
