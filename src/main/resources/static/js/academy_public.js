@@ -75,6 +75,12 @@
         : `/api/academies/${encodeURIComponent(slug)}`);
       if (!res.ok) throw new Error('공개 Academy를 찾을 수 없습니다.');
       const academy = await res.json();
+      // 원장 앱 「홈페이지 만들기」로 만든 홈페이지가 있으면 그것만 보인다(academy_page.js).
+      if (!FORCE_P0_RENDER && window.F2RAcademyPage && window.F2RAcademyPage.read(academy)) {
+        consultChannels = BUSINESS_INFO.contactChannels(academy.pageSettings && academy.pageSettings.businessInfo);
+        const ownAcademy = WORKING_COPY_PREVIEW || await isOwnAcademy(academy.slug);
+        if (window.F2RAcademyPage.show(academy, root)) { void loadVisitStatistics(academy, ownAcademy); return; }
+      }
       academyVideos = await loadVideos();
       window.F2RAcademyPublicVideos = academyVideos;
       // 시각 편집기 custom 모드: published HTML을 직접 렌더한다.

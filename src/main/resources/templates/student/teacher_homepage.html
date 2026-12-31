@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>홈페이지 만들기 · F2R 학원 코디</title>
+  <!-- 말로 학원 홈페이지를 만들고 고치고 발행한다(원장 지시 2026-12-31). -->
+  <link rel="manifest" href="/manifest-teacher.json">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20261230-start">
+  <link rel="stylesheet" href="/css/teacher_ads.css?v=2">
+  <link rel="stylesheet" href="/css/teacher_homepage.css?v=1">
+  <script defer src="/js/teacher_homepage.js?v=1"></script>
+</head>
+<body class="na-body">
+<header class="na-top sc-top">
+  <a class="na-link" href="/teacher">‹ 처음</a>
+  <div><h1>홈페이지 만들기</h1></div>
+</header>
+<main class="na-main sc-main">
+  <div class="sc-status" id="hpStatus" role="status" aria-live="polite" hidden></div>
+
+  <a class="na-card hp-link" id="hpNoAcademy" href="/teacher/academy" hidden><b>학원 이름부터 등록하기 ›</b></a>
+
+  <section id="hpWait" class="na-card ad-wait" role="status" hidden><span class="ad-spin" aria-hidden="true"></span><p id="hpWaitText"></p></section>
+
+  <section id="hpDone" class="na-card hp-done" hidden aria-labelledby="hpDoneTitle">
+    <h2 id="hpDoneTitle" tabindex="-1">발행했어요</h2>
+    <a id="hpUrl" target="_blank" rel="noopener"></a>
+    <button type="button" class="na-btn sc-wide" id="hpShare" hidden>홈페이지 주소 보내기</button>
+  </section>
+
+  <section id="hpView" hidden aria-label="만든 홈페이지">
+    <p class="hp-note" id="hpNote" hidden></p>
+    <iframe id="hpFrame" title="홈페이지 미리 보기"></iframe>
+    <fieldset class="hp-looks" id="hpLooks"><legend class="hp-hide">모양</legend></fieldset>
+    <fieldset class="ad-colors" id="hpColors"><legend>색</legend></fieldset>
+    <form class="na-card ad-form" id="hpEdit">
+      <label for="hpFix">고칠 것을 말해 주세요</label>
+      <textarea id="hpFix" maxlength="2000" rows="3" placeholder="예) 고등부 수업도 넣어 줘. 시간은 월수금 5시부터 9시"></textarea>
+      <button type="submit" class="na-btn is-line sc-wide" id="hpFixBtn"></button>
+      <button type="button" class="na-link" id="hpUndo" hidden>방금 고친 것 되돌리기</button>
+    </form>
+  </section>
+
+  <form class="na-card ad-form" id="hpForm" hidden>
+    <label for="hpAsk">어떤 학원인가요?</label>
+    <textarea id="hpAsk" maxlength="2000" rows="6" placeholder="예) 중등 수학 교습소. 한 반 4명, 틀린 문제는 그날 다시 풀게 합니다. 월수금 4시~9시, 월 28만원, 전화 02-000-0000"></textarea>
+    <p class="ad-note">가르치는 방식, 시간, 교습비, 약력, 신고번호를 적을수록 좋은 홈페이지가 나와요. 적지 않은 것은 지어내지 않아요.</p>
+  </form>
+
+  <section class="na-card ad-form hp-photos" id="hpPhotosCard" hidden>
+    <b>수업 사진</b>
+    <ul id="hpPhotos"></ul>
+    <label class="na-btn is-line sc-wide" for="hpFile" id="hpFileLabel">사진 넣기</label>
+    <input type="file" id="hpFile" accept="image/*" multiple class="hp-hide">
+    <p class="ad-note">학생 얼굴이 나온 사진은 학부모님 허락을 받은 것만 넣어 주세요.</p>
+  </section>
+
+  <div class="ad-make" id="hpMakeBox" hidden><button type="submit" form="hpForm" class="na-btn sc-wide" id="hpMake"></button></div>
+  <p class="ad-note" id="hpPoints" hidden></p>
+
+  <section id="hpPublish" class="na-card ad-form" hidden>
+    <div id="hpAddressBox">
+      <label for="hpAddress">홈페이지 주소</label>
+      <div class="hp-address"><input id="hpAddress" maxlength="30" autocapitalize="none" autocomplete="off" spellcheck="false" inputmode="url"><span>.feel2real.co.kr</span></div>
+    </div>
+    <p class="ad-note" id="hpReplace" hidden>발행하면 지금 공개된 홈페이지가 이 홈페이지로 바뀌어요.</p>
+    <button type="button" class="na-btn sc-wide" id="hpGo">발행하기</button>
+  </section>
+  <button type="button" class="na-link" id="hpAgain" hidden>처음부터 새로 만들기</button>
+</main>
+</body>
+</html>
