@@ -38,9 +38,14 @@ public class HttpInstagramApi implements InstagramApi {
 
   @Override
   public String authorizeUrl(String state) {
+    return authorizeUrl(state, properties.effectiveRedirectUri());
+  }
+
+  @Override
+  public String authorizeUrl(String state, String redirectUri) {
     return meta.getAuthorizeUrl() + "?" + form(ordered(
         "client_id", meta.getAppId(),
-        "redirect_uri", properties.effectiveRedirectUri(),
+        "redirect_uri", redirectUri,
         "response_type", "code",
         "scope", SCOPES,
         "state", state));
@@ -48,11 +53,16 @@ public class HttpInstagramApi implements InstagramApi {
 
   @Override
   public TokenResult exchangeCode(String code) {
+    return exchangeCode(code, properties.effectiveRedirectUri());
+  }
+
+  @Override
+  public TokenResult exchangeCode(String code, String redirectUri) {
     JsonNode n = post(meta.getTokenUrl(), ordered(
         "client_id", meta.getAppId(),
         "client_secret", meta.getAppSecret(),
         "grant_type", "authorization_code",
-        "redirect_uri", properties.effectiveRedirectUri(),
+        "redirect_uri", redirectUri,
         "code", code), "인증 코드 교환");
     // 응답이 {"data":[{...}]} 형태로 오는 버전도 있다.
     if (n.has("data") && n.get("data").isArray() && n.get("data").size() > 0) n = n.get("data").get(0);
@@ -90,6 +100,23 @@ public class HttpInstagramApi implements InstagramApi {
         "caption", caption,
         "access_token", token), "게시물 준비");
     return req(n, "id");
+  }
+
+  @Override
+  public String createReelContainer(String igUserId, String token, String videoUrl, String caption, boolean ai) {
+    JsonNode n = post(versioned("/" + igUserId + "/media"), ordered(
+        "media_type", "REELS",
+        "video_url", videoUrl,
+        "caption", caption,
+        "share_to_feed", "true",
+        "is_ai_generated", String.valueOf(ai),
+        "access_token", token), "릴스 준비");
+    return req(n, "id");
+  }
+
+  @Override
+  public String permalink(String mediaId, String token) {
+    return req(get(versioned("/" + mediaId) + "?" + form(ordered("fields", "permalink", "access_token", token)), "게시물 주소 조회"), "permalink");
   }
 
   @Override

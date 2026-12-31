@@ -2426,6 +2426,7 @@ Entity `WemadeRecentNote`. AI 비서가 초안을 만들고 관리자가 화면�
 - 예정은 손익(분개)에 들어가지 않는다. 화면·코디는 「예정 · 25일 월세 N원」 목록과 「예정 포함 예상 손익」(손익 − 예정 합계)을 따로 보여 준다.
 - `easy_status_reports`(V1350)는 사업체·귀속연도마다 한 행으로, 사업장현황신고에서 장부에 없는 값(시설·직원·현금영수증 합계·교습현황)만 `answers_json`에 둔다. 장부 숫자는 저장하지 않고 볼 때마다 분개에서 다시 계산한다. 그해 행이 없으면 지난해의 시설·보증금만 이어 보여 준다. 고치기는 같은 행 덮어쓰기, 따로 지우기는 없다.
 - `ad_reels`(V1352)는 원장 앱 광고 영상 한 편이 한 행이다. 요청 글, 대본·장면(JSON), 상태, 포인트를 냈는지(`paid`)와 몇 번째 결제인지(`pay_no`), 영상 보관 주소를 둔다. 결제 기록은 `point_entries`의 `adreel:{id}:{pay_no}`, 돌려준 기록은 `adreel-back:…`이다.
+- `instagram_links`(V1356)는 원장 한 명이 연결한 인스타그램 계정이다. 토큰은 암호화해서만 둔다(`SnsTokenCipher`). `ad_reel_posts`(V1356)는 광고 영상을 인스타그램에 올린 기록 한 번이 한 행이다: 올린 글, 상태(`SENDING`·`DONE`·`FAILED`), 인스타그램 준비 번호, 게시물 주소. 광고를 지우면 함께 지워지고 인스타그램에 올린 글은 그대로 남는다.
 - `homepage_jobs`(V1355)는 원장 앱에서 말로 홈페이지를 만들거나 고친 일 한 건이 한 행이다. 원장의 말, 쓴 포인트, 상태(`WRITING·DONE·FAILED·UNDONE`), 고치기 전 내용(`before_json`, 되돌리기용)을 둔다. 결제 기록은 `point_entries`의 `homepage:{id}`, 돌려준 기록은 `homepage-back:{id}`이다. 홈페이지 내용은 따로 두지 않고 학원 작업본·공개본의 `builderDraft.pageJson`에 있다.
 - `homepage_photos`(V1355)는 그 홈페이지에 쓰는 사진의 token과 보관 주소다. 원장이 사진을 빼면 `removed`만 켠다(발행된 화면이 다시 발행하기 전까지 그 사진을 쓰기 때문).
 - `easy_tax_files`는 저장소 키와 접근 대상 사업체를 연결한다. 교육서비스업 기본 세무 등급 기준은 `easy.tax.thresholds.education`에 설정하며, 운영 전 업종과 기준 금액을 확인한다.
