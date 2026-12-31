@@ -25,3 +25,25 @@ test('실패는 돌려받은 것까지 알리고, 주소는 앞부분만 남긴�
   assert.match(hp.said({ status: 'FAILED' }), /돌려 드렸어요/);
   assert.equal(hp.cleanAddress(' My Math.feel2real.co.kr/ '), 'mymath');
 });
+test('고치는 동안에는 홈페이지를 계속 보여 주고 코디가 시킨 말을 되풀이한다', () => {
+  // given
+  const v = { ...page, job: { kind: 'EDIT', status: 'WRITING' } };
+  // when
+  const s = hp.screen(v);
+  // then
+  assert.deepEqual([s.writing, s.fixing, s.view, s.publish, s.photos], [false, true, true, false, false]);
+  assert.equal(hp.codiSays(v, '고등부도 넣어 줘'), '「고등부도 넣어 줘」 고치고 있어요.');
+});
+test('코디는 고친 뒤 무엇을 했는지 말하고, 못 고치면 포인트를 돌려준 것까지 말한다', () => {
+  // given / when / then
+  assert.equal(hp.codiSays({ job: { kind: 'EDIT', status: 'DONE', note: '고등부를 넣었어요.' } }), '고등부를 넣었어요.');
+  assert.match(hp.codiSays({ job: { kind: 'EDIT', status: 'FAILED' } }), /고치지 못했어요.*돌려 드렸어요/);
+  assert.match(hp.codiSays({ job: null }), /말해 주세요/);
+});
+test('모양·색·되돌리기·발행은 말해도 무료로 바로 하고, 글을 고치는 말은 AI에게 보낸다', () => {
+  // given / when / then
+  assert.equal(hp.order('포스터 모양으로 바꿔 줘').look, 'POSTER'); assert.equal(hp.order('책으로 해 주세요.').look, 'CALM');
+  assert.equal(hp.order('색을 초록색으로 바꿔 줘').color, 'GREEN'); assert.equal(hp.order('남색으로 바꿔줘').color, 'NAVY');
+  assert.deepEqual([hp.order('방금 고친 거 되돌려 줘'), hp.order('발행해 줘')], [{ undo: true }, { publish: true }]);
+  for (const t of ['고등부 수업도 넣어 줘', '제목을 초록 글씨로 바꾸고 전화번호 넣어 줘', '교습비를 30만원으로 바꿔 줘', '']) assert.equal(hp.order(t), null);
+});
