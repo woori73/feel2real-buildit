@@ -10,6 +10,8 @@ if [ "${F2R_NS_TEST_INSIDE:-}" != 1 ]; then
   exec $sudo env F2R_NS_TEST_INSIDE=1 unshare -n bash "$0"
 fi
 ip link set lo up
+# 손님의 접속 번호가 금세 다시 쓰이게 좁힌다: 낡은 접속 기록을 따라 꺼진 앱으로 가는 일이 없는지 본다(2026-12-31 실제로 끊김).
+echo "41000 41399" > /proc/sys/net/ipv4/ip_local_port_range
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 T=$(mktemp -d)
@@ -118,6 +120,7 @@ cp "$T/app.jar" "$T/app-next.jar"
 f2r_ns_green_unit f2r-app.service "$T/app.jar" "$T/app-next.jar"; systemctl start "$F2R_GREEN"
 f2r_wait_for_health http://127.0.0.1:8083/actuator/health 10 1
 f2r_ns_front_table f2r_swap 8080; f2r_ns_front_to_green; systemctl stop f2r-app.service
+check 300 "$(for ((i = 0; i < 300; i++)); do f2r_ns_front_is_green && echo; done | wc -l)" "끊긴 배포: 8083이 받는 중인 것을 매번 알아본다"
 check two "$(version)" "끊긴 배포: 8083이 답하고 있다"
 f2r_ns_recover f2r-app.service > "$T/log" 2>&1; check 0 "$?" "끊긴 배포: 되돌리기"
 rm -f -- "${T:?}/app-next.jar"

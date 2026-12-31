@@ -75,7 +75,7 @@ jobs:
           bash scripts/deploy/f2r_luna_env.test.sh
           bash scripts/deploy/muse_video_check.test.sh
           bash scripts/deploy/f2r_codi_voice.test.sh
-          command -v nft >/dev/null || sudo apt-get install -y -q nftables
+          command -v nft >/dev/null && command -v conntrack >/dev/null || sudo apt-get install -y -q nftables conntrack
           bash scripts/deploy/f2r_no_stop.test.sh
 
       - name: NewStart consult summary loader tests

@@ -15,6 +15,7 @@ F2R_NS_DRAIN_DIR=${F2R_NS_DRAIN_DIR:-/run/f2r-drain}   # 앱이 1초마다 본�
 F2R_NS_DRAIN_SECS=${F2R_NS_DRAIN_SECS:-300}            # 가장 긴 응답(280초)이 끝날 시간
 F2R_NS_MIN_AVAILABLE_MB=${F2R_NS_MIN_AVAILABLE_MB:-2500}
 F2R_NS_MIN_DISK_MB=${F2R_NS_MIN_DISK_MB:-1500}
+F2R_NS_LOOSE=/proc/sys/net/netfilter/nf_conntrack_tcp_loose
 F2R_NS_WATCH_PID=""
 
 # 127.0.0.2로 부르면 돌려놓은 상태에서도 8080 앱에 바로 닿는다(아래 규칙이 그 주소만 뺀다).
@@ -34,8 +35,20 @@ f2r_ns__connections() { ss -Htn state established "sport = :$1" | wc -l; }
 # ── 접속 돌리기 ──────────────────────────────────────────────────────────────
 # SYN(새 접속)에만 적용한다: 이미 붙어 있는 접속은 원래 앱이 끝까지 답한다. 되돌릴 때 규칙만 비우고 표는 남긴다 —
 # 표나 마지막 redirect를 지우면 8083에 붙어 있던 접속이 끊기므로, 쓰이지 않는 redirect(포트 1)를 하나 남겨 둔다.
+#
+# 표가 없는 동안 서버의 접속 기록(conntrack)은 멈춘 채 남는다. 같은 손님 포트가 다시 오면 그 낡은 기록을 따라 꺼진 앱으로
+# 가므로, 표를 만들기 전에 지운다. 표를 만드는 순간 이미 붙어 있던 접속도 기록하지 않는다(tcp_loose=0) — 기록이 없으면
+# 원래 앱에 그대로 닿는다.
+f2r_ns_forget() { # <포트…>
+  local port
+  for port in "$@"; do conntrack -D -p tcp --orig-port-dst "$port" >/dev/null 2>&1; done
+  return 0
+}
+f2r_ns_loose() { [ ! -e "$F2R_NS_LOOSE" ] || echo "$1" > "$F2R_NS_LOOSE"; }
 f2r_ns_front_table() { # <표 이름> <받는 포트>
   local keep='ip daddr 127.0.0.3 tcp dport 1 redirect to :1'
+  f2r_ns_forget "$2" "$F2R_BLUE_PORT" "$F2R_GREEN_PORT"
+  f2r_ns_loose 0
   nft -f - <<NFT
 table ip $1
 delete table ip $1
@@ -55,15 +68,17 @@ NFT
 # local은 이 서버 안(127.0.0.1)에서 부르는 것만, 다른 서버로 나가는 8080 접속은 건드리지 않는다.
 f2r_ns_front_to_green() { nft add rule ip f2r_swap to fib daddr type local ip daddr != 127.0.0.2 tcp dport "$F2R_BLUE_PORT" redirect to ":${F2R_GREEN_PORT}"; }
 f2r_ns_front_to_blue() { nft flush chain ip f2r_swap to; }
-f2r_ns_front_is_green() { nft list chain ip f2r_swap to 2>/dev/null | grep -q redirect; }
+# 파이프로 grep -q에 넘기면 pipefail에서 드물게 「아니다」가 된다(grep이 먼저 끝나 nft가 SIGPIPE로 죽음).
+f2r_ns_front_is_green() { [[ "$(nft list chain ip f2r_swap to 2>/dev/null)" == *redirect* ]]; }
 
-# 이 서버에서 접속 돌리기가 정말 되는지, 쓰지 않는 포트로 먼저 해 본다.
+# 이 서버에서 접속 돌리기가 정말 되는지, 쓰지 않는 포트로 먼저 해 본다. 손님과 접속 번호가 겹치지 않게 다른 주소(127.0.0.4)에서 부른다.
 f2r_ns_front_probe() {
   local rc=1
   f2r_ns_front_table f2r_swap_probe 18080 \
     && nft add rule ip f2r_swap_probe to fib daddr type local tcp dport 18080 redirect to ":${F2R_BLUE_PORT}" \
-    && f2r_health_ok "http://127.0.0.1:18080/actuator/health" && rc=0
+    && curl -fsS -m 5 -o /dev/null --interface 127.0.0.4 "http://127.0.0.1:18080/actuator/health" 2>/dev/null && rc=0
   nft delete table ip f2r_swap_probe 2>/dev/null
+  f2r_ns_loose 1
   return "$rc"
 }
 
@@ -126,6 +141,7 @@ f2r_ns_green_remove() {
     systemctl reset-failed "$F2R_GREEN" 2>/dev/null
   fi
   nft delete table ip f2r_swap 2>/dev/null
+  f2r_ns_loose 1
   f2r_ns_undrain "$F2R_BLUE_PORT"; f2r_ns_undrain "$F2R_GREEN_PORT"
   return 0
 }
@@ -182,11 +198,12 @@ f2r_ns_ready() { # <운영 유닛> <운영 jar> <새 jar>
   [ -f "$2" ] || { echo "[NO-STOP] skip: no current jar"; return 1; }
   f2r_health_ok "$(f2r_ns_front_url /actuator/health)" || { echo "[NO-STOP] skip: current app is not healthy"; return 1; }
   f2r_ns__leading "$1" || { echo "[NO-STOP] skip: current app does not hold the scheduled jobs"; return 1; }
-  ! ss -ltnH "sport = :$F2R_GREEN_PORT" | grep -q . || { echo "[NO-STOP] skip: port $F2R_GREEN_PORT in use"; return 1; }
+  [ -z "$(ss -ltnH "sport = :$F2R_GREEN_PORT")" ] || { echo "[NO-STOP] skip: port $F2R_GREEN_PORT in use"; return 1; }
   mem=$(f2r_ns__available_mb); [ "$mem" -ge "$F2R_NS_MIN_AVAILABLE_MB" ] || { echo "[NO-STOP] skip: available memory ${mem}MB"; return 1; }
   disk=$(f2r_ns__disk_mb "$(dirname "$2")"); [ "$disk" -ge "$F2R_NS_MIN_DISK_MB" ] || { echo "[NO-STOP] skip: free disk ${disk}MB"; return 1; }
   f2r_ns_migrations_ok "$2" "$3" || { echo "[NO-STOP] skip: the running version cannot live with this release's DB change"; return 1; }
   command -v nft >/dev/null 2>&1 || dnf install -y -q nftables >/dev/null 2>&1 || { echo "[NO-STOP] skip: nftables is not available"; return 1; }
+  command -v conntrack >/dev/null 2>&1 || dnf install -y -q conntrack-tools >/dev/null 2>&1 || { echo "[NO-STOP] skip: conntrack is not available"; return 1; }
   f2r_ns_front_probe || { echo "[NO-STOP] skip: port redirect does not work on this host"; return 1; }
   echo "[NO-STOP] ready available_mb=$mem free_disk_mb=$disk"
 }
