@@ -29,6 +29,7 @@
 | `cafe_status` | 등록 | 등록 | 실기기 비교 대기 |
 | `codi_ask_assistants` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 ask_assistants) | 실기기 비교 대기 |
 | `codi_phone_continue` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 승인 카드) | 실기기 비교 대기 |
+| `codi_phone_learn` | 등록(코디 손이 막힌 기록·요령·다시 시험) | 해당 없음(외부 커넥터 전용) | 폴드6 운영 확인 대기 |
 | `codi_phone_screen` | 등록(바깥 Claude의 코디 손 지휘) | 해당 없음(코디는 phone_screen_read) | 실기기 비교 대기 |
 | `codi_pc_step` | 등록(구독 중인 AI가 PC 코디로 PC의 모든 앱을 보고 움직임, ADMIN) | 해당 없음(외부 커넥터 전용) | 실제 PC 확인 대기 |
 | `codi_phone_step` | 등록(외부 에이전트의 직접 화면 읽기·한 동작 또는 동작 묶음 실행) | 해당 없음(외부 커넥터 전용) | 폴드6 운영 확인 대기 |
