@@ -114,7 +114,7 @@ public class EasyExecutiveService {
         }
         if (txn.getDirection() == EasyTxnDirection.INCOME && !txn.isReversal()) {
           income += txn.getAmount();
-        } else if (txn.getDirection() == EasyTxnDirection.EXPENSE) {
+        } else if (txn.getDirection() == EasyTxnDirection.EXPENSE && !txn.isReversal()) {
           expense += txn.getAmount();
         } else if (txn.isReversal()) {
           if (txn.getAccount() != null && txn.getAccount().getDirection()

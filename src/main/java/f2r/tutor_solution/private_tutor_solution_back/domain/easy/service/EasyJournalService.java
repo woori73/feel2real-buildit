@@ -165,7 +165,8 @@ public class EasyJournalService {
         .reversedEntry(superseded)
         .autoBasis(txn.getLedgerAutoBasis())
         .build());
-    if (txn.getDirection() == EasyTxnDirection.INCOME) {
+    // 원거래와 같은 방향으로 저장된 취소(카드 취소)는 차변·대변을 뒤집어 원거래를 줄인다.
+    if ((txn.getDirection() == EasyTxnDirection.INCOME) != txn.isSameSideReversal()) {
       line(entry, settlement, txn.getAmount(), 0L, 0);
       line(entry, txn.getAccount(), 0L, txn.getAmount(), 1);
     } else {
