@@ -37,7 +37,6 @@ public class PointController {
 
   private final PointService points;
   private final CodiInviteService invites;
-  private final QuestionPicks picks;
 
   @Value("${app.home.bank-transfer-public:false}")
   private boolean bankPublic;
@@ -157,7 +156,6 @@ public class PointController {
     model.addAttribute("subjects", SchoolOrders.SUBJECTS);
     model.addAttribute("terms", PointService.TERMS);
     model.addAttribute("orderPrices", new TreeMap<>(SchoolOrders.PRICES));
-    model.addAttribute("picks", picks.open());
     return "public/library";
   }
 
