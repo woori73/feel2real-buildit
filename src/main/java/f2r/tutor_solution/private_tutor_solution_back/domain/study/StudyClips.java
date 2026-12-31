@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 회원만 보는 영상·요약본 파일. 지문 전체가 나오는 자료라 공개 저장소에 넣지 않고 서버 폴더에 둔다.
+ * 공개 저장소에 넣지 않고 서버 폴더에 두는 영상·PDF. 지문 전체가 나오는 회원 자료와 학교별 자료가 여기에 있다.
  * 같은 이름으로 다시 넣으면 새 파일로 바뀐다.
  */
 @Component
@@ -41,11 +41,15 @@ public class StudyClips {
   }
 
   public Resource get(String name) {
-    Path file = directory.resolve(name);
-    if (!NAME.matcher(name).matches() || !Files.isRegularFile(file)) {
+    if (!has(name)) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "자료를 찾을 수 없습니다.");
     }
-    return new FileSystemResource(file);
+    return new FileSystemResource(directory.resolve(name));
+  }
+
+  /** 서버에 올라와 있는가. */
+  public boolean has(String name) {
+    return NAME.matcher(name).matches() && Files.isRegularFile(directory.resolve(name));
   }
 
   private static boolean matches(String name, byte[] bytes) {

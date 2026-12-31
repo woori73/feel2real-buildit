@@ -268,6 +268,22 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
+  @DisplayName("given 홈 when 예비 고1 학교별 칸을 보면 then 주간지 다음에 있고 로그인 없는 자료 화면으로 이어진다")
+  void grade1Schools() throws Exception {
+    // given
+    var page = Jsoup.parse(read("templates/public/landing_codi.html"));
+    // when
+    var box = page.select("#grade1");
+    // then
+    assertThat(box.first().previousElementSibling().id()).isEqualTo("weekly");
+    assertThat(box.select("a").eachAttr("href")).containsOnly("/study/high/grade1", "/study/high/grade1#books");
+    assertThat(read("templates/public/study/high_grade1.html")).contains("id=\"books\"");
+    for (String src : box.select("img").eachAttr("src")) {
+      assertThat(getClass().getResource("/static" + src)).as(src).isNotNull();
+    }
+  }
+
+  @Test
   @DisplayName("given 고등 강의 when 요약영상 칸을 보면 then 견본 영상·요약본으로 이어지고 값이 가격 칸과 같다")
   void highShortSummary() throws Exception {
     // given
