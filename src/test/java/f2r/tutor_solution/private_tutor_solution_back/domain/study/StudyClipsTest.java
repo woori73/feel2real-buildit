@@ -22,6 +22,8 @@ class StudyClipsTest {
     // when
     clips.save("a-1.pdf", "%PDF-new!".getBytes());
     // then
+    assertThat(clips.has("a-1.pdf")).isTrue();
+    assertThat(clips.has("a-2.pdf")).isFalse();
     assertThat(clips.get("a-1.pdf").getContentAsByteArray()).isEqualTo("%PDF-new!".getBytes());
     try (var files = Files.list(folder.resolve("new"))) {
       assertThat(files).hasSize(1);
