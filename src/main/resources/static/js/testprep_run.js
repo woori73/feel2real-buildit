@@ -400,11 +400,11 @@
     });
   }
 
-  // 녹음이 있으면 녹음을 틀고, 없거나 받지 못하면 브라우저 음성으로 읽는다.
+  // 녹음이 있으면 번호·디렉션에 이어 녹음을 틀고, 없거나 받지 못하면 브라우저 음성으로 읽는다.
   function speak(q) {
     const url = TP.recordingUrl(q);
     if (!url) return speakByBrowser(q);
-    TP.playRecording(url, () => speakByBrowser(q));
+    TP.playRecording(TP.introUrls(groups[groupIndex()]).concat(url), () => speakByBrowser(q));
     return true;
   }
 
