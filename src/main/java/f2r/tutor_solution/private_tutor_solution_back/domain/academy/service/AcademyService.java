@@ -132,6 +132,8 @@ public class AcademyService {
       // ── 링크 목록(sec-linklist, 2026-12-12) ──
       // 여러 칸으로 나눈 바로가기 목록(JSON 객체 문자열, LinkListDraft). 값이 없으면 섹션은 렌더되지 않는다.
       "linkListJson",
+      // 원장 앱 「홈페이지 만들기」가 쓴 한 장짜리 홈페이지(JSON 객체 문자열, HomepageSpec). 있으면 공개 화면이 이것으로 그려진다.
+      "pageJson",
       // Mobile-first brand/typography tokens. Values are registry IDs or bounded pixel numbers.
       "typographyPreset", "headingFont", "bodyFont",
       "logoSizeDesktop", "logoSizeMobile", "headingSizeMobile", "bodySizeMobile",
@@ -681,6 +683,32 @@ public class AcademyService {
         .orElse(true);
   }
 
+  /** 가입 때 서버가 붙인 임시 주소인가. */
+  public static boolean isTemporaryHandle(String handle) {
+    return handle == null || handle.startsWith(TEMP_HANDLE_PREFIX);
+  }
+
+  /** 임시 주소를 쓰던 학원이 처음 공개할 때 인터넷 주소를 정한다. */
+  @Transactional
+  public void chooseAddress(JwtTokenProvider.AuthenticatedPrincipal principal, String address) {
+    String handle = address == null ? "" : address.trim().toLowerCase(java.util.Locale.ROOT);
+    if (handle.isEmpty() || isTemporaryHandle(handle) || !HandlePolicy.isAcceptable(handle)) {
+      throw new IllegalArgumentException("주소는 영문 소문자와 숫자로 3~30자를 적어 주세요.");
+    }
+    Academy academy = lockMyAcademyForUpdate(principal);
+    if (academyRepository.findByHandle(handle).filter(a -> !Objects.equals(a.getAcademyId(), academy.getAcademyId())).isPresent()) {
+      throw new IllegalArgumentException("이미 쓰고 있는 주소예요. 다른 주소를 적어 주세요.");
+    }
+    String previous = academy.getHandle();
+    try {
+      AuditorContextHolder.set(principal.loginId());
+      academy.updateHandle(handle);
+      academyHandleHistoryService.recordChange(academy, previous, handle);
+    } finally {
+      AuditorContextHolder.clear();
+    }
+  }
+
   /**
    * create 시 handle을 정규화한다. 명시 입력은 기존처럼 검증하고, 랜딩 발행처럼 비어 있으면
    * tutor userId 기반 임시 handle({@code academy-xxxxxx})을 생성한다.
@@ -1148,6 +1176,10 @@ public class AcademyService {
       }
       if ("linkListJson".equals(key)) {
         LinkListDraft.validate(value);
+        continue;
+      }
+      if ("pageJson".equals(key)) {
+        if (!value.isBlank()) f2r.tutor_solution.private_tutor_solution_back.domain.homepage.HomepageSpec.read(value);
         continue;
       }
       int maxLength = LONG_BUILDER_DRAFT_KEYS.contains(key)

@@ -219,6 +219,10 @@
   - `POST /{id}/video` → 처음 한 번만 1,000포인트를 쓰고 만들기 시작. 이미 낸 광고를 고쳐 다시 만드는 것은 무료. 첫 영상을 못 만들면 포인트를 돌려준다. `GET /{id}/video?save=`는 mp4.
   - 대본의 `voice`는 `FEMALE`(기본)·`MALE`·`NONE`, 장면마다 `say`(읽어 줄 말, 60자·모두 200자)를 둔다. 서버 무료 목소리가 꺼져 있으면(`GET`의 `voice:false`) 소리 없이 만든다. 목소리를 쓰면 마지막 장면에 「AI 목소리」라고 적는다.
   - 상태: `WRITING → DRAFT → QUEUED → MAKING → DONE`, 실패는 `WRITE_FAILED`·`FAILED`.
+- 홈페이지 만들기 `/teacher/homepage`(ADMIN·TUTOR, 자기 학원만). API는 `/api/tutor/easy/homepage`이고 모두 같은 모양 `{open, points, makePrice, editPrice, academy, url, address, ownAddress, published, changed, revision, page, photos[], job, undo}`를 돌려준다.
+  - `POST {requestId, fresh, ask}` → 만들기(`fresh:true`) 또는 말로 고치기. 포인트를 먼저 쓰고 뒤에서 쓴다(`job.status` `WRITING → DONE|FAILED`). 못 만들면 돌려준다. 잔액이 모자라거나 이미 만드는 중이면 409.
+  - 무료: `POST /dress {look, color}`, `POST /undo`(마지막으로 고친 것), `POST /photos`(multipart `photos`, 모두 10장), `DELETE /photos/{token}`, `POST /publish {revision, address, force}`. `address`는 임시 주소(`academy-…`)를 쓰던 학원만 쓴다. 공개본이 그 사이 바뀌었으면 409 `LIVE_CHANGED`.
+  - 내용은 작업본의 `builderDraft.pageJson`(아래 「한 장짜리 홈페이지」)에 저장되고 `publish`에서만 공개된다. 공개 사진은 `GET /api/academies/page-photos/{token}`(로그인 없음, JPEG).
 - 학원 이름 `/teacher/academy`(ADMIN·TUTOR): `PUT /api/tutor/easy/academy-name` `{name}`. 학원이 없으면 비공개로 만들고 있으면 이름만 고친다. 사업체 이름도 함께 바뀐다.
 - 학생 초대 `/teacher/students`(원장만). API는 `/api/tutor/easy/student-links?businessId=`: `POST /invite` → `{url, qrSvg}`(학원마다 하나, 여러 명이 쓰는 링크 `/j/{code}`) · `GET`(신청·연결된 학생 `[{linkId, name, school, gradeLabel, joined, match}]`) · `POST /{linkId}`(받기. 명단에 이름·학년이 같은 학생이 한 명이면 그 학생과 잇고, 아니면 새로 등록) · `DELETE /{linkId}`(받지 않기·끊기. 학원 기록은 남음). `GET /j/{code}`는 공개, `POST /j/{code}` `school, grade, ok`(신청)는 로그인한 회원 학생만. 원장이 받아야 이어지고, 한 번에 한 학원만 연결한다(다른 학원에 연결돼 있으면 409). 연결 전 코디 대화는 학원에 보이지 않는다.
 - 회원 학생의 학원 연결: `GET /api/naesintest/app/codi/home`에 `connected`(학원 이름 또는 null)와 `moved`(받은 뒤 아직 옮겨 타지 않음)가 있다. `POST /api/naesintest/app/codi/academy`는 앱 로그인을 학원 자리로 옮기고, `DELETE`는 학생이 스스로 끊는다. 연결해도 하루 10번 무료와 포인트는 그대로이고, `buildit.student-codi.free-academy-ids`(기본 1, 교습소) 학원만 재원생 한도를 쓴다.
@@ -662,6 +666,10 @@ ADMIN이 **대상 학원을 명시**해 다른 회원의 홈페이지를 조회�
 - 렌더(`academy_sections.js` `renderTeachers`, 공개·빌더 미리보기 공용)는 저장 값을 신뢰하지 않고 다시 거르며, 모든 문자열을 이스케이프하고 사진은 `https`만 `<img>`로 낸다(없으면 실제 이름의 첫 글자 아바타). 스타일은 `academy_teachers.css`(`.bi-teachers` 격리, 프리셋 `--brand-*` 변수 사용, 모바일 360/390/430·PC).
 - 섹션 ID `sec-teachers`는 `sec-principal` 바로 뒤. 서버 `DEFAULT_SECTION_ORDER`, 공개·빌더·AI 채팅 JS의 순서 목록과 동기화한다(계약 테스트가 5곳 일치를 검사). 숨김은 `sectionVisibility['sec-teachers']=false`일 때만(opt-in 아님 — 데이터가 있어야 보이므로 기존 학원 불변).
 - P0 입력 UI는 관리자 관리 화면. 회원 입력은 후속(같은 키를 회원 AI 대화가 수정 — 설계: BUILDIT_DESIGN_ASSET_INTEGRATION_DESIGN.md §10).
+
+### 한 장짜리 홈페이지 데이터 계약 — `builderDraft.pageJson` (2026-12-31)
+
+`HomepageSpec` JSON 문자열(14,000자까지). `look` `NOTE|POSTER|CALM`, `color` `NAVY|GREEN|CORAL|INK`, `title`(60자)·`mark`(제목 속 강조할 말)·`lead`(160자)는 필수, 나머지(`programs`·`steps`·`teacher*`·`career`·`info`·`faq`·`gallery`·`phone`·`legal`)는 비면 그 구획이 없다. `order`는 구획 차례, 사진 칸은 32자리 token이다. 값이 있으면 공개 화면과 미리 보기는 `academy_page.js`로 이것만 그리고, 없으면 기존 섹션 화면 그대로다. 글은 원문으로 저장하고 화면이 이스케이프한다.
 
 ### 링크 목록(sec-linklist) 데이터 계약 — `builderDraft.linkListJson` (2026-12-12)
 
