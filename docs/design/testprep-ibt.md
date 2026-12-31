@@ -34,4 +34,5 @@ ETS 명세서는 Complete the Words를 30문항으로 둔다. 지금까지의 �
 ## 듣기 녹음(2026-12-30, 원장 지시)
 
 - Listening 대본 481개는 미리 만든 녹음(미국 발음, 화자마다 다른 목소리)으로 들려준다. 만드는 법과 파일 이름 규칙은 [`ops/testprep-audio/README.md`](../../ops/testprep-audio/README.md).
+- 문제 앞에 번호와 디렉션을 읽는다(2026-12-31, 원장 지시). 한 문항은 "Number 51.", 묶음은 "Questions 69 and 70. Listen to a conversation.". 번호는 화면에 보이는 번호와 같다(`TP.introUrls`). 소리 크기는 -13 LUFS 안팎으로 맞췄다.
 - Speaking 문항과 녹음이 없는 새 대본은 지금처럼 브라우저 음성이 읽는다.

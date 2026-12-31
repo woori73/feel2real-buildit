@@ -174,6 +174,7 @@ Thank you for your cooperation.
 ### 듣기를 넣은 방식과 한계
 
 - **녹음 파일(2026-12-30, 원장 지시)**: 토익·iBT 듣기(LISTENING) 대본 589개(토익은 1회와 듣기 세트 1)를 무료 음성으로 미리 만들어 `static/testprep/img/audio/<이름>.m4a`에 두었다. 이름은 읽을 글(`TP.speechText`)의 해시(`TP.audioName`)라 **대본을 고치면 옛 녹음이 붙지 않는다**. 녹음이 없는 문항(말하기 문항, 새 회차)이나 받지 못한 때는 아래 브라우저 음성으로 읽는다.
+- **번호 읽기와 소리 크기(2026-12-31, 원장 지시)**: Part 1·2는 문제 앞에 "Number 7."처럼 시험 번호를 읽는다. Part 3·4는 녹음이 이미 "Questions 32 through 34 refer to …"로 시작해 붙이지 않는다. 모든 녹음을 -13 LUFS 안팎으로 키웠다(`ops/testprep-audio/loud.py`).
   - iBT와 토익 안내 말은 Supertonic(미국 발음, 여 F1·F3, 남 M1·M2, 안내 M3), 토익 본문은 네 나라 발음이다: M-Au 호주 남자, M-Cn 캐나다 남자, W-Am 미국 여자, W-Br 영국 여자. 엔진은 Chatterbox Turbo(MIT), 기준 목소리는 VCTK 말뭉치(CC BY 4.0, 출처 표기 필요). 배정은 `ops/testprep-audio/scripts.json`, 만드는 법은 `ops/testprep-audio/README.md`.
   - 해설 화면의 대본에는 줄 앞에 성우의 나라를 붙인다(`TP.scriptWithVoices`, 토익 대본집과 같은 M-Au 표기). 시험을 푸는 화면에는 보이지 않는다.
 - 기존 iBT 듣기와 같은 방식이다: `audio_mode='TTS'`이면 시험 화면이 대본을 숨기고 **Play audio** 버튼으로 브라우저 음성(Web Speech)이 읽는다. 음원 파일·새 재생 기능은 만들지 않았다.

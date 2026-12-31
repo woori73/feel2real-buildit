@@ -12,8 +12,8 @@ const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 function load(audioList) {
   const players = [];
   function Audio(url) {
-    const p = { url, plays: 0, pauses: 0, on: {}, addEventListener(t, f) { p.on[t] = f; }, pause() { p.pauses++; },
-      play() { p.plays++; return new Promise((ok, no) => { p.reject = no; }); } };
+    const p = { src: url, heard: [], error: {}, plays: 0, pauses: 0, on: {}, addEventListener(t, f) { p.on[t] = f; }, pause() { p.pauses++; },
+      play() { p.plays++; p.heard.push(p.src); return new Promise((ok, no) => { p.reject = no; }); } };
     players.push(p);
     return p;
   }
@@ -41,7 +41,7 @@ test('given 녹음이 있는 문항과 없는 문항, when recordingUrl을 부�
   const name = TP.audioName(TP.speechText(Q));
   window.TPAudio = { [name]: '' };
   // when, then
-  assert.strictEqual(TP.recordingUrl(Q), '/testprep/img/audio/' + name + '.m4a');
+  assert.strictEqual(TP.recordingUrl(Q), '/testprep/img/audio/' + name + '.m4a?v=20261231');
   assert.strictEqual(TP.recordingUrl(P3), null);
   delete window.TPAudio;
   assert.strictEqual(TP.recordingUrl(Q), null);
@@ -51,7 +51,7 @@ test('given 틀어 둔 녹음, when 멈추면, then 녹음이 멈추고 그 뒤�
   // given
   const { TP, players } = load({});
   let fallback = 0;
-  TP.playRecording('/a.m4a', () => fallback++);
+  TP.playRecording(['/a.m4a'], () => fallback++);
   // when
   TP.stopSpeech();
   players[0].reject(new Error('aborted'));
@@ -65,13 +65,77 @@ test('given 받지 못하는 녹음, when 오류가 두 번 와도, then 브라�
   // given
   const { TP, players } = load({});
   let fallback = 0;
-  TP.playRecording('/a.m4a', () => fallback++);
+  TP.playRecording(['/a.m4a'], () => fallback++);
   // when
   players[0].on.error();
   players[0].reject(new Error('no source'));
   await new Promise(r => setImmediate(r));
   // then
   assert.strictEqual(fallback, 1);
+});
+
+test('given 번호·디렉션·문제 녹음, when 하나씩 끝나면, then 플레이어 하나로 차례대로 튼다', () => {
+  // given
+  const { TP, players } = load({});
+  TP.playRecording(['/69-70.m4a', '/conversation.m4a', '/q.m4a'], () => assert.fail());
+  // when
+  players[0].on.ended(); players[0].on.ended(); players[0].on.ended();
+  // then
+  assert.strictEqual(players.length, 1);
+  assert.deepStrictEqual(players[0].heard, ['/69-70.m4a', '/conversation.m4a', '/q.m4a']);
+});
+
+test('given 받지 못한 번호 녹음, when 오류가 나면, then 건너뛰고 문제 녹음을 한 번만 튼다', async () => {
+  // given
+  const { TP, players } = load({});
+  let fallback = 0;
+  TP.playRecording(['/7.m4a', '/q.m4a'], () => fallback++);
+  // when
+  const reject = players[0].reject;
+  players[0].on.error();
+  reject(new Error('no source'));
+  await new Promise(r => setImmediate(r));
+  // then
+  assert.deepStrictEqual([players[0].heard, fallback], [['/7.m4a', '/q.m4a'], 0]);
+});
+
+test('given 번호를 읽던 중, when 멈추면, then 다음 소리로 넘어가지 않는다', () => {
+  // given
+  const { TP, players } = load({});
+  TP.playRecording(['/7.m4a', '/q.m4a'], () => assert.fail());
+  // when
+  TP.stopSpeech();
+  players[0].on.ended();
+  // then
+  assert.deepStrictEqual(players[0].heard, ['/7.m4a']);
+});
+
+test('given 듣기 묶음, when introUrls를 부르면, then 화면 번호와 디렉션을 준다', () => {
+  // given
+  const { TP } = load({});
+  const names = (taskType, start, count, orderNo) => TP.introUrls({ start, questions: Array(count).fill({ taskType, orderNo }) })
+    .map(u => u.replace('/testprep/img/audio-intro/', '').replace(/\.m4a.*/, '')).join(' ');
+  // when, then
+  assert.strictEqual(names('LISTEN_RESPONSE', 50, 1, 99), '51');
+  assert.strictEqual(names('LISTEN_CONVERSATION', 68, 2, 99), '69-70 conversation');
+  assert.strictEqual(names('LISTEN_ANNOUNCEMENT', 80, 3, 99), '81-83 announcement');
+  assert.strictEqual(names('LISTEN_TALK', 89, 4, 99), '90-93 talk');
+  assert.strictEqual(names('LISTEN_TALK', 100, 2, 99), 'talk');
+  assert.strictEqual(names('TOEIC_P1', 0, 1, 2), '2');
+  assert.strictEqual(names('TOEIC_P2', 3, 1, 7), '7');
+  assert.strictEqual(names('TOEIC_P3', 0, 3, 32), '');
+  assert.strictEqual(names('VOCAB_E2S', 0, 1, 1), '');
+});
+
+test('given 번호와 디렉션 녹음, when 파일을 세면, then 1~100번과 2~4문항 묶음이 모두 있다', () => {
+  // given
+  const files = new Set(fs.readdirSync(path.join(ROOT, 'testprep/img/audio-intro')));
+  // when
+  const want = ['conversation', 'announcement', 'talk'];
+  for (let a = 1; a <= 100; a++) for (let b = a; b <= Math.min(100, a + 3); b++) want.push(a === b ? String(a) : a + '-' + b);
+  // then
+  assert.deepStrictEqual(want.filter(n => !files.has(n + '.m4a')), []);
+  assert.strictEqual(files.size, want.length);
 });
 
 test('given 성우가 정해진 토익 대본, when scriptWithVoices를 부르면, then 성우가 바뀌는 줄 앞에 나라가 붙는다', () => {

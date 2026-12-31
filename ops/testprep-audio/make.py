@@ -6,7 +6,7 @@
 
 문장마다 받아쓰기로 대본과 견주어, 낮으면 다시 읽혀 가장 잘 맞는 것을 쓴다. 결과는 <폴더>/report-*.jsonl.
 """
-import argparse, difflib, json, os, re, subprocess, sys
+import argparse, difflib, json, os, re
 
 SPEED = 1.0
 PASS = 0.97
@@ -85,6 +85,7 @@ def main():
     import numpy as np, soundfile as sf
     from faster_whisper import WhisperModel
     from supertonic import TTS
+    from loud import louder
     tts = TTS(model="supertonic-2")
     style = {v: tts.get_voice_style(v) for v in ("F1", "F3", "M1", "M2", "M3")}
     threads = int(os.environ.get("OMP_NUM_THREADS", "4"))
@@ -156,8 +157,7 @@ def main():
         y = np.concatenate(out)
         wav = dst + ".wav"
         sf.write(wav, y, sr)
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", wav, "-ar", "24000", "-ac", "1", "-c:a", "aac", "-b:a", "32k",
-                        "-movflags", "+faststart", dst], check=True)
+        louder(wav, dst)
         os.remove(wav)
         rep.write(json.dumps({"name": x["name"], "exam": x["exam"], "no": x["no"], "sec": round(len(y) / sr, 1), "low": low}, ensure_ascii=False) + "\n")
         rep.flush()

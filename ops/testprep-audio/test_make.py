@@ -2,6 +2,8 @@
 import unittest
 
 from index import index
+from intros import heard_as, spelled, texts
+from loud import filters, loudness
 from make import misheard, option, pieces, score
 
 
@@ -41,6 +43,25 @@ class MakeTest(unittest.TestCase):
                    {"name": "c", "type": "LISTEN_TALK", "turns": [["F1", "Hi"]]}]
         # when, then
         self.assertEqual({"a": "M-Au,W-Br", "b": ""}, index(scripts, {"a", "b"}))
+
+    def test_loudness_reads_last_total_and_filters_raise_to_target(self):
+        # given
+        report = "t: 1 I: -30.0 LUFS\nSummary:\n    I:         -20.4 LUFS\n"
+        # when, then
+        self.assertEqual(-20.4, loudness(report))
+        self.assertIn("volume=7.4dB", filters(-20.4))
+
+    def test_intro_texts_cover_numbers_and_groups(self):
+        # given, when
+        out = texts()
+        # then
+        self.assertEqual("Number 7.", out["7"])
+        self.assertEqual("Questions 69 and 70.", out["69-70"])
+        self.assertEqual("Questions 97 through 100.", out["97-100"])
+        self.assertNotIn("98-101", out)
+        self.assertEqual("Questions 5 through 7.", heard_as("Questions 5-7."))
+        self.assertEqual("Number forty-two.", spelled("Number 42."))
+        self.assertEqual(100 + 99 + 98 + 97 + 3, len(out))
 
 
 if __name__ == "__main__":

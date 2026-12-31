@@ -680,10 +680,27 @@
     return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
   };
 
+  // 녹음 파일을 새로 만들어 바꾸면 이 값을 올린다(브라우저에 남은 옛 소리가 나오지 않게).
+  const AUDIO_VERSION = '?v=20261231';
+
   // 문항의 녹음 주소. 녹음이 없으면(말하기 문항·새 회차) null — 화면이 브라우저 음성으로 읽는다.
   TP.recordingUrl = function (q) {
     const name = TP.audioName(TP.speechText(q));
-    return name in (window.TPAudio || {}) ? '/testprep/img/audio/' + name + '.m4a' : null;
+    return name in (window.TPAudio || {}) ? '/testprep/img/audio/' + name + '.m4a' + AUDIO_VERSION : null;
+  };
+
+  // 문제 녹음 앞에 이어 트는 번호·디렉션 녹음의 주소들. 번호는 화면에 보이는 번호와 같다(TOEIC은 시험 번호, 그 밖은 화면 순서).
+  // 한 문항은 "Number 7.", 묶음은 "Questions 69 and 70." 다음에 "Listen to a conversation.". TOEIC Part 3·4는 문제 녹음이 이미 번호와 디렉션으로 시작한다.
+  TP.introUrls = function (group) {
+    const q = group.questions[0];
+    const part = TP.toeicPart(q.taskType);
+    const kind = (/^LISTEN_(CONVERSATION|ANNOUNCEMENT|TALK)$/.exec(q.taskType || '') || [])[1];
+    if (part ? part > 2 : !kind && q.taskType !== 'LISTEN_RESPONSE') return [];
+    const from = part ? q.orderNo : group.start + 1;
+    const to = from + group.questions.length - 1;
+    const names = to > 100 || to - from > 3 ? [] : [from === to ? from : from + '-' + to];
+    if (kind) names.push(kind.toLowerCase());
+    return names.map(n => '/testprep/img/audio-intro/' + n + '.m4a' + AUDIO_VERSION);
   };
 
   // TOEIC 듣기 대본에 줄마다 읽은 성우의 나라를 붙인다(M-Au 호주 남자, M-Cn 캐나다 남자, W-Am 미국 여자, W-Br 영국 여자).
@@ -700,15 +717,31 @@
     }).join('\n');
   };
 
-  // 녹음을 튼다. 파일을 받지 못하면 onFail(브라우저 음성으로 읽기)을 한 번 부른다. 그 사이 멈췄으면 부르지 않는다.
+  // 녹음들을 차례로 튼다(번호 → 디렉션 → 문제). 플레이어 하나로 이어 틀어야 휴대폰이 두 번째 소리를 막지 않는다.
+  // 앞의 안내를 받지 못하면 건너뛰고, 마지막(문제)을 받지 못하면 onFail(브라우저 음성으로 읽기)을 한 번 부른다. 그 사이 멈췄으면 부르지 않는다.
   let recording = null;
-  TP.playRecording = function (url, onFail) {
+  TP.playRecording = function (urls, onFail) {
     TP.stopSpeech();
-    const audio = recording = new Audio(url);
-    const fail = () => { if (recording === audio) { recording = null; onFail(); } };
-    audio.addEventListener('error', fail);
-    const started = audio.play();
-    if (started) started.catch(fail);
+    const audio = recording = new Audio(urls[0]);
+    let at = 0;
+    const next = () => {
+      audio.src = urls[++at];
+      play();
+    };
+    const failed = i => {
+      if (recording !== audio || i !== at) return;
+      if (at < urls.length - 1) { next(); return; }
+      recording = null;
+      onFail();
+    };
+    const play = () => {
+      const i = at;
+      const started = audio.play();
+      if (started) started.catch(() => failed(i));
+    };
+    audio.addEventListener('error', () => { if (audio.error) failed(at); }); // 다음 소리로 바꾸면 audio.error가 비워진다
+    audio.addEventListener('ended', () => { if (recording === audio && at < urls.length - 1) next(); });
+    play();
   };
 
   // 틀어 둔 녹음과 읽고 있던 브라우저 음성을 멈춘다(문항 이동·탭 이동·제출 때). 큐에 남은 발화도 모두 지운다. 음성을 지원하지 않는 브라우저에서는 아무 일도 하지 않는다.
