@@ -17,6 +17,11 @@ public class McpTransportSecurity {
   static final int BODY_LIMIT = 65536;
   static final int PROPOSE_BODY_LIMIT = 12 * 1024 * 1024;
 
+  /** 연결을 확인한 AI의 요청은 도구 상한과 같게, 연결 전 주소(등록·토큰)는 예전 그대로. */
+  static int perMinute(String uri, boolean connected) {
+    return uri.endsWith("register") ? 5 : connected ? McpRateLimit.PER_GRANT : 120;
+  }
+
   @Bean
   @Order(0)
   SecurityFilterChain mcpTransport(
@@ -91,7 +96,7 @@ public class McpTransportSecurity {
                     try {
                       var identity = McpRequestIdentity.resolve(oauth, codi.getIfAvailable(), auth, "filter").identity();
                       caller = identity;
-                      rate.check("transport-user:" + identity.principal().userId(), 300);
+                      rate.check("transport-user:" + identity.principal().userId(), McpRateLimit.PER_USER);
                       boolean wiki = "/mcp/wiki".equals(req.getRequestURI()) && identity.scopes().contains("wiki:read");
                       limit =
                           wiki || identity.scopes().contains(McpOAuth.STUDIO_PROPOSE)
@@ -116,7 +121,7 @@ public class McpTransportSecurity {
                           + (auth == null || req.getRequestURI().endsWith("register")
                               ? clientAddress
                               : McpOAuth.hash(auth)),
-                      req.getRequestURI().endsWith("register") ? 5 : 120);
+                      perMinute(req.getRequestURI(), caller != null));
                   // Limit chunked bodies too, before JSON/form deserialization.
                   var wrapped =
                       new HttpServletRequestWrapper(req) {
