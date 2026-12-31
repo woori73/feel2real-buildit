@@ -203,9 +203,14 @@ public class CodiAgentMcp {
       if (pcShare == null) throw McpOAuth.error(503, "codi_pc_unavailable");
       return McpPcTool.call(pcShare, owner, oauth.clientName(identity.grantId()), args);
     }
+    if (CodiPhoneLearn.NAME.equals(name)) {
+      if (lessons == null) throw McpOAuth.error(503, "codi_phone_learn_unavailable");
+      var done = new CodiPhoneLearn(lessons, json).withoutPhone(owner, args);
+      if (done != null) return done;
+    }
     boolean hand = phoneTasks != null && phoneTasks.offered(owner);
     // 한 계정을 코디 손 있는 휴대폰과 아이폰에서 함께 쓰면, 보기는 지금 공유 중인 아이폰이 먼저다.
-    var seen = phoneView == null || hand && !EXT_PHONE_SCREEN.equals(name) ? null : phoneView.seen(owner);
+    var seen = phoneView == null || hand && !EXT_PHONE_SCREEN.equals(name) || CodiPhoneLearn.NAME.equals(name) ? null : phoneView.seen(owner);
     if (seen != null) return viewReply(seen);
     if (!hand) {
       return Map.of("status", "NOT_CONNECTED", "summary", "코디 앱의 「코디 손」이 연결되지 않았어요."
@@ -217,6 +222,8 @@ public class CodiAgentMcp {
       return read.screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, read.screenshot());
     }
     if (EXT_PHONE_STEP.equals(name)) return externalPhoneStep(identity, args);
+    if (CodiPhoneLearn.NAME.equals(name))
+      return new CodiPhoneLearn(lessons, json).run(owner, identity.grantId(), args, batch(), phoneTasks::directStep, CodiAgentMcp::shortPause);
     if (EXT_PHONE_CONTINUE.equals(name)) {
       String pending = args.path("pending").asText("").strip();
       if (pending.isEmpty()) throw McpOAuth.error(400, "invalid_pending");
@@ -263,6 +270,10 @@ public class CodiAgentMcp {
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private f2r.tutor_solution.private_tutor_solution_back.domain.pchand.PcShare pcShare;
 
+  /** 코디 손이 막힌 기록과 요령(원장 2026-12-31). */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneLessons lessons;
+
   private volatile CodiPhoneBatch batch;
 
   private CodiPhoneBatch batch() {
@@ -306,8 +317,8 @@ public class CodiAgentMcp {
     var asked = args.isObject() ? ((tools.jackson.databind.node.ObjectNode) args.deepCopy()).put("includeScreenshot", false) : args;
     @SuppressWarnings("unchecked")
     var reply = (Map<String, Object>) (args.has("steps")
-        ? phoneSteps(identity, asked, hand, new CodiPhoneBatch(hand, java.time.Clock.systemUTC(), CodiAgentMcp::shortPause))
-        : phoneStep(identity, asked, hand));
+        ? phoneSteps(identity, asked, hand, new CodiPhoneBatch(hand, java.time.Clock.systemUTC(), CodiAgentMcp::shortPause), null)
+        : phoneStep(identity, asked, hand, null));
     reply.put("allowedApps", List.copyOf(apps.values()));
     if ("HUMAN_REQUIRED".equals(reply.get("stepOutcome")))
       reply.put("note", "보내기·결제·삭제·로그인은 누르지 않습니다. 사용자에게 휴대폰에서 직접 눌러 달라고 짧게 부탁하세요.");
@@ -316,10 +327,11 @@ public class CodiAgentMcp {
 
   /** 외부 비서가 정한 동작 묶음. 화면 번호 없이 단추 이름으로 찾고, 어긋나면 멈춘 자리의 화면을 돌려준다. */
   private Object externalPhoneSteps(McpOAuth.Identity identity, JsonNode args) {
-    return phoneSteps(identity, args, phoneTasks::directStep, batch());
+    return phoneSteps(identity, args, phoneTasks::directStep, batch(), lessons);
   }
 
-  private static Object phoneSteps(McpOAuth.Identity identity, JsonNode args, CodiPhoneBatch.Hand hand, CodiPhoneBatch batch) {
+  private static Object phoneSteps(McpOAuth.Identity identity, JsonNode args, CodiPhoneBatch.Hand hand, CodiPhoneBatch batch,
+      f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneLessons lessons) {
     var steps = CodiPhoneBatch.parse(args);
     if (steps == null || args.has("screenId") || args.has("node") || args.has("action") || args.has("value")
         || (args.has("includeScreenshot") && !args.path("includeScreenshot").isBoolean()))
@@ -334,15 +346,21 @@ public class CodiAgentMcp {
     reply.put("steps", ran.steps());
     reply.put("completed", ran.steps().stream().filter(step -> "DONE".equals(step.get("outcome"))).count());
     reply.put("requested", steps.size());
+    if (lessons != null) {
+      var stuck = ran.stopped() == null || ran.steps().isEmpty() ? null : ran.steps().getLast();
+      reply.putAll(lessons.after(owner, identity.grantId(), stuck == null ? "steps" : (String) stuck.get("action"), null,
+          stuck == null ? "" : (String) stuck.getOrDefault("label", ""), last, ran.stopped() == null ? "STEPS_DONE" : ran.stopped()));
+    }
     return last.screen().screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, last.screen().screenshot());
   }
 
   private Object externalPhoneStep(McpOAuth.Identity identity, JsonNode args) {
     if (args.has("steps")) return externalPhoneSteps(identity, args);
-    return phoneStep(identity, args, phoneTasks::directStep);
+    return phoneStep(identity, args, phoneTasks::directStep, lessons);
   }
 
-  private static Object phoneStep(McpOAuth.Identity identity, JsonNode args, CodiPhoneBatch.Hand hand) {
+  private static Object phoneStep(McpOAuth.Identity identity, JsonNode args, CodiPhoneBatch.Hand hand,
+      f2r.tutor_solution.private_tutor_solution_back.domain.phoneportal.PhoneLessons lessons) {
     var id = args.path("screenId");
     var node = args.path("node");
     var input = args.path("value");
@@ -370,6 +388,8 @@ public class CodiAgentMcp {
     var step = hand.directStep(identity.principal().userId(), identity.grantId(),
         id.asText(null), validNode ? node.asInt() : null, action, value, args.path("includeScreenshot").asBoolean(true));
     var reply = directReply(step, args.path("includeScreenshot").asBoolean(true));
+    if (lessons != null)
+      reply.putAll(lessons.after(identity.principal().userId(), identity.grantId(), action, validNode ? node.asInt() : null, "open_app".equals(action) ? value : null, step, step.outcome()));
     return step.screen().screenshot() == null ? reply : new McpGateway.ImageBlocks(reply, step.screen().screenshot());
   }
 
