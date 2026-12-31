@@ -39,3 +39,7 @@ main, main * { overflow-wrap: anywhere; word-break: keep-all; }
 .ad-make { position: sticky; bottom: 0; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--na-bg, #f5f7fa) 75%, transparent); }
 #adRemove { min-height: 48px; }
 @media (max-width: 22em) { .ad-scenes li { grid-template-columns: minmax(0, 1fr); } }
+.ad-insta { padding: 16px; margin-bottom: 18px; }
+.ad-insta p { margin: 0 0 12px; }
+.ad-insta .na-btn { display: block; width: 100%; box-sizing: border-box; text-align: center; margin-bottom: 10px; }
+.ad-insta .na-link { min-height: 48px; }

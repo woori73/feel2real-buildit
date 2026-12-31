@@ -18,8 +18,13 @@ public interface InstagramApi {
 
   String authorizeUrl(String state);
 
+  /** 돌아올 주소가 다른 화면(원장 앱)에서 쓴다. Meta 앱 설정에 같은 주소가 등록돼 있어야 한다. */
+  String authorizeUrl(String state, String redirectUri);
+
   /** OAuth code → 짧은 토큰(1시간). */
   TokenResult exchangeCode(String code);
+
+  TokenResult exchangeCode(String code, String redirectUri);
 
   /** 짧은 토큰 → 긴 토큰(60일). */
   TokenResult exchangeLongLived(String shortToken);
@@ -31,6 +36,12 @@ public interface InstagramApi {
 
   /** 이미지 컨테이너 만들기 → creation id. */
   String createImageContainer(String igUserId, String token, String imageUrl, String caption);
+
+  /** 릴스(세로 영상) 컨테이너 만들기 → creation id. {@code ai}면 인스타그램의 AI 표시를 붙인다. */
+  String createReelContainer(String igUserId, String token, String videoUrl, String caption, boolean ai);
+
+  /** 올린 게시물의 공개 주소. */
+  String permalink(String mediaId, String token);
 
   /** FINISHED / IN_PROGRESS / ERROR / EXPIRED / PUBLISHED. */
   String containerStatus(String containerId, String token);

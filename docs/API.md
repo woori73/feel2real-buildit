@@ -219,6 +219,7 @@
   - `POST /{id}/video` → 처음 한 번만 1,000포인트를 쓰고 만들기 시작. 이미 낸 광고를 고쳐 다시 만드는 것은 무료. 첫 영상을 못 만들면 포인트를 돌려준다. `GET /{id}/video?save=`는 mp4.
   - 대본의 `voice`는 `FEMALE`(기본)·`MALE`·`NONE`, 장면마다 `say`(읽어 줄 말, 60자·모두 200자)를 둔다. 서버 무료 목소리가 꺼져 있으면(`GET`의 `voice:false`) 소리 없이 만든다. 목소리를 쓰면 마지막 장면에 「AI 목소리」라고 적는다.
   - 상태: `WRITING → DRAFT → QUEUED → MAKING → DONE`, 실패는 `WRITE_FAILED`·`FAILED`.
+  - 인스타그램 올리기: `GET /teacher/instagram/connect?reel=`(인스타그램 로그인으로 보냄) → `GET /teacher/instagram/callback`(원장이 허용한 뒤 돌아옴, Meta 앱 설정에 이 주소를 등록해야 함). `GET /{id}/instagram` → `{open, username, status: NONE|SENDING|DONE|FAILED, link, reason}`, `POST /{id}/instagram {caption}` → 올리기 시작(연결이 없거나 영상이 없으면 409), `DELETE /api/tutor/easy/instagram` → 연결 끊기. `GET /api/sns/media/reels/{token}.mp4`는 인스타그램 서버가 가져가는 주소로 올리는 동안에만 열린다.
 - 홈페이지 만들기 `/teacher/homepage`(ADMIN·TUTOR, 자기 학원만). API는 `/api/tutor/easy/homepage`이고 모두 같은 모양 `{open, points, makePrice, editPrice, academy, url, address, ownAddress, published, changed, revision, page, photos[], job, undo}`를 돌려준다.
   - `POST {requestId, fresh, ask}` → 만들기(`fresh:true`) 또는 말로 고치기. 포인트를 먼저 쓰고 뒤에서 쓴다(`job.status` `WRITING → DONE|FAILED`). 못 만들면 돌려준다. 잔액이 모자라거나 이미 만드는 중이면 409.
   - 무료: `POST /dress {look, color}`, `POST /undo`(마지막으로 고친 것), `POST /photos`(multipart `photos`, 모두 10장), `DELETE /photos/{token}`, `POST /publish {revision, address, force}`. `address`는 임시 주소(`academy-…`)를 쓰던 학원만 쓴다. 공개본이 그 사이 바뀌었으면 409 `LIVE_CHANGED`.

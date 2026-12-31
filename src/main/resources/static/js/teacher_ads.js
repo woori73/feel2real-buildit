@@ -28,11 +28,20 @@
     const items = [0, 1, 2].map(i => value('item' + i) || '').map(s => s.trim()).filter(Boolean);
     return { kind: scene.kind, big: value('big'), items: scene.kind === 'LIST' || scene.kind === 'STEPS' ? items : [], sub: value('sub'), say: value('say') };
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { stateText, busy, makeText, fields, read, written }; return; }
+  /** 인스타그램 칸에 보일 글과 단추. 단추가 비면 감춘다. */
+  function insta(s) {
+    if (!s.username) return [s.reason || '내 인스타그램을 연결하면 이 영상을 바로 올릴 수 있어요. 비즈니스나 크리에이터 계정이어야 해요.', '인스타그램 연결하기'];
+    const who = '@' + s.username;
+    if (s.status === 'SENDING') return [who + '에 올리는 중이에요. 몇 분 걸려요. 앱을 닫아도 계속 올려요.', ''];
+    if (s.status === 'DONE') return [who + '에 올렸어요.', '한 번 더 올리기'];
+    if (s.status === 'FAILED') return [s.reason, '다시 올리기'];
+    return [who + '에 연결돼 있어요.', '인스타그램에 올리기'];
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { stateText, busy, makeText, fields, read, written, insta }; return; }
 
   const $ = id => document.getElementById(id);
   const API = '/api/tutor/easy/ad-reels', price = Number(document.body.dataset.price);
-  let open = null, dirty = false, timer = null, saving = Promise.resolve(), points = 0, speaks = false;
+  let open = null, dirty = false, timer = null, instaTimer = null, linked = null, saving = Promise.resolve(), points = 0, speaks = false;
   const status = text => { $('adStatus').hidden = !text; $('adStatus').textContent = text || ''; if (text) $('adStatus').scrollIntoView({ block: 'nearest' }); };
   async function call(path, method, body) {
     let res;
@@ -45,7 +54,7 @@
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
   async function home() {
-    clearTimeout(timer); open = null;
+    clearTimeout(timer); clearTimeout(instaTimer); open = null;
     const got = await call('');
     points = got.points; speaks = got.voice;
     $('adOne').hidden = true; $('adHome').hidden = false;
@@ -79,13 +88,32 @@
       $('adVideo').poster = API + '/' + r.id + '/scenes/0.jpg?v=' + r.version;
       $('adSave').href = url + '?save=true';
       $('adShare').hidden = !(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.mp4', { type: 'video/mp4' })] }));
-    } else { $('adVideo').removeAttribute('src'); }
+      instagram();
+    } else { $('adVideo').removeAttribute('src'); $('adInsta').hidden = true; }
     $('adEdit').hidden = working || !r.spec;
     if (r.status === 'WRITE_FAILED') status('대본을 쓰지 못했어요. 처음으로 돌아가 다시 눌러 주세요. 포인트는 쓰지 않았어요.');
     if (r.status === 'FAILED') status(r.paid ? '영상을 다시 만들지 못했어요. 한 번 더 눌러 주세요.' : '영상을 만들지 못했어요. 쓴 포인트는 돌려 드렸어요. 한 번 더 눌러 주세요.');
     if (r.spec && !working) editor(r);
     if (working) timer = setTimeout(again, 4000);
     if (first) { window.scrollTo(0, 0); $('adOneTitle').focus({ preventScroll: true }); }
+  }
+  async function instagram() {
+    clearTimeout(instaTimer);
+    const id = open.id;
+    let s;
+    try { s = await call('/' + id + '/instagram'); } catch (e) { return; }
+    if (open && open.id === id) showInsta(s);
+  }
+  function showInsta(s) {
+    linked = s.username;
+    $('adInsta').hidden = !s.open;
+    const [text, button] = insta(s);
+    $('adInstaText').textContent = text;
+    $('adInstaGo').hidden = !button; $('adInstaGo').textContent = button;
+    $('adInstaSee').hidden = s.status !== 'DONE' || !s.link; if (s.link) $('adInstaSee').href = s.link;
+    $('adInstaOff').hidden = !linked || s.status === 'SENDING';
+    clearTimeout(instaTimer);
+    if (s.status === 'SENDING') instaTimer = setTimeout(instagram, 6000);
   }
   async function again() {
     try { const r = await call('/' + open.id); if (open && open.id === r.id) show(r); }
@@ -178,6 +206,29 @@
       if (!window.confirm('이 광고를 지울까요? 만든 영상도 함께 지워져요.')) return;
       try { await call('/' + open.id, 'DELETE'); await home(); } catch (e) { status(e.message); }
     });
-    home().catch(e => status(e.message));
+    $('adInstaGo').addEventListener('click', async () => {
+      const b = $('adInstaGo');
+      if (!linked) { location.href = '/teacher/instagram/connect?reel=' + open.id; return; }
+      if (dirty || open.changed) { if (!window.confirm('고친 글은 아직 영상에 들어가지 않았어요. 지금 보이는 영상을 올릴까요?')) return; }
+      else if (!window.confirm('@' + linked + ' 인스타그램에 이 영상을 올릴까요? 누구나 볼 수 있어요.')) return;
+      b.disabled = true; status('');
+      try { await saving.catch(() => {}); showInsta(await call('/' + open.id + '/instagram', 'POST', { caption: $('adCaption').value })); }
+      catch (e) { status(e.message); }
+      finally { b.disabled = false; }
+    });
+    $('adInstaOff').addEventListener('click', async () => {
+      if (!window.confirm('@' + linked + ' 연결을 끊을까요? 이미 올린 영상은 그대로 있어요.')) return;
+      try {
+        const res = await fetch('/api/tutor/easy/instagram', { method: 'DELETE', credentials: 'same-origin' });
+        if (!res.ok) throw new Error('잠시 뒤 다시 눌러 주세요.');
+        await instagram();
+      } catch (e) { status(e.message); }
+    });
+    // 인스타그램에서 허용하고 돌아오면 보던 광고를 다시 연다.
+    const back = new URLSearchParams(location.search), came = back.get('instagram');
+    if (came) history.replaceState(null, '', '/teacher/ads');
+    const first = came && /^\d+$/.test(back.get('reel') || '') ? call('/' + back.get('reel')).then(show) : home();
+    first.then(() => { if (came === 'ok') status('인스타그램을 연결했어요. 「인스타그램에 올리기」를 누르세요.'); else if (came) status('인스타그램을 연결하지 못했어요. 비즈니스나 크리에이터 계정인지 보고 다시 눌러 주세요.'); })
+      .catch(e => status(e.message));
   });
 })();
