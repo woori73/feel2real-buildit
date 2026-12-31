@@ -14,7 +14,7 @@
   <h1><span th:text="${issue.path('title').asText()}">주간지</span> <span class="free">무료</span></h1><p th:text="${issue.path('period').asText()}">기간</p></header>
 <main>
   <section aria-label="내려받기">
-    <div class="dl"><a th:href="|/wiki/weekly/${issueCode}/question.pdf|">문제지 무료로 받기</a><a th:href="|/wiki/weekly/${issueCode}/answer.pdf|">해설지 무료로 받기</a></div>
+    <div class="dl"><a th:href="|/wiki/weekly/${issueCode}/question.pdf|">문제지 무료로 보기</a><a th:href="|/wiki/weekly/${issueCode}/answer.pdf|">해설지 무료로 보기</a></div>
     <p class="msg">샘플과 인강은 로그인 없이 봅니다. 로그인하면 문제지와 해설지 전체를 무료로 받습니다.</p>
   </section>
   <section aria-label="미리 보기">

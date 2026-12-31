@@ -53,7 +53,7 @@ public class ZeroMathController {
     String base = base(check(no));
     Link next = no < LESSONS.size() ? new Link(no + 1 + "회 보기 →", base(no + 1)) : null;
     return WatchPage.show(model, "처음부터 수학 " + no + "회 " + LESSONS.get(no - 1), base + "/video.mp4",
-        "/images/high/zero-v" + no + ".webp", List.of(new Link("학습지 받기", base + "/sheet.pdf")),
+        "/images/high/zero-v" + no + ".webp", List.of(new Link("학습지 보기", base + "/sheet.pdf")),
         new Link("← 모든 회 보기", "/study/high/zero#lessons"), next);
   }
 

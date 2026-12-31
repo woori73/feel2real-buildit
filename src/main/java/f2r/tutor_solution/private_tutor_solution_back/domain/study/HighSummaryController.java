@@ -32,7 +32,7 @@ public class HighSummaryController {
   public String watch(@PathVariable String name, Model model) {
     var sample = find(name);
     return WatchPage.show(model, sample.title() + " 내신 영상", BASE + name + "/video.mp4", sample.poster(),
-        List.of(new WatchPage.Link("요약본 1쪽 받기", BASE + name + ".pdf")), new WatchPage.Link("← 고등 강의", "/#high"), null);
+        List.of(new WatchPage.Link("요약본 1쪽 보기", BASE + name + ".pdf")), new WatchPage.Link("← 고등 강의", "/#high"), null);
   }
 
   @GetMapping(BASE + "{name}/video.mp4")

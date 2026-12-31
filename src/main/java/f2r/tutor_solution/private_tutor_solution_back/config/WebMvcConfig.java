@@ -27,6 +27,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
         registry.addInterceptor(roleModelInterceptor);
         registry.addInterceptor(new AcademyBlogCanonicalInterceptor())
                 .addPathPatterns("/academies/*/posts", "/academies/*/posts/*");
+        // 학습 자료 PDF는 누르면 내려받지 않고 화면에 바로 펼친다.
+        registry.addInterceptor(new PdfViewInterceptor()).addPathPatterns(PdfViewInterceptor.PATHS);
         // 경로형 /academies/{slug} → handle 있으면 서브도메인 301. 단일 segment만.
         registry.addInterceptor(academyPathRedirectInterceptor).addPathPatterns("/academies/*");
         // NewStart: 홈·로그인만 공개, 나머지 /newstart/** 화면은 회원 전용(비회원은 자체 로그인으로).
