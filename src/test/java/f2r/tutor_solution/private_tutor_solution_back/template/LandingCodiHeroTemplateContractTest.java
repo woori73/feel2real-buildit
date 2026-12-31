@@ -334,4 +334,12 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(s.text()).contains("학교생활기록부에 적을 수 없습니다", "College Board의 상표이며");
     assertThat(read("static/js/f2r_home_town.js")).contains("'#high-sat-ap'");
   }
+
+  @Test
+  void 토플_칸의_짧은_영상_22편은_서로_다른_유튜브_주소로_새_창에_열린다() throws Exception {
+    var links = Jsoup.parse(read("templates/public/landing_codi.html")).select("#middle-ibt .fi-vid a");
+    assertThat(links.eachAttr("href")).hasSize(22).doesNotHaveDuplicates()
+        .allMatch(u -> u.matches("https://youtube\\.com/shorts/[A-Za-z0-9_-]{11}"));
+    assertThat(links.eachAttr("rel")).hasSize(22).containsOnly("noopener");
+  }
 }

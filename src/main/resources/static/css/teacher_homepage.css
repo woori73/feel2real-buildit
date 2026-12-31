@@ -1,8 +1,7 @@
 /* 원장 앱 「홈페이지 만들기」 */
 .hp-hide, .ad-form input.hp-hide { position: absolute; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
 .hp-link { display: block; padding: 16px; color: inherit; text-decoration: none; margin-bottom: 14px; }
-#hpFrame { display: block; width: 100%; height: min(68vh, 620px); border: 1px solid #c9d0d9; border-radius: 18px; background: #fff; }
-.hp-note { margin: 0 2px 12px; }
+#hpFrame { display: block; width: 100%; height: min(48vh, 620px); border: 1px solid #c9d0d9; border-radius: 18px; background: #fff; }
 .hp-looks { border: 0; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .hp-looks label { position: relative; cursor: pointer; } .hp-looks input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .hp-looks span { display: grid; place-items: center; min-height: 52px; padding: 4px; border: 1px solid #c9d0d9; border-radius: 12px; background: #fff; font-weight: 700; text-align: center; }
@@ -15,5 +14,19 @@
 .ad-form .hp-photos label, .hp-photos label.na-btn { display: flex; margin: 14px 0 0; cursor: pointer; }
 .hp-address { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .hp-address input { flex: 1 1 130px; width: auto; min-width: 0; }
 #hpMakeBox { position: static; }
-#hpPublish { margin-top: 14px; } #hpAgain, #hpUndo { min-height: 48px; }
+#hpPublish { margin-top: 14px; } #hpAgain { min-height: 48px; }
 .hp-done { padding: 18px 16px; margin-bottom: 14px; } .hp-done h2 { margin: 0 0 4px; font-size: 1.15em; } .hp-done a { display: inline-block; padding: 12px 0; font-weight: 700; color: #1d4ed8; }
+.hp-top-go { width: auto; min-height: 44px; margin: 0 0 0 auto; padding: 0 18px; flex: none; }
+.hp-hello { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; } .hp-hello img { flex: none; object-fit: contain; } .ad-form .hp-hello label { flex: 1; margin: 0; } .hp-hello .sc-mic { width: 48px; height: 48px; }
+/* 아래에 늘 있는 코디 */
+.has-codi .sc-main { padding-bottom: var(--codi, 260px); }
+.hp-codi { position: fixed; z-index: 30; left: 50%; bottom: 0; transform: translateX(-50%); width: 100%; max-width: 720px; box-sizing: border-box; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid #d5dbe3; background: #fff; box-shadow: 0 -6px 20px rgb(20 40 70 / .1); }
+.hp-talk { display: flex; align-items: flex-end; gap: 8px; } .hp-talk img { flex: none; object-fit: contain; }
+/* 되돌리기는 말 끝에 붙여서 말이 칸을 다 쓰게 한다. */
+.hp-bubble { flex: 1; min-width: 0; max-height: 11em; overflow-y: auto; line-height: 1.45; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: #e6f4ee; color: #12382b; }
+.hp-bubble p { display: inline; margin: 0; overflow-wrap: anywhere; } .hp-bubble button { display: inline-block; min-height: 0; margin: -10px 0 -10px -6px; padding: 10px 6px; line-height: inherit; } .hp-bubble button[hidden] { display: none; }
+.hp-say-row { display: flex; align-items: flex-end; gap: 8px; margin-top: 8px; }
+.hp-say-row textarea { flex: 1; min-width: 0; min-height: 48px; max-height: 150px; margin: 0; padding: 11px 14px; border: 1px solid #b9c3cf; border-radius: 24px; background: #fff; font: inherit; font-size: 16px; line-height: 1.5; resize: none; box-sizing: border-box; }
+.hp-say-row textarea:focus-visible { outline: 3px solid #2563eb; outline-offset: 1px; } .hp-say-row textarea:read-only { background: #f1f4f7; }
+.hp-codi .sc-mic, .hp-codi .sc-send { width: 48px; height: 48px; margin: 0; } .hp-codi button:disabled { opacity: .45; }
+.hp-price { margin: 6px 2px 0; color: #55606d; font-size: .82rem; }
