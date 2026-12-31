@@ -34,7 +34,9 @@
     return look ? { look: look[0], name: look[1] + ' 모양' } : color ? { color: color[0], name: color[1] } : null;
   }
   const cleanAddress = s => String(s || '').toLowerCase().replace(/\s/g, '').replace(/\.feel2real\.co\.kr.*$/, '');
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { screen, said, cleanAddress, codiSays, order }; return; }
+  /** 고치기 전에 없던 첫 조각의 차례. 새 조각이 없거나 견줄 것이 없으면 -1. */
+  const freshAt = (before, after) => (before.length ? after.findIndex(t => t && !before.includes(t)) : -1);
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { screen, said, cleanAddress, codiSays, order, freshAt }; return; }
 
   const $ = id => document.getElementById(id), API = '/api/tutor/easy/homepage';
   let now = null, again = false, timer = null, request = null, shown = '', force = false, busy = false, sent = '';
@@ -68,6 +70,24 @@
     }));
   }
 
+  /** 미리 보기 안의 글 조각들. 미리 보기는 우리 주소라서 읽을 수 있다. */
+  const pieces = () => { try { return Array.from($('hpFrame').contentDocument.querySelectorAll('.pg h1, .pg h2, .pg-hero p, .pg main li, .pg main dl > div, .pg main details, .pg-teacher p, .pg-foot p')); } catch (e) { return []; } };
+  /** 고친 뒤 새로 그린 미리 보기에서 바뀐 곳으로 데려가 잠깐 표시한다. */
+  function reveal(before) {
+    let left = 40; const key = shown, old = $('hpFrame').contentDocument;
+    const look = () => {
+      if (key !== shown || !left--) return;
+      const doc = $('hpFrame').contentDocument, now = doc === old ? [] : pieces();
+      if (!now.length) { setTimeout(look, 150); return; }
+      const piece = now[freshAt(before, now.map(e => e.textContent))]; if (!piece) return;
+      if (piece.tagName === 'DETAILS') piece.open = true;
+      const win = $('hpFrame').contentWindow, box = piece.getBoundingClientRect();
+      win.scrollTo({ top: win.scrollY + box.top - Math.max(16, (win.innerHeight - 80 - box.height) / 2), behavior: 'instant' });
+      piece.style.outline = '3px solid #f59e0b'; piece.style.outlineOffset = '6px'; setTimeout(() => { piece.style.outline = ''; }, 4000);
+    };
+    look();
+  }
+
   function draw(v) {
     clearTimeout(timer);
     const before = now; now = v; force = false;
@@ -83,7 +103,7 @@
     if (before && before.job && before.job.status === 'WRITING' && !s.writing && !s.fixing) { if (!s.view) status(said(v.job)); if (v.job.status === 'DONE') { $('hpAsk').value = ''; $('hpFix').value = ''; grow(); window.scrollTo(0, 0); } }
     if (s.view) {
       say(codiSays(v, sent), s.fixing ? 'write' : said(v.job) ? 'error' : v.job && v.job.status === 'DONE' && v.job.note ? 'result' : 'idle'); if (!s.fixing) sent = '';
-      const key = JSON.stringify(v.page); if (key !== shown) { shown = key; $('hpFrame').src = '/tutor/academy/preview?r=' + Date.now(); }
+      const key = JSON.stringify(v.page); if (key !== shown) { const old = shown ? pieces().map(e => e.textContent) : []; shown = key; $('hpFrame').src = '/tutor/academy/preview?r=' + Date.now(); if (old.length) reveal(old); }
       choices($('hpLooks'), LOOKS, 'look', v.page.look, s.fixing, (f, r) => { f.textContent = r[1]; }); choices($('hpColors'), COLORS, 'color', v.page.color, s.fixing, (f, r) => { f.style.background = r[2]; });
       $('hpUndo').hidden = !v.undo || s.fixing;
     }
@@ -132,6 +152,8 @@
       $(button).addEventListener('click', () => mic.listen($(button), $(box), t => { $(box).value = ($(box).value + ' ' + t).trim(); $(box).dispatchEvent(new Event('input')); }));
     }
     $('hpFix').addEventListener('input', grow);
+    // 코디 말이 길어져도 맨 아래 단추를 가리지 않게 그 높이만큼 비워 둔다.
+    if (window.ResizeObserver) new ResizeObserver(() => document.body.style.setProperty('--codi', $('hpCodi').offsetHeight + 24 + 'px')).observe($('hpCodi'));
     $('hpFix').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); $('hpCodi').requestSubmit(); } });
     $('hpTopGo').addEventListener('click', toPublish);
     for (const id of ['hpAsk', 'hpFix']) $(id).addEventListener('input', () => { request = null; });

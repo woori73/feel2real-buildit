@@ -47,3 +47,11 @@ test('모양·색·되돌리기·발행은 말해도 무료로 바로 하고, �
   assert.deepEqual([hp.order('방금 고친 거 되돌려 줘'), hp.order('발행해 줘')], [{ undo: true }, { publish: true }]);
   for (const t of ['고등부 수업도 넣어 줘', '제목을 초록 글씨로 바꾸고 전화번호 넣어 줘', '교습비를 30만원으로 바꿔 줘', '']) assert.equal(hp.order(t), null);
 });
+test('고친 뒤에는 전에 없던 첫 조각을 찾고, 새 글이 없거나 견줄 것이 없으면 옮기지 않는다', () => {
+  // given
+  const before = ['제목', '정원 6명'];
+  // when / then
+  assert.equal(hp.freshAt(before, ['제목', '정원 6명', '토요일 보강']), 2);
+  assert.equal(hp.freshAt(before, ['정원 6명']), -1);
+  assert.equal(hp.freshAt([], ['제목']), -1);
+});
