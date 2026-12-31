@@ -639,7 +639,7 @@ ADMIN이 **대상 학원을 명시**해 다른 회원의 홈페이지를 조회�
 | `GET /preview` | 관리자 작업본 기준 비공개 미리보기(공개 API와 같은 모양, noindex·no-store) |
 | `GET /versions` | 이 학원의 버전 목록(복원 후보) |
 | `GET /audit?limit=` | 이 학원의 관리자 작업 감사 기록(최근순). ADMIN 전용 |
-| `GET /admin/academies/{academyId}/builder` (페이지) | 관리자 홈페이지 관리 화면(SSR 껍데기 + `/js/admin_manage.js`). 상단 관리자 모드 배너에 학원명·핸들·상태·소유자 표시, 게시 전 대상 확인(학원 ID·핸들 입력)·변경 내용 비교·버전 복원·작업 기록. ADMIN 전용. 진입점은 `/admin/academies`의 "홈페이지 관리" 버튼 |
+| `GET /admin/academies/{academyId}/builder` (페이지) | 관리자 홈페이지 관리 화면(SSR 껍데기 + `/js/admin_manage.js`). 상단 관리자 모드 배너에 학원명·핸들·상태·소유자 표시, 소개·월 수강료·디자인·강사진 수정, 게시 전 대상 확인(학원 ID·핸들 입력)·변경 내용 비교·버전 복원·작업 기록. ADMIN 전용. 진입점은 `/admin/academies`의 "홈페이지 관리" 버튼 |
 | `GET /admin/academies/{academyId}/preview` (페이지) | 위 미리보기를 공개 페이지와 같은 렌더러로 표시. ADMIN 전용, 방문 통계 미기록 |
 
 - **수정은 관리자 전용 작업본(`academy_admin_working_copy`)에만 저장**한다. 회원 본인의 작업본·AI 대화(`academy_assistant_message`)와 섞이지 않고, 회원 화면과 회원의 게시에 딸려 나가지 않는다. 기존 `/ai/chat/apply`처럼 공개 데이터를 직접 쓰는 경로는 관리자 기능에서 쓰지 않는다.

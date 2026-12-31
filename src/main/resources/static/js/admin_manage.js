@@ -28,7 +28,7 @@
     });
   }
   function toast(msg) { var t = $('ahToast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(function () { t.hidden = true; }, 3500); }
-  var FIELD_LABELS = { intro: '소개 문구', blogUrl: '블로그 주소', naverMapUrl: '네이버 지도 주소', heroYoutubeUrl: '대표 영상 주소', 'builderDraft.designPreset': '디자인', 'builderDraft.teachersJson': '강사진', 'builderDraft.teachersSectionTitle': '강사진 제목', 'builderDraft.linkListJson': '링크 목록' };
+  var FIELD_LABELS = { intro: '소개 문구', blogUrl: '블로그 주소', naverMapUrl: '네이버 지도 주소', heroYoutubeUrl: '대표 영상 주소', 'builderDraft.designPreset': '디자인', 'builderDraft.monthlyTuition': '월 수강료', 'builderDraft.teachersJson': '강사진', 'builderDraft.teachersSectionTitle': '강사진 제목', 'builderDraft.linkListJson': '링크 목록' };
   function labels(list) { return list.map(function (k) { return FIELD_LABELS[k] || k; }).join(', '); }
   function fmt(iso) { return iso ? String(iso).replace('T', ' ').slice(0, 16) : ''; }
   function draft(settings) { return (settings && settings.builderDraft) || {}; }
@@ -37,6 +37,7 @@
   function applyState(j) {
     S.state = j; S.revision = j.revision;
     $('amIntro').value = j.intro || '';
+    $('amTuition').value = draft(j.pageSettings).monthlyTuition || '';
     var preset = draft(j.pageSettings).designPreset || '';
     $('amPreset').value = Object.prototype.hasOwnProperty.call(PRESETS, preset) ? preset : '';
     $('amBlog').value = (j.pageSettings && j.pageSettings.blogUrl) || '';
@@ -73,7 +74,7 @@
       if (k === 'homepage.renderMode') return;
       if (k === 'teachersJson') return add('강사진', teachersSummary(a[k]), teachersSummary(b[k]));
       if (k === 'linkListJson') return add('링크 목록', linkListSummary(a[k]), linkListSummary(b[k]));
-      add(k === 'designPreset' ? '디자인' : k === 'teachersSectionTitle' ? '강사진 제목' : k, a[k], b[k]);
+      add(k === 'designPreset' ? '디자인' : k === 'monthlyTuition' ? '월 수강료' : k === 'teachersSectionTitle' ? '강사진 제목' : k, a[k], b[k]);
     });
     return rows;
   }
@@ -170,6 +171,8 @@
       var preset = $('amPreset').value;
       var bdPatch = {};
       if (preset !== (draft(cur).designPreset || '')) bdPatch.designPreset = preset;
+      var tuition = $('amTuition').value.trim();
+      if (tuition !== (draft(cur).monthlyTuition || '')) bdPatch.monthlyTuition = tuition;
       var tj = teachersPayload();
       if ((tj || '') !== (draft(cur).teachersJson || '')) bdPatch.teachersJson = tj;
       var tt = $('amTeachersTitle').value.trim();
