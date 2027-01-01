@@ -26,6 +26,8 @@
       layout: { background: { color: css('--card') }, textColor: css('--soft'), fontSize: 13, attributionLogo: true },
       grid: { vertLines: { visible: false }, horzLines: { color: css('--line') } },
       rightPriceScale: { borderVisible: false }, crosshair: { mode: 0 },
+      // 휴대폰에서 차트 위를 세로로 밀면 화면이 내려가게 한다. 가로 밀기와 두 손가락 확대는 차트가 받는다.
+      handleScroll: { vertTouchDrag: false },
       localization: { timeFormatter: t => dayText(t) + ' ' + clock(t) + '~' + clock(t + step * 60) },
       timeScale: { borderVisible: false, timeVisible: true, rightOffset: 3, tickMarkFormatter: (t, kind) => kind < 3 ? dayText(t) : clock(t) }
     });
