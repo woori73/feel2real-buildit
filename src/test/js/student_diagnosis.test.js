@@ -209,3 +209,31 @@ test('채점 기록이 있으면 먼저 할 유형을 권하고 옛 저장값도
   assert.equal(X.practice(null, 'k', sheets).tag, X.START.k);
   assert.deepEqual(X.saved(JSON.stringify({ g: { k: 3, m: 3, e: 3, s: 3, c: 3, h: 3 } })).est, []);
 });
+
+test('정시 자료: 공식 발표가 있는 곳만 점수를 갖고, 가나다순이다', () => {
+  // given
+  const { ready, waiting } = RULES.jeongsi, names = ready.map(r => r[0]);
+  // when·then
+  assert.equal(new Set(names.concat(waiting)).size, names.length + waiting.length);
+  assert.deepEqual(names, names.slice().sort());
+  ready.forEach(([name, value, basis, source]) => assert.ok(value > 50 && value < 100 && basis && source, name));
+});
+
+test('내 위치: 국어·수학·탐구만 쓰고 확인 시험이면 폭을 넓힌다', () => {
+  // given
+  const est = { m: { right: 0, table: [{ grade: 2, low: 1, high: 3 }] } };
+  // when·then
+  assert.deepEqual(X.place(g(2, 2, 9, 2, 2, 9), [], {}), [89, 96], '영어·한국사는 상관없다');
+  assert.deepEqual(X.place(g(2, 2, 1, 1, 3, 1), [], {}), [88, 96], '탐구는 두 과목 평균');
+  assert.deepEqual(X.place(g(2, 2, 2, 2, 2, 4), ['m'], est), [85, 97]);
+});
+
+test('정시 견주기: 세 무리로 나누고 여대를 뺄 수 있다', () => {
+  // given
+  const rules = { jeongsi: { ready: [['가대', 80, '', ''], ['나대', 89, '', ''], ['다여대', 90, '', ''], ['라대', 97, '', '']], waiting: ['마여대', '바대'] } };
+  // when
+  const all = X.jeongsi(rules, [89, 96], true), men = X.jeongsi(rules, [89, 96], false);
+  // then
+  assert.deepEqual([all.under, all.same, all.over].map(v => v.map(r => r[0])), [['가대'], ['나대', '다여대'], ['라대']]);
+  assert.deepEqual([men.same.length, men.waiting], [1, ['바대']]);
+});

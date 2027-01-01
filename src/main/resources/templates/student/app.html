@@ -14,15 +14,15 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20270101-sheets">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20270101-jeongsi">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1-em-1"></script>
   <script defer src="/js/student_member.js?v=2"></script>
   <script defer src="/js/student_mirror.js?v=2"></script>
-  <script defer src="/js/student_diagnosis_rules.js?v=2"></script>
-  <script defer src="/js/student_diagnosis.js?v=3"></script>
+  <script defer src="/js/student_diagnosis_rules.js?v=3"></script>
+  <script defer src="/js/student_diagnosis.js?v=4"></script>
   <script defer src="/js/student_sheets.js?v=1"></script>
   <script defer src="/js/student_codi.js?v=20270101-sheets"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
@@ -399,6 +399,17 @@
           <ul class="sc-mirror-list" id="scDiagList"></ul>
           <details id="scDiagMetBox"><summary id="scDiagMetTitle"></summary><ul class="sc-mirror-list" id="scDiagMet"></ul></details>
           <details id="scDiagRestBox"><summary id="scDiagRestTitle"></summary><ul class="sc-mirror-list" id="scDiagRest"></ul></details>
+        </div>
+        <div class="na-card">
+          <h2>정시로 보면</h2>
+          <p class="sc-diag-big">내 위치 백분위 <em id="scDiagJsAt"></em></p>
+          <p class="na-muted">국어·수학·탐구 등급으로 어림한 평균이야. 등급만으로는 정확한 점수를 알 수 없어서 폭으로 보여 줘.</p>
+          <p id="scDiagJsUp"></p>
+          <details id="scDiagJsSameBox" open><summary id="scDiagJsSameTitle"></summary><ul class="sc-mirror-list" id="scDiagJsSame"></ul></details>
+          <details id="scDiagJsOverBox"><summary id="scDiagJsOverTitle"></summary><ul class="sc-mirror-list" id="scDiagJsOver"></ul></details>
+          <details id="scDiagJsUnderBox"><summary id="scDiagJsUnderTitle"></summary><ul class="sc-mirror-list" id="scDiagJsUnder"></ul></details>
+          <p class="na-muted">2026학년도 정시 결과를 참고로 견준 거야. 대학마다 재는 기준이 달라서 숫자로 순위를 세우면 안 돼. 그래서 가나다순으로 뒀어. 2028학년도는 수능이 바뀌어서 그대로 맞지 않고, 겹친다고 붙는다는 뜻도 아니야.</p>
+          <p class="na-muted" id="scDiagJsWait"></p>
         </div>
         <p class="na-muted sc-diag-note"><span id="scDiagYear"></span>서울·수도권 대학의 2028학년도 시행계획 기준이야. 2027년에 나올 모집요강에서 바뀔 수 있으니 지원 전에 꼭 확인해. 의·치·한·약·수의예, 예체능, 농어촌 같은 특별전형은 빼고 셌어. 최저를 맞추는 것과 합격은 달라. 2028학년도는 바뀐 입시의 첫해라 견줄 결과가 없어서 합격 가능성은 숫자로 말하지 않아.</p>
         <p class="na-muted sc-diag-note" id="scDiagNone"></p>

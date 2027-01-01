@@ -131,6 +131,22 @@
       return { rows: rows.sort((a, b) => b.score - a.score), unknown };
     },
 
+    /** 상대평가 9등급이 뜻하는 백분위의 아래 끝과 위 끝. */
+    PERCENTILE: [[96, 100], [89, 96], [77, 89], [60, 77], [40, 60], [23, 40], [11, 23], [4, 11], [0, 4]],
+    /** 국어·수학·탐구(두 과목 평균)의 백분위 평균이 있을 만한 폭. 영어는 절대평가라 넣지 않는다. 확인 시험으로 넣은 과목은 등급 폭까지 넓힌다. */
+    place(g, used, est) {
+      return ['high', 'low'].map((side, i) => {
+        const n = X.edge(g, used, est, side), v = s => X.PERCENTILE[n[s] - 1][i];
+        return Math.round((v('k') + v('m') + (v('s') + v('c')) / 2) / 3);
+      });
+    },
+    /** 지난 정시 결과를 내 위치와 견준다: under 내 위치보다 낮은 곳, same 폭 안, over 더 높은 곳. */
+    jeongsi(rules, at, women) {
+      const open = name => women || !/여대$/.test(name), ready = rules.jeongsi.ready.filter(r => open(r[0]));
+      return { under: ready.filter(r => r[1] < at[0]), same: ready.filter(r => r[1] >= at[0] && r[1] <= at[1]), over: ready.filter(r => r[1] > at[1]),
+        waiting: rules.jeongsi.waiting.filter(open) };
+    },
+
     /** 내 거울에서 영어 모의고사 등급과 평균을 가져온다. 내신 점수로는 등급을 짐작하지 않는다. */
     english(mirror) {
       const goal = ((mirror && mirror.goals) || []).find(v => v.subject === '영어' && v.kind === 'MOCK' && v.recentGrade);
@@ -329,6 +345,7 @@
     advise(tip);
     naesin(t, now);
     list(t, now);
+    jeongsi();
     $('scDiagYear').textContent = X.yearText(opts.gradeName);
   }
 
@@ -399,6 +416,28 @@
     $('scDiagRestBox').hidden = !rest.length;
     $('scDiagRestTitle').textContent = '아직 못 맞추는 전형 ' + rest.length + '개';
     $('scDiagRest').replaceChildren(...rest.map(v => row(v, '', '아직')));
+  }
+
+  /** 정시로 보면: 지난 정시 결과와 내 위치. 대학마다 기준이 달라 가나다순으로 둔다. */
+  function jeongsi() {
+    const rules = root.StudentDiagnosisRules, at = X.place(mine.g, mine.est, est), v = X.jeongsi(rules, at, mine.women);
+    const up = [...'kmsc'].some(s => mine.g[s] > 1);
+    const next = X.place(X.up(mine.g, 'k', 'm', 's', 'c'), [], est), then = X.jeongsi(rules, next, mine.women);
+    const row = r => {
+      const li = el('li'), head = el('div', 'sc-row');
+      head.append(el('b', '', r[0]), el('b', 'sc-diag-n', String(r[1])));
+      li.append(head, el('p', 'na-muted', r[2]));
+      return li;
+    };
+    $('scDiagJsAt').textContent = at[0] + '~' + at[1];
+    $('scDiagJsUp').textContent = up && !mine.est.length ? '국어·수학·탐구를 한 등급씩 올리면 ' + next[0] + '~' + next[1] + '쯤이야.'
+      + (then.over.length < v.over.length ? ' 지금보다 위에 있는 대학이 ' + v.over.length + '곳에서 ' + then.over.length + '곳으로 줄어.' : '') : '';
+    [['Same', v.same, '내 위치와 겹치는 대학'], ['Over', v.over, '내 위치보다 높은 대학'], ['Under', v.under, '내 위치보다 낮은 대학']].forEach(([id, rows, name]) => {
+      $('scDiagJs' + id + 'Box').hidden = !rows.length;
+      $('scDiagJs' + id + 'Title').textContent = name + ' ' + rows.length + '곳';
+      $('scDiagJs' + id).replaceChildren(...rows.map(row));
+    });
+    $('scDiagJsWait').textContent = '준비 중: ' + v.waiting.join('·');
   }
 
   document.addEventListener('DOMContentLoaded', () => {
