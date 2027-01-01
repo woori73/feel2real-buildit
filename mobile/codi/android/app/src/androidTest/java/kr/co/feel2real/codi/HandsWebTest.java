@@ -116,7 +116,7 @@ public class HandsWebTest {
       Thread.sleep(3000);
       assertEquals(after + "\n3초 뒤: " + web.history(), "two", page.getString("title"));
       page = go(web, "back");
-      assertEquals(page.toString(), "map", page.getString("title"));
+      assertEquals(web.history(), "map", page.getString("title"));
       // then: 더 갈 곳이 없으면 그대로
       assertEquals("map", go(web, "back").getString("title"));
       go(web, "close");

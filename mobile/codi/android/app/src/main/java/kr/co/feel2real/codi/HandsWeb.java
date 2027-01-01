@@ -107,10 +107,7 @@ final class HandsWeb {
           return type(params.getString("ref"), params.getString("text"), params.optBoolean("enter", false));
         case "back":
           ready();
-          String from = mark();
-          String jump = onMain(this::goBack);
-          if (jump != null) eval("location.replace(" + BrowserScript.quote(jump) + ");'ok'");
-          settle(from);
+          back();
           return read();
         case "screenshot":
           ready();
@@ -373,25 +370,41 @@ final class HandsWeb {
     loading = false;
   }
 
-  /** 한 쪽 뒤로. 웹뷰 기록에 그 페이지가 없으면 직접 열 주소를 돌려준다. */
-  private String goBack() {
-    answer(false);
+  /**
+   * 한 쪽 뒤로. 웹뷰의 goBack·goBackOrForward는 사람이 누르지 않고 지나간 페이지 앞에서 움직이지 않는다(2026-12 안드로이드 15 확인).
+   * 그래서 페이지의 history.back()으로 가고, 그래도 그대로면 앞 페이지 주소를 바로 연다.
+   */
+  private void back() throws Exception {
+    String from = mark(), at = onMain(() -> { answer(false); return String.valueOf(stack.peek().getUrl()); });
+    boolean[] kept = new boolean[1];
+    String target = onMain(() -> previous(kept));
+    if (target == null) {
+      onMain(() -> { drop(stack.peek()); return null; });
+      settle(null);
+      return;
+    }
+    if (kept[0]) {
+      eval("history.back();'ok'");
+      settle(from);
+      if (!at.equals(onMain(() -> stack.peek().getUrl()))) return;
+    }
+    eval("location.replace(" + BrowserScript.quote(target) + ");'ok'");
+    settle(from);
+  }
+
+  /** 바로 앞 페이지 주소(없으면 null). kept[0]은 웹뷰 기록에도 그 페이지가 바로 앞에 있는지. */
+  private String previous(boolean[] kept) {
     WebView page = stack.peek();
-    WebBackForwardList kept = page.copyBackForwardList();
-    String before = kept.getCurrentIndex() > 0 ? kept.getItemAtIndex(kept.getCurrentIndex() - 1).getUrl() : null;
+    WebBackForwardList list = page.copyBackForwardList();
+    String before = list.getCurrentIndex() > 0 ? list.getItemAtIndex(list.getCurrentIndex() - 1).getUrl() : null;
     Hop last = trail.peek();
+    String target = before;
     if (last != null && last.page() == page && last.to().equals(page.getUrl())) {
       trail.pop();
-      if (!last.from().equals(before)) return last.from();
+      target = last.from();
     }
-    // goBack()은 사람이 누르지 않고 지나간 페이지를 건너뛰므로 한 칸을 정해 간다.
-    if (before != null) {
-      leaving = true;
-      page.goBackOrForward(-1);
-    } else {
-      drop(page);
-    }
-    return null;
+    kept[0] = target != null && target.equals(before);
+    return target;
   }
 
   /** 시험이 실패했을 때 볼 방문 기록. */
