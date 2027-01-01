@@ -38,7 +38,7 @@
    "tag": "항등식",
    "level": 2,
    "answer": "③",
-   "html": "<p>모든 실수 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>x</mi></mrow></math>에 대하여 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mn>2</mn><msup><mi>x</mi><mrow><mn>2</mn></mrow></msup><mo>−</mo><mi>x</mi><mo>+</mo><mi>a</mi><mo>=</mo><mo stretchy=\"false\">(</mo><mi>x</mi><mo>+</mo><mn>1</mn><mo stretchy=\"false\">)</mo><mo stretchy=\"false\">(</mo><mi>b</mi><mi>x</mi><mo>+</mo><mi>c</mi><mo stretchy=\"false\">)</mo><mo>+</mo><mn>6</mn></mrow></math>이 성립할 때, <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>a</mi><mo>+</mo><mi>b</mi><mo>+</mo><mi>c</mi></mrow></math>의 값은? (단, <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>a</mi></mrow></math>, <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>b</mi></mrow></math>, <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>c</mi></mrow></math>는 상수이다.)</p>",
+   "html": "<p>모든 실수 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>x</mi></mrow></math>에 대하여 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mn>2</mn><msup><mi>x</mi><mrow><mn>2</mn></mrow></msup><mo>−</mo><mi>x</mi><mo>+</mo><mi>a</mi></mrow></math> <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mo>=</mo><mo stretchy=\"false\">(</mo><mi>x</mi><mo>+</mo><mn>1</mn><mo stretchy=\"false\">)</mo><mo stretchy=\"false\">(</mo><mi>b</mi><mi>x</mi><mo>+</mo><mi>c</mi><mo stretchy=\"false\">)</mo><mo>+</mo><mn>6</mn></mrow></math>이 성립할 때, <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>a</mi><mo>+</mo><mi>b</mi><mo>+</mo><mi>c</mi></mrow></math>의 값은? (단, <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>a</mi></mrow></math>, <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>b</mi></mrow></math>, <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>c</mi></mrow></math>는 상수이다.)</p>",
    "choices": [
     "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mo form=\"prefix\" lspace=\"0\" rspace=\"0\">−</mo><mn>2</mn></mrow></math>",
     "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mn>0</mn></mrow></math>",
@@ -1175,20 +1175,20 @@
    "correct": 9,
    "grade": 1,
    "low": 1,
-   "high": 1
+   "high": 2
   },
   {
    "subject": "수학",
    "correct": 10,
    "grade": 1,
    "low": 1,
-   "high": 1
+   "high": 2
   },
   {
    "subject": "영어",
    "correct": 0,
    "grade": 9,
-   "low": 9,
+   "low": 8,
    "high": 9
   },
   {
@@ -1259,13 +1259,13 @@
    "correct": 10,
    "grade": 1,
    "low": 1,
-   "high": 1
+   "high": 2
   },
   {
    "subject": "통합사회",
    "correct": 0,
    "grade": 9,
-   "low": 9,
+   "low": 8,
    "high": 9
   },
   {
@@ -1342,7 +1342,7 @@
    "subject": "통합과학",
    "correct": 0,
    "grade": 9,
-   "low": 9,
+   "low": 8,
    "high": 9
   },
   {
@@ -1413,7 +1413,7 @@
    "correct": 10,
    "grade": 1,
    "low": 1,
-   "high": 1
+   "high": 2
   }
  ],
  "minutes": {
