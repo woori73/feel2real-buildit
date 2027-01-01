@@ -373,4 +373,28 @@ class FuturesPaperTest {
         assertThatThrownBy(()->rule("\"type\":\"CLOCK\",\"at\":\"08:50\",\"lookback\":5,\"side\":1,\"hold\":5,\"mode\":\"BOTH\"")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(()->rule(BOLL+",\"mode\":\"OTHER\"")).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void 가격선과_밴드_선이_함께_움직이기_시작한_봉_뒤에_그쪽으로_들어간다() {
+        // given 잔잔하다가 조금씩 이어서 오르고, 위아래를 뒤집은 것은 이어서 내린다
+        double[] up=new double[30], down=new double[30];
+        for(int i=0;i<30;i++){up[i]=100+Math.min(i,20)*.3;down[i]=200.1-up[i];}
+        String ride=BOLL+",\"lines\":[2,3,4],\"ride\":0.6";
+        // when
+        var rising=FuturesPaper.runAll(rule(ride),flatThen(up),List.of(),null,List.of(),null);
+        var falling=FuturesPaper.runAll(rule(ride),flatThen(down),List.of(),null,List.of(),null);
+        var still=FuturesPaper.runAll(rule(ride),flatThen(100,100.1,100,100.1),List.of(),null,List.of(),null);
+        // then 함께 가는 동안에는 한 번만 들어간다
+        assertThat(rising).filteredOn(t->t.entryAt().isBefore(LocalTime.of(9,45))&&t.entryAt().isAfter(LocalTime.of(9,26))).extracting(FuturesPaper.Trade::side).containsExactly(1);
+        assertThat(falling).filteredOn(t->t.entryAt().isBefore(LocalTime.of(9,45))&&t.entryAt().isAfter(LocalTime.of(9,26))).extracting(FuturesPaper.Trade::side).containsExactly(-1);
+        assertThat(still).noneMatch(t->t.entryAt()!=null&&t.entryAt().isAfter(LocalTime.of(9,30)));
+    }
+
+    @Test
+    void 함께_움직이는_자리_규칙은_가격선이_둘_이상이고_양쪽_매매가_아닐_때만_받는다() {
+        // given / when / then
+        assertThatThrownBy(()->rule(BOLL+",\"ride\":0.6")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->rule(BOLL+",\"lines\":[2,4],\"ride\":-1")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->rule(BOLL+",\"lines\":[2,4],\"ride\":0.6,\"mode\":\"BOTH\"")).isInstanceOf(IllegalArgumentException.class);
+    }
 }

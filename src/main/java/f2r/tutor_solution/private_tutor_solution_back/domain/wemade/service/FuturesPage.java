@@ -19,8 +19,10 @@ public class FuturesPage {
     private final OptionBoards boards;
     private final FuturesTicks ticks;
     private final InvestorFlows flows;
+    private final FuturesPair pair;
+    private final FuturesHand hand;
 
-    public FuturesPage(KospiFuturesCollector collector, StudioCatalog catalog, FuturesPaperBook paper, FuturesAuto auto, OptionBoards boards, FuturesTicks ticks, InvestorFlows flows) {
+    public FuturesPage(KospiFuturesCollector collector, StudioCatalog catalog, FuturesPaperBook paper, FuturesAuto auto, OptionBoards boards, FuturesTicks ticks, InvestorFlows flows, FuturesPair pair, FuturesHand hand) {
         this.collector=collector;
         this.catalog=catalog;
         this.paper=paper;
@@ -28,6 +30,8 @@ public class FuturesPage {
         this.boards=boards;
         this.ticks=ticks;
         this.flows=flows;
+        this.pair=pair;
+        this.hand=hand;
     }
 
     @GetMapping("/futures")
@@ -147,6 +151,29 @@ public class FuturesPage {
         return collector.chart(LocalDateTime.now(ZoneId.of("Asia/Seoul")),Math.clamp(days,1,30));
     }
 
+    /** 차트 아래에 함께 그릴 콜·풋 한 쌍. price는 지금 선물 가격, strike는 지금 보고 있는 행사가. */
+    @GetMapping("/api/admin/futures/pair")
+    public FuturesPair.View pair(@RequestParam("price") double price,@RequestParam(value="expiry",required=false) String expiry,
+            @RequestParam(value="strike",required=false) Double strike,HttpServletResponse response) {
+        response.setHeader("Cache-Control","private, no-store");
+        return pair.view(LocalDateTime.now(ZoneId.of("Asia/Seoul")),price,expiry,strike);
+    }
+
+    /** 원장이 차트를 보며 누르는 모의 매매. 기록만 하고 주문은 없다. */
+    @GetMapping("/api/admin/futures/hand")
+    public FuturesHand.State hand(HttpServletResponse response) {
+        response.setHeader("Cache-Control","private, no-store");
+        return hand.state(LocalDateTime.now(ZoneId.of("Asia/Seoul")));
+    }
+    record Press(String act) {}
+    @PostMapping("/api/admin/futures/hand")
+    public org.springframework.http.ResponseEntity<?> press(@RequestBody Press press) {
+        var now=LocalDateTime.now(ZoneId.of("Asia/Seoul"));
+        String trouble=hand.press(press.act(),now);
+        return trouble==null?org.springframework.http.ResponseEntity.ok(hand.state(now))
+            :org.springframework.http.ResponseEntity.status(409).body(Map.of("message",trouble));
+    }
+
     /** 한 해 1분봉 CSV를 gzip으로. 나눠 받아도 같은 바이트가 되도록 시각을 넣지 않는다. */
     @GetMapping("/api/admin/futures/bars")
     public void bars(@RequestParam("year") int year,HttpServletResponse response) throws IOException {
@@ -248,6 +275,7 @@ public class FuturesPage {
         try {
             var rows=auto.recent();
             var names=new HashMap<String,String>();
+            names.put(FuturesHand.ID,"원장 직접");
             paper.rules().forEach(x->names.put(x.id(),x.name()));
             if(rows.isEmpty()){out.print("<b>아직 기록이 없습니다.</b></section>");return;}
             out.print("<table><thead><tr><th>날짜</th><th>규칙</th><th>만기날</th><th>방향</th><th>들어간 때</th><th>신호 뒤 걸린 시간</th><th>나온 때</th><th>이유</th><th>모의 손익</th></tr></thead><tbody>");
