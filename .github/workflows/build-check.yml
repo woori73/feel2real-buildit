@@ -188,6 +188,7 @@ jobs:
           src/test/js/codi_voice_input.test.js
           src/test/js/codi_chat.test.js
           src/test/js/student_diagnosis.test.js
+          src/test/js/student_sheets.test.js
           src/test/js/student_codi.test.js
           src/test/js/codi_work_agent.test.js
           src/test/js/codi_next_steps.test.js
@@ -870,6 +871,7 @@ jobs:
           CODI_NOTICE_TEST_PASSWORD: ${{ env.SPRING_DATASOURCE_PASSWORD }}
         run: >-
           python3 scripts/ci/related_tests.py run -- ./gradlew test --no-daemon --stacktrace
+          --tests "f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.StudentSheetsMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeMeteringMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeSearchMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.HomepageAccessMySqlTest"

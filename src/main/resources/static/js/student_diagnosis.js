@@ -94,23 +94,94 @@
       return { s: top.s, title: X.NAMES[top.s] + '부터 하자', why };
     },
 
+    NAESIN: ['k', 'm', 'e', 's', 'c'],
+    /** 넣은 내신(과목 → 평균 등급). 모두 비우면 null, 하나라도 빠지거나 1~5가 아니면 false. */
+    naesin(values) {
+      const texts = X.NAESIN.map(s => String(values[s] === undefined || values[s] === null ? '' : values[s]).trim().replace(',', '.'));
+      if (texts.every(v => !v)) return null;
+      const n = {};
+      X.NAESIN.forEach((s, i) => { n[s] = /^[1-5](\.\d{1,2})?$/.test(texts[i]) && Number(texts[i]) <= 5 ? Number(texts[i]) : null; });
+      return X.NAESIN.every(s => n[s]) ? n : false;
+    },
+    /** 한 교과의 평균 등급을 그 대학 점수표로 바꾼 점수(100점 만점). 표의 등급 사이는 곧게 잇는다. */
+    naesinPoint(rule, grade) {
+      if (rule.steps) return rule.steps.filter(v => v[0] <= grade + 1e-9).pop()[1] / rule.of * 100;
+      const low = Math.min(4, Math.floor(grade)), a = rule.table[low - 1];
+      return a + (rule.table[low] - a) * (grade - low);
+    },
+    /** 이 전형의 내신 점수. 계열을 정하지 않았으면 더 높은 쪽. 점수표가 없으면 null. */
+    naesinScore(rules, track, n, field) {
+      const rule = track.type === '교과' && rules.naesin[track.school + '|' + track.name];
+      if (!rule || !n) return null;
+      const one = use => {
+        const part = typeof use === 'string' ? Object.fromEntries([...use].map(s => [s, 1])) : use;
+        let sum = 0, all = 0;
+        Object.entries(part).forEach(([s, w]) => { sum += w * X.naesinPoint(rule, s === 't' ? Math.min(n.s, n.c) : n[s]); all += w; });
+        return sum / all;
+      };
+      return Math.max(...(field === 'A' ? ['H', 'S'] : [field]).map(f => one(rule.use[f])));
+    },
+    /** 교과전형을 내신 점수가 높은 순서로. 점수표가 없는 곳은 unknown에 대학 이름만. */
+    byNaesin(rules, tracks, n, field) {
+      const kyogwa = tracks.filter(t => t.type === '교과'), rows = [], unknown = [];
+      kyogwa.forEach(track => {
+        const score = X.naesinScore(rules, track, n, field);
+        if (score === null) unknown.push(track.school); else rows.push({ track, score, note: rules.naesin[track.school + '|' + track.name].note });
+      });
+      return { rows: rows.sort((a, b) => b.score - a.score), unknown };
+    },
+
+    /** 상대평가 9등급이 뜻하는 백분위의 아래 끝과 위 끝. */
+    PERCENTILE: [[96, 100], [89, 96], [77, 89], [60, 77], [40, 60], [23, 40], [11, 23], [4, 11], [0, 4]],
+    /** 국어·수학·탐구(두 과목 평균)의 백분위 평균이 있을 만한 폭. 영어는 절대평가라 넣지 않는다. 확인 시험으로 넣은 과목은 등급 폭까지 넓힌다. */
+    place(g, used, est) {
+      return ['high', 'low'].map((side, i) => {
+        const n = X.edge(g, used, est, side), v = s => X.PERCENTILE[n[s] - 1][i];
+        return Math.round((v('k') + v('m') + (v('s') + v('c')) / 2) / 3);
+      });
+    },
+    /** 지난 정시 결과를 내 위치와 견준다: under 내 위치보다 낮은 곳, same 폭 안, over 더 높은 곳. */
+    jeongsi(rules, at, women) {
+      const open = name => women || !/여대$/.test(name), ready = rules.jeongsi.ready.filter(r => open(r[0]));
+      return { under: ready.filter(r => r[1] < at[0]), same: ready.filter(r => r[1] >= at[0] && r[1] <= at[1]), over: ready.filter(r => r[1] > at[1]),
+        waiting: rules.jeongsi.waiting.filter(open) };
+    },
+
     /** 내 거울에서 영어 모의고사 등급과 평균을 가져온다. 내신 점수로는 등급을 짐작하지 않는다. */
     english(mirror) {
       const goal = ((mirror && mirror.goals) || []).find(v => v.subject === '영어' && v.kind === 'MOCK' && v.recentGrade);
       return goal ? { grade: goal.recentGrade, recent: goal.recent } : null;
     },
     /** 그 과목에서 가장 많이 다시 틀리는 유형. 없으면 시작하기 좋은 유형. */
-    practice(mirror, s) {
+    practice(mirror, s, sheets) {
       const name = X.NAMES[s], same = { s: ['통합사회', '사회'], c: ['통합과학', '과학'] }[s] || [name];
+      const k = ((sheets && sheets.skills) || []).find(v => same.includes(v.subject));
+      if (k) return { subject: k.subject, tag: k.first || k.tag };
       const r = ((mirror && mirror.repeats) || []).filter(v => same.includes(v.subject)).sort((a, b) => b.wrong - a.wrong)[0];
       return r ? { subject: r.subject, tag: r.tag } : { subject: name, tag: X.START[s] };
     },
+    /** 확인 시험 결과(서버 /sheets의 grades)를 과목 기호로 바꾼다: {m: {right, table}}. */
+    estimates(sheets) {
+      const out = {}, grades = (sheets && sheets.grades) || {};
+      X.NAESIN.forEach(s => { if (grades[X.NAMES[s]]) out[s] = grades[X.NAMES[s]]; });
+      return out;
+    },
+    /** 확인 시험으로 넣은 과목을 폭의 한쪽 끝(low·high)으로 바꾼 등급. more는 한 문항 더 맞혔다고 볼 과목. */
+    edge(g, used, est, side, more) {
+      const n = Object.assign({}, g);
+      used.forEach(s => { n[s] = est[s].table[Math.min(est[s].table.length - 1, est[s].right + (s === more ? 1 : 0))][side]; });
+      return n;
+    },
+    /** 최저를 맞추는 전형 수의 폭 [적을 때, 많을 때]. 등급은 낮은 숫자가 좋으므로 high가 적은 쪽이다. */
+    span(tracks, g, used, est, more) { return ['high', 'low'].map(side => X.met(tracks, X.edge(g, used, est, side, more)).length); },
+    spanText(v) { return v[0] === v[1] ? v[0] + '개' : v[0] + '~' + v[1] + '개'; },
+
     /** 저장해 둔 값이 쓸 만한지 확인한다. 아니면 null(아직 넣지 않음). */
     saved(text) {
       try {
         const v = JSON.parse(text);
         if (!v || !X.SUBJECTS.every(s => Number.isInteger(v.g[s]) && v.g[s] >= 1 && v.g[s] <= 9)) return null;
-        return { g: v.g, field: ['A', 'H', 'S'].includes(v.field) ? v.field : 'A', women: v.women !== false, essay: v.essay !== false };
+        return { g: v.g, est: Array.isArray(v.est) ? v.est.filter(s => X.NAESIN.includes(s)) : [], n: X.naesin(v.n || {}) || null, field: ['A', 'H', 'S'].includes(v.field) ? v.field : 'A', women: v.women !== false, essay: v.essay !== false };
       } catch (e) { return null; }
     },
     /** 학년에 맞는 안내. 시행계획은 지금 2028학년도 것까지 나와 있다. */
@@ -122,7 +193,7 @@
 
   const $ = id => document.getElementById(id);
   const KEY = 'scDiagnosis';
-  let opts = {}, mirror = null, mine = null, draft = null, pick = null;
+  let opts = {}, mirror = null, sheets = null, est = {}, mine = null, draft = null, pick = null, typed = {};
   root.StudentDiagnosis = X;
 
   function el(tag, cls, text) {
@@ -143,10 +214,36 @@
   X.load = function (o) {
     opts = o;
     try { mine = X.saved(localStorage.getItem(KEY + ':' + opts.owner)); } catch (e) { mine = null; }
+    if (mine && sheets) fresh();
     card();
   };
   /** 내 거울을 읽은 뒤: 영어 등급과 다시 틀리는 유형을 쓴다. */
   X.useMirror = function (data) { mirror = data; if (opts.show) { card(); if ($('scHome').dataset.on === 'diagnosis' && mine && !draft) result(); } };
+
+  /** 채점·확인 시험을 읽은 뒤: 확인 시험으로 넣은 과목은 새 결과로 바꾼다. 직접 넣은 모의고사 등급은 건드리지 않는다. */
+  X.useSheets = function (data) {
+    sheets = data;
+    est = X.estimates(data);
+    if (mine) fresh();
+    if (!opts.show) return;
+    card();
+    if ($('scHome').dataset.on === 'diagnosis' && !draft) X.open();
+  };
+  /** 확인 시험에서 「이 등급으로 대학 찾기」를 눌렀을 때. 방금 본 과목(있으면)을 그 등급으로 바꾼다. */
+  X.fromCheck = function (subject) {
+    const s = Object.keys(est).find(v => X.NAMES[v] === subject);
+    draft = null;
+    typed = {};
+    if (!mine) edit();
+    const to = mine || draft;
+    if (s) { to.est = to.est.filter(v => v !== s).concat(s); to.g[s] = est[s].table[est[s].right].grade; }
+    if (mine) { keep(); card(); } else edit();
+    opts.show();
+  };
+  function fresh() {
+    mine.est = mine.est.filter(s => est[s]);
+    mine.est.forEach(s => { mine.g[s] = est[s].table[est[s].right].grade; });
+  }
 
   function keep() {
     try { localStorage.setItem(KEY + ':' + opts.owner, JSON.stringify(mine)); } catch (e) { /* 저장이 막힌 기기에서는 이번에만 쓴다 */ }
@@ -172,7 +269,8 @@
   function edit() {
     if (!draft) {
       const en = X.english(mirror);
-      draft = mine ? JSON.parse(JSON.stringify(mine)) : { g: { k: 4, m: 4, e: en ? en.grade : 4, s: 4, c: 4, h: 3 }, field: 'A', women: true, essay: true };
+      draft = mine ? JSON.parse(JSON.stringify(mine)) : { est: Object.keys(est).filter(s => s !== 'e' || !en), n: null, g: { k: 4, m: 4, e: en ? en.grade : 4, s: 4, c: 4, h: 3 }, field: 'A', women: true, essay: true };
+      if (!mine) draft.est.forEach(s => { draft.g[s] = est[s].table[est[s].right].grade; });
     }
     const en = X.english(mirror);
     $('scDiagEdit').hidden = false;
@@ -180,11 +278,17 @@
     $('scDiagGrades').replaceChildren(...X.SUBJECTS.map(s => {
       const li = el('li'), name = el('span', 'sc-diag-name', X.NAMES[s]), out = el('output', '', draft.g[s] + '등급');
       if (s === 'e' && en && draft.g.e === en.grade) name.append(el('small', '', '내 거울에서'));
+      if (est[s]) {
+        const e = est[s].table[est[s].right], text = '확인 시험 ' + e.grade + '등급 (' + e.low + '~' + e.high + ')';
+        if (draft.est.includes(s)) name.append(el('small', '', text));
+        else name.append(button('na-link', text + ' 쓰기', () => { draft.est.push(s); draft.g[s] = e.grade; edit(); }));
+      }
       const step = (d, sign, word) => {
         const b = button('sc-diag-step', sign, () => {
           const v = draft.g[s] + d;
           if (v < 1 || v > 9) return;
           draft.g[s] = v;
+          draft.est = draft.est.filter(x => x !== s); // 직접 고친 등급이 먼저
           edit();
           $('scDiagGrades').querySelector('[data-step="' + s + d + '"]').focus();
         });
@@ -203,6 +307,7 @@
       b.setAttribute('aria-pressed', String(draft.field === v));
       return b;
     }));
+    X.NAESIN.forEach(s => { $('scDiagN_' + s).value = typed[s] !== undefined ? typed[s] : draft.n ? draft.n[s] : ''; });
     $('scDiagWomen').checked = draft.women;
     $('scDiagEssay').checked = draft.essay;
   }
@@ -214,7 +319,8 @@
     $('scDiagEdit').hidden = true;
     $('scDiagResult').hidden = false;
     $('scDiagMine').textContent = X.SUBJECTS.map(s => X.NAMES[s] + '\u00a0' + g[s]).join(' · ');
-    $('scDiagNow').textContent = now.length + '개';
+    $('scDiagNow').textContent = X.spanText(mine.est.length ? X.span(t, g, mine.est, est) : [now.length, now.length]);
+    one(t);
     $('scDiagAll').textContent = '/ ' + t.length + '개';
     $('scDiagUps').replaceChildren(...all.map(x => {
       const b = button('sc-diag-up' + (x.n ? '' : ' is-zero'), '', () => {
@@ -237,8 +343,23 @@
     }));
     $('scDiagUpBox').hidden = !all.length;
     advise(tip);
+    naesin(t, now);
     list(t, now);
+    jeongsi();
     $('scDiagYear').textContent = X.yearText(opts.gradeName);
+  }
+
+  /** 확인 시험으로 넣은 과목마다 한 문항 더 맞혔을 때의 등급과 전형 수 폭. */
+  function one(t) {
+    const here = X.spanText(X.span(t, mine.g, mine.est, est));
+    const list = mine.est.filter(s => est[s].right < est[s].table.length - 1);
+    $('scDiagOneBox').hidden = !list.length;
+    $('scDiagOne').replaceChildren(...list.map(s => {
+      const li = el('li'), head = el('div', 'sc-row'), v = est[s], to = v.table[v.right + 1], then = X.spanText(X.span(t, mine.g, mine.est, est, s));
+      head.append(el('b', '', X.NAMES[s] + ' ' + v.right + ' → ' + (v.right + 1) + '문항'), el('b', then === here ? 'na-muted' : 'sc-diag-n', then === here ? '그대로' : then));
+      li.append(head, el('p', 'na-muted', '예상 ' + to.grade + '등급' + (to.low === to.high ? '' : ' (' + to.low + '~' + to.high + ')') + ' · 지금 ' + here));
+      return li;
+    }));
   }
 
   function advise(tip) {
@@ -247,9 +368,33 @@
     const go = $('scDiagGo');
     go.hidden = !tip.s || !opts.practice;
     if (go.hidden) return;
-    const p = X.practice(mirror, tip.s);
+    const p = X.practice(mirror, tip.s, sheets);
     go.textContent = p.tag + ' 3문제 풀기' + (opts.price ? ' · ' + opts.price + '포인트' : '');
     go.onclick = () => opts.practice(root.StudentMirror.practiceType(p, opts.gradeName));
+  }
+
+  /** 내신까지 보면: 최저를 맞추는(고른 과목을 올리면 맞추는 곳까지) 교과전형을 내신 점수 순서로. */
+  function naesin(t, now) {
+    const has = !!mine.n, after = pick ? X.met(t, X.up(mine.g, pick)) : now;
+    const open = t.filter(v => now.includes(v) || after.includes(v));
+    const found = has ? X.byNaesin(root.StudentDiagnosisRules, open, mine.n, mine.field) : { rows: [], unknown: [] };
+    const row = v => {
+      const li = el('li'), head = el('div', 'sc-row'), fresh = !now.includes(v.track);
+      head.append(el('b', '', v.track.school), el('b', 'sc-diag-n', '약 ' + Math.round(v.score) + '점'));
+      li.append(head, el('p', 'na-muted', v.track.name + ' · ' + (fresh ? X.NAMES[pick] + ' ' + (mine.g[pick] - 1) + '등급이면 최저 맞춤' : '최저 맞춤')));
+      if (v.note) li.append(el('p', 'na-muted', v.note));
+      return li;
+    };
+    $('scDiagNaesinNo').hidden = has;
+    $('scDiagNaesinYes').hidden = !has;
+    if (!has) return;
+    $('scDiagNaesinLead').textContent = found.rows.length ? '최저를 맞추는 교과전형을 내 내신 점수가 높은 순서로 세웠어. 100점 만점이야.'
+      : '지금 최저를 맞추면서 내신 점수표가 나온 교과전형이 없어. 최저부터 올리자.';
+    $('scDiagNaesinTop').replaceChildren(...found.rows.slice(0, 5).map(row));
+    $('scDiagNaesinMore').hidden = found.rows.length <= 5;
+    $('scDiagNaesinMoreTitle').textContent = '나머지 ' + (found.rows.length - 5) + '개';
+    $('scDiagNaesinRest').replaceChildren(...found.rows.slice(5).map(row));
+    $('scDiagNaesinUnknown').textContent = found.unknown.length ? '내신 점수표가 아직 없거나 다르게 세는 곳: ' + found.unknown.join('·') : '';
   }
 
   function list(t, now) {
@@ -273,9 +418,36 @@
     $('scDiagRest').replaceChildren(...rest.map(v => row(v, '', '아직')));
   }
 
+  /** 정시로 보면: 지난 정시 결과와 내 위치. 대학마다 기준이 달라 가나다순으로 둔다. */
+  function jeongsi() {
+    const rules = root.StudentDiagnosisRules, at = X.place(mine.g, mine.est, est), v = X.jeongsi(rules, at, mine.women);
+    const up = [...'kmsc'].some(s => mine.g[s] > 1);
+    const next = X.place(X.up(mine.g, 'k', 'm', 's', 'c'), [], est), then = X.jeongsi(rules, next, mine.women);
+    const row = r => {
+      const li = el('li'), head = el('div', 'sc-row');
+      head.append(el('b', '', r[0]), el('b', 'sc-diag-n', String(r[1])));
+      li.append(head, el('p', 'na-muted', r[2]));
+      return li;
+    };
+    $('scDiagJsAt').textContent = at[0] + '~' + at[1];
+    $('scDiagJsUp').textContent = up && !mine.est.length ? '국어·수학·탐구를 한 등급씩 올리면 ' + next[0] + '~' + next[1] + '쯤이야.'
+      + (then.over.length < v.over.length ? ' 지금보다 위에 있는 대학이 ' + v.over.length + '곳에서 ' + then.over.length + '곳으로 줄어.' : '') : '';
+    [['Same', v.same, '내 위치와 겹치는 대학'], ['Over', v.over, '내 위치보다 높은 대학'], ['Under', v.under, '내 위치보다 낮은 대학']].forEach(([id, rows, name]) => {
+      $('scDiagJs' + id + 'Box').hidden = !rows.length;
+      $('scDiagJs' + id + 'Title').textContent = name + ' ' + rows.length + '곳';
+      $('scDiagJs' + id).replaceChildren(...rows.map(row));
+    });
+    $('scDiagJsWait').textContent = '준비 중: ' + v.waiting.join('·');
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     $('scDiagEdit').addEventListener('submit', ev => {
       ev.preventDefault();
+      const n = X.naesin(Object.fromEntries(X.NAESIN.map(s => [s, $('scDiagN_' + s).value])));
+      $('scDiagNaesinBad').hidden = n !== false;
+      if (n === false) { $('scDiagN_k').focus(); return; }
+      draft.n = n;
+      typed = {};
       draft.women = $('scDiagWomen').checked;
       draft.essay = $('scDiagEssay').checked;
       mine = draft;
@@ -287,7 +459,9 @@
     });
     $('scDiagWomen').addEventListener('change', e => { draft.women = e.target.checked; });
     $('scDiagEssay').addEventListener('change', e => { draft.essay = e.target.checked; });
-    $('scDiagFix').addEventListener('click', () => { draft = null; edit(); window.scrollTo(0, 0); });
+    X.NAESIN.forEach(s => $('scDiagN_' + s).addEventListener('input', e => { typed[s] = e.target.value; }));
+    $('scDiagFix').addEventListener('click', () => { draft = null; typed = {}; edit(); window.scrollTo(0, 0); });
+    $('scDiagNaesinAdd').addEventListener('click', () => { draft = null; typed = {}; edit(); $('scDiagN_k').scrollIntoView({ block: 'center' }); $('scDiagN_k').focus({ preventScroll: true }); });
     const rules = root.StudentDiagnosisRules;
     $('scDiagNone').textContent = '최저 없이 뽑는 곳: ' + rules.none.join('·') + ' 수시 전체. 다른 대학에도 최저 없는 전형이 따로 있어.';
   });

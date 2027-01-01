@@ -16,6 +16,7 @@
   <p th:text="${page.path('title').asText()}">단원</p>
 </header>
 <main id="lesson" th:data-first="${first}">
+  <a class="grade" th:if="${sheet}" th:href="|/student?sheet=${sheet}|">다 풀었으면 이 쪽 채점하기</a>
   <div class="tabs" role="group" aria-label="문항 고르기">
     <button type="button" th:each="q : ${page.path('items')}" th:text="${q.path('label').asText()}">1번</button>
   </div>

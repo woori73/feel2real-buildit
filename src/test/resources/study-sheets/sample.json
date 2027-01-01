@@ -1,0 +1,310 @@
+{
+ "for": [
+  9,
+  10
+ ],
+ "items": [
+  {
+   "id": "check-ma-1-1",
+   "subject": "수학",
+   "tag": "복소수의 계산",
+   "level": 1,
+   "answer": "①",
+   "html": "<p>견본 문항 1. 다항식 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>1</mn><mi>x</mi><mo>+</mo><mn>2</mn></mrow></math>를 보고 알맞은 것을 고르면?</p>",
+   "choices": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+   ],
+   "solution": "견본 풀이입니다. <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>1</mn><mi>x</mi><mo>+</mo><mn>2</mn></mrow></math>에서 답은 1입니다."
+  },
+  {
+   "id": "check-ma-1-2",
+   "subject": "수학",
+   "tag": "인수정리",
+   "level": 2,
+   "answer": "②",
+   "html": "<p>견본 문항 2. 다항식 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>2</mn><mi>x</mi><mo>+</mo><mn>3</mn></mrow></math>를 보고 알맞은 것을 고르면?</p>",
+   "choices": [
+    "2",
+    "3",
+    "4",
+    "5",
+    "6"
+   ],
+   "solution": "견본 풀이입니다. <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>2</mn><mi>x</mi><mo>+</mo><mn>3</mn></mrow></math>에서 답은 3입니다."
+  },
+  {
+   "id": "check-ma-1-3",
+   "subject": "수학",
+   "tag": "항등식",
+   "level": 3,
+   "answer": "③",
+   "html": "<p>견본 문항 3. 다항식 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>3</mn><mi>x</mi><mo>+</mo><mn>4</mn></mrow></math>를 보고 알맞은 것을 고르면?</p>",
+   "choices": [
+    "3",
+    "4",
+    "5",
+    "6",
+    "7"
+   ],
+   "solution": "견본 풀이입니다. <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>3</mn><mi>x</mi><mo>+</mo><mn>4</mn></mrow></math>에서 답은 5입니다."
+  },
+  {
+   "id": "check-ma-1-4",
+   "subject": "수학",
+   "tag": "나머지정리",
+   "level": 1,
+   "answer": "④",
+   "html": "<p>견본 문항 4. 다항식 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>4</mn><mi>x</mi><mo>+</mo><mn>5</mn></mrow></math>를 보고 알맞은 것을 고르면?</p>",
+   "choices": [
+    "4",
+    "5",
+    "6",
+    "7",
+    "8"
+   ],
+   "solution": "견본 풀이입니다. <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>4</mn><mi>x</mi><mo>+</mo><mn>5</mn></mrow></math>에서 답은 7입니다."
+  },
+  {
+   "id": "check-ma-1-5",
+   "subject": "수학",
+   "tag": "인수분해",
+   "level": 2,
+   "answer": "⑤",
+   "html": "<p>견본 문항 5. 다항식 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>5</mn><mi>x</mi><mo>+</mo><mn>6</mn></mrow></math>를 보고 알맞은 것을 고르면?</p>",
+   "choices": [
+    "5",
+    "6",
+    "7",
+    "8",
+    "9"
+   ],
+   "solution": "견본 풀이입니다. <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>5</mn><mi>x</mi><mo>+</mo><mn>6</mn></mrow></math>에서 답은 9입니다."
+  },
+  {
+   "id": "check-ma-1-6",
+   "subject": "수학",
+   "tag": "곱셈 공식",
+   "level": 3,
+   "answer": "①",
+   "html": "<p>견본 문항 6. 다항식 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>6</mn><mi>x</mi><mo>+</mo><mn>7</mn></mrow></math>를 보고 알맞은 것을 고르면?</p>",
+   "choices": [
+    "6",
+    "7",
+    "8",
+    "9",
+    "10"
+   ],
+   "solution": "견본 풀이입니다. <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>6</mn><mi>x</mi><mo>+</mo><mn>7</mn></mrow></math>에서 답은 6입니다."
+  },
+  {
+   "id": "check-ma-1-7",
+   "subject": "수학",
+   "tag": "i의 거듭제곱",
+   "level": 1,
+   "answer": "②",
+   "html": "<p>견본 문항 7. 다항식 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>7</mn><mi>x</mi><mo>+</mo><mn>8</mn></mrow></math>를 보고 알맞은 것을 고르면?</p>",
+   "choices": [
+    "7",
+    "8",
+    "9",
+    "10",
+    "11"
+   ],
+   "solution": "견본 풀이입니다. <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>7</mn><mi>x</mi><mo>+</mo><mn>8</mn></mrow></math>에서 답은 8입니다."
+  },
+  {
+   "id": "check-ma-1-8",
+   "subject": "수학",
+   "tag": "나머지정리",
+   "level": 2,
+   "answer": "③",
+   "html": "<p>견본 문항 8. 다항식 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>8</mn><mi>x</mi><mo>+</mo><mn>9</mn></mrow></math>를 보고 알맞은 것을 고르면?</p>",
+   "choices": [
+    "8",
+    "9",
+    "10",
+    "11",
+    "12"
+   ],
+   "solution": "견본 풀이입니다. <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>8</mn><mi>x</mi><mo>+</mo><mn>9</mn></mrow></math>에서 답은 10입니다."
+  },
+  {
+   "id": "check-ma-1-9",
+   "subject": "수학",
+   "tag": "인수분해",
+   "level": 3,
+   "answer": "④",
+   "html": "<p>견본 문항 9. 다항식 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>9</mn><mi>x</mi><mo>+</mo><mn>10</mn></mrow></math>를 보고 알맞은 것을 고르면?</p>",
+   "choices": [
+    "9",
+    "10",
+    "11",
+    "12",
+    "13"
+   ],
+   "solution": "견본 풀이입니다. <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>9</mn><mi>x</mi><mo>+</mo><mn>10</mn></mrow></math>에서 답은 12입니다."
+  },
+  {
+   "id": "check-ma-1-10",
+   "subject": "수학",
+   "tag": "나머지정리",
+   "level": 1,
+   "answer": "⑤",
+   "html": "<p>견본 문항 10. 다항식 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>10</mn><mi>x</mi><mo>+</mo><mn>11</mn></mrow></math>를 보고 알맞은 것을 고르면?</p>",
+   "choices": [
+    "10",
+    "11",
+    "12",
+    "13",
+    "14"
+   ],
+   "solution": "견본 풀이입니다. <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>10</mn><mi>x</mi><mo>+</mo><mn>11</mn></mrow></math>에서 답은 14입니다."
+  },
+  {
+   "id": "1-1-ma1-1",
+   "subject": "수학",
+   "tag": "다항식의 나눗셈",
+   "level": 1,
+   "answer": "①"
+  },
+  {
+   "id": "1-1-ma1-2",
+   "subject": "수학",
+   "tag": "항등식",
+   "level": 1,
+   "answer": "①"
+  },
+  {
+   "id": "1-1-ma1-3",
+   "subject": "수학",
+   "tag": "나머지정리",
+   "level": 1,
+   "answer": "①"
+  },
+  {
+   "id": "1-1-ma1-4",
+   "subject": "수학",
+   "tag": "나머지정리",
+   "level": 1,
+   "answer": "①"
+  }
+ ],
+ "before": [
+  {
+   "subject": "수학",
+   "tag": "항등식",
+   "before": [
+    "다항식의 계산"
+   ]
+  },
+  {
+   "subject": "수학",
+   "tag": "나머지정리",
+   "before": [
+    "항등식",
+    "다항식의 나눗셈"
+   ]
+  },
+  {
+   "subject": "수학",
+   "tag": "인수정리",
+   "before": [
+    "나머지정리"
+   ]
+  },
+  {
+   "subject": "수학",
+   "tag": "인수분해",
+   "before": [
+    "곱셈 공식",
+    "인수정리"
+   ]
+  }
+ ],
+ "grades": [
+  {
+   "subject": "수학",
+   "correct": 0,
+   "grade": 9,
+   "low": 7,
+   "high": 9
+  },
+  {
+   "subject": "수학",
+   "correct": 1,
+   "grade": 7,
+   "low": 6,
+   "high": 9
+  },
+  {
+   "subject": "수학",
+   "correct": 2,
+   "grade": 6,
+   "low": 5,
+   "high": 7
+  },
+  {
+   "subject": "수학",
+   "correct": 3,
+   "grade": 5,
+   "low": 4,
+   "high": 6
+  },
+  {
+   "subject": "수학",
+   "correct": 4,
+   "grade": 4,
+   "low": 4,
+   "high": 5
+  },
+  {
+   "subject": "수학",
+   "correct": 5,
+   "grade": 4,
+   "low": 3,
+   "high": 4
+  },
+  {
+   "subject": "수학",
+   "correct": 6,
+   "grade": 3,
+   "low": 2,
+   "high": 4
+  },
+  {
+   "subject": "수학",
+   "correct": 7,
+   "grade": 2,
+   "low": 1,
+   "high": 3
+  },
+  {
+   "subject": "수학",
+   "correct": 8,
+   "grade": 1,
+   "low": 1,
+   "high": 2
+  },
+  {
+   "subject": "수학",
+   "correct": 9,
+   "grade": 1,
+   "low": 1,
+   "high": 1
+  },
+  {
+   "subject": "수학",
+   "correct": 10,
+   "grade": 1,
+   "low": 1,
+   "high": 1
+  }
+ ],
+ "minutes": {
+  "수학": 25
+ }
+}

@@ -13,7 +13,7 @@
     /** 원장이 이 학생에게 켠 기능인지(목록에 없거나 정보가 없으면 켜짐). */
     featureOn(home, key) { return !(home && home.features && home.features[key] === false); },
     /** 화면 이름(모르면 홈). 아래 탭은 홈·더보기뿐이고 나머지는 더보기나 코디 권유로 연다. */
-    TABS: ['home', 'study', 'admissions', 'academy', 'letters', 'daylog', 'records', 'chief', 'more', 'order', 'mirror', 'diagnosis'],
+    TABS: ['home', 'study', 'admissions', 'academy', 'letters', 'daylog', 'records', 'chief', 'more', 'order', 'mirror', 'diagnosis', 'sheets'],
     gradeName(grade) { const g = Number(grade); return g >= 7 && g <= 12 ? (g < 10 ? '중' + (g - 6) : '고' + (g - 9)) : ''; },
     tabName(name) { return SC.TABS.includes(name) ? name : 'home'; },
 
@@ -891,6 +891,7 @@
     if (tab === 'order') { MemberApp.seen(); MemberApp.loadOrders().catch(e => status(e.message)); }
     if (tab === 'mirror') StudentMirror.open();
     if (tab === 'diagnosis') StudentDiagnosis.open();
+    if (tab === 'sheets') StudentSheets.open();
     if (tab === 'letters') $('scLetterLog').scrollTop = $('scLetterLog').scrollHeight; // 가장 새 글부터 보이게
   }
 
@@ -2050,6 +2051,21 @@
     });
   }
 
+  /** 채점·확인 시험. 종이 QR(?sheet=쪽)로 왔으면 로그인한 뒤 그 쪽 채점을 바로 연다. */
+  function loadSheets() {
+    const study = SC.featureOn(home, 'STUDY');
+    let link = StudentSheets.fromLink(location.search);
+    try { link = link || sessionStorage.getItem('scSheet') || ''; sessionStorage.removeItem('scSheet'); } catch (e) { /* 주소에 있는 것만 쓴다 */ }
+    if (StudentSheets.fromLink(location.search)) window.history.replaceState(null, '', location.pathname);
+    StudentSheets.load({
+      owner: home.callName, price: home.member ? 100 : 0, call, json, status, link,
+      show: () => openView('sheets'),
+      practice: study ? s => ask('SIMILAR_PRACTICE', StudentMirror.practiceType(s, SC.gradeName(home.grade)), null, null, []) : null,
+      grades: StudentDiagnosis.useSheets,
+      college: SC.featureOn(home, 'ADMISSIONS') ? StudentDiagnosis.fromCheck : null
+    }).catch(() => { /* 다음에 열 때 다시 읽는다 */ });
+  }
+
   async function loadRecords() {
     try {
       const book = await call('/records');
@@ -2257,6 +2273,7 @@
     if (!alone()) loadRecords();
     loadDiagnosis();
     loadMirror();
+    loadSheets();
     if (!alone()) showPush().then(autoPush).catch(() => {});
     if (SC.featureOn(home, 'ADMISSIONS')) loadNews();
     $('scMaterials').hidden = !SC.featureOn(home, 'MATERIALS');
@@ -2304,6 +2321,9 @@
   async function boot() {
     const code = /^#code=/.test(location.hash) ? location.hash : '';
     wire();
+    // 로그인하러 다른 화면에 다녀와도 채점할 쪽을 잊지 않는다.
+    const sheet = StudentSheets.fromLink(location.search);
+    if (sheet) try { sessionStorage.setItem('scSheet', sheet); } catch (e) { /* 주소에 남아 있으면 된다 */ }
     if (code) window.history.replaceState(null, '', location.pathname + location.search); // 코드를 주소창에 남기지 않는다
     await load();
     if (code) await loginByCode(code);

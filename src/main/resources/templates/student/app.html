@@ -14,16 +14,17 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20270101-diagnosis">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20270101-jeongsi">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="/js/codi_message_markup.js?v=bare-link-1-quote-1-markup-2-setup-1-table-3-ask-1-source-chip-1-em-1"></script>
   <script defer src="/js/student_member.js?v=2"></script>
   <script defer src="/js/student_mirror.js?v=2"></script>
-  <script defer src="/js/student_diagnosis_rules.js?v=1"></script>
-  <script defer src="/js/student_diagnosis.js?v=1"></script>
-  <script defer src="/js/student_codi.js?v=20270101-diagnosis"></script>
+  <script defer src="/js/student_diagnosis_rules.js?v=3"></script>
+  <script defer src="/js/student_diagnosis.js?v=4"></script>
+  <script defer src="/js/student_sheets.js?v=1"></script>
+  <script defer src="/js/student_codi.js?v=20270101-sheets"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
   <link rel="stylesheet" href="/css/app_ad.css?v=2">
   <script defer src="/js/app_ad.js?v=2"></script>
@@ -285,6 +286,49 @@
       </div>
     </section>
 
+    <!-- 채점·확인 시험(원장 승인 2027-01-01). 화면 동작은 student_sheets.js. 진학 진단에서 열고, 문항표가 없으면 보이지 않는다. -->
+    <section data-tab="sheets" aria-label="채점·확인 시험">
+      <div id="scSheetHome" hidden>
+        <div class="sc-row"><h2 class="sc-h">채점·확인 시험</h2><button type="button" class="na-link" data-go="diagnosis">진학 진단 보기</button></div>
+        <div class="na-card" id="scSheetChecksBox">
+          <h2>확인 시험</h2>
+          <p class="na-muted">시간을 재고 풀면 예상 등급과 갈 수 있는 대학을 보여 줄게. 시간이 다 되면 저절로 채점해.</p>
+          <ul class="sc-mirror-list" id="scSheetChecks"></ul>
+          <button type="button" class="na-btn sc-wide" id="scSheetCollege">이 등급으로 대학 찾기</button>
+        </div>
+        <div class="na-card" id="scSheetSkillsBox">
+          <h2>다시 볼 유형</h2>
+          <ul class="sc-mirror-list" id="scSheetSkills"></ul>
+        </div>
+      </div>
+      <div class="na-card" id="scSheetPaper" hidden>
+        <h2 id="scSheetPaperTitle">채점</h2>
+        <p class="na-muted">틀린 번호만 눌러. 한 번은 틀림, 두 번은 못 풂이야.</p>
+        <div class="sc-sheet-numbers" id="scSheetNumbers" role="group" aria-label="문항 번호"></div>
+        <button type="button" class="na-btn sc-wide" id="scSheetSave">채점 끝</button>
+        <button type="button" class="na-link" id="scSheetPaperBack">그만두기</button>
+      </div>
+      <div class="na-card" id="scSheetExam" hidden>
+        <div class="sc-row"><h2 id="scSheetExamTitle"></h2><b class="sc-sheet-clock" id="scSheetClock" role="timer"></b></div>
+        <div class="sc-sheet-q" id="scSheetQuestion"></div>
+        <div id="scSheetChoices" role="group" aria-label="답 고르기"></div>
+        <p class="na-muted" id="scSheetLeft" role="status"></p>
+        <div class="sc-sheet-move"><button type="button" class="na-btn is-line" id="scSheetPrev">이전</button><button type="button" class="na-btn" id="scSheetNext">다음</button></div>
+        <button type="button" class="na-link" id="scSheetQuit">나가기 (시간은 계속 가)</button>
+      </div>
+      <div id="scSheetDone" hidden>
+        <div class="na-card">
+          <p class="sc-diag-big" id="scSheetScore"></p>
+          <p class="sc-sheet-grade" id="scSheetGrade"></p>
+          <p class="na-muted" id="scSheetGradeNote"></p>
+          <button type="button" class="na-btn sc-wide" id="scSheetToCollege">이 등급으로 대학 찾기</button>
+        </div>
+        <div class="na-card" id="scSheetWrongBox"><h2>틀린 유형</h2><ul class="sc-mirror-list" id="scSheetWrong"></ul></div>
+        <div class="na-card" id="scSheetItemsBox"><h2>풀이</h2><div class="sc-sheet-items" id="scSheetItems"></div></div>
+        <button type="button" class="na-btn is-line sc-wide" id="scSheetDoneBack">목록 보기</button>
+      </div>
+    </section>
+
     <!-- 진학 진단(원장 승인 2027-01-01): 모의고사 등급으로 수능 최저를 맞추는 전형을 센다. 등급은 이 기기에만 저장한다. 화면 동작은 student_diagnosis.js. -->
     <section class="na-card" id="scDiag" data-tab="study" aria-labelledby="scDiagTitle" hidden>
       <h2 id="scDiagTitle">진학 진단</h2>
@@ -292,9 +336,23 @@
     </section>
     <section data-tab="diagnosis" aria-labelledby="scDiagPageTitle">
       <div class="sc-row"><h2 class="sc-h" id="scDiagPageTitle">진학 진단</h2><button type="button" class="na-link" data-go="study">공부로 돌아가기</button></div>
+      <div class="na-card" id="scTabSheets" hidden>
+        <p id="scSheetEntry"></p>
+        <button type="button" class="na-btn is-line" data-go="sheets">열기</button>
+      </div>
       <form class="na-card" id="scDiagEdit">
         <h2>모의고사 등급</h2>
         <ul class="sc-diag-grades" id="scDiagGrades"></ul>
+        <h2 class="sc-diag-label">내신 평균 등급 <small>없으면 비워 둬</small></h2>
+        <ul class="sc-diag-grades sc-diag-naesin">
+          <li><label class="sc-diag-name" for="scDiagN_k">국어</label><input id="scDiagN_k" type="text" inputmode="decimal" maxlength="4" autocomplete="off"></li>
+          <li><label class="sc-diag-name" for="scDiagN_m">수학</label><input id="scDiagN_m" type="text" inputmode="decimal" maxlength="4" autocomplete="off"></li>
+          <li><label class="sc-diag-name" for="scDiagN_e">영어</label><input id="scDiagN_e" type="text" inputmode="decimal" maxlength="4" autocomplete="off"></li>
+          <li><label class="sc-diag-name" for="scDiagN_s">사회</label><input id="scDiagN_s" type="text" inputmode="decimal" maxlength="4" autocomplete="off"></li>
+          <li><label class="sc-diag-name" for="scDiagN_c">과학</label><input id="scDiagN_c" type="text" inputmode="decimal" maxlength="4" autocomplete="off"></li>
+        </ul>
+        <p class="na-muted">학교 성적표를 보고 과목마다 평균을 적어. 예: 2.3</p>
+        <p class="sc-diag-bad" id="scDiagNaesinBad" role="alert" hidden>다섯 과목을 모두 1에서 5 사이로 적거나, 모두 비워 둬.</p>
         <p class="sc-diag-label" id="scDiagFieldName">가고 싶은 계열</p>
         <div class="sc-chips" id="scDiagFields" role="group" aria-labelledby="scDiagFieldName"></div>
         <label class="sc-check"><input type="checkbox" id="scDiagEssay"> 논술 전형도 보기</label>
@@ -308,6 +366,11 @@
           <p class="sc-diag-big">지금 수능 최저를 맞추는 전형 <em id="scDiagNow"></em> <small id="scDiagAll"></small></p>
           <button type="button" class="na-link" id="scDiagFix">등급 고치기</button>
         </div>
+        <div class="na-card" id="scDiagOneBox">
+          <h2>한 문항 더 맞히면</h2>
+          <ul class="sc-mirror-list" id="scDiagOne"></ul>
+          <p class="na-muted">확인 시험으로 본 등급이라 개수도 폭으로 보여 줘. 모의고사를 보면 「등급 고치기」에서 그 등급을 넣어.</p>
+        </div>
         <div class="na-card" id="scDiagUpBox">
           <h2>한 등급 올리면?</h2>
           <div id="scDiagUps"></div>
@@ -318,12 +381,37 @@
           <button type="button" class="na-btn" id="scDiagGo"></button>
         </div>
         <div class="na-card">
+          <h2>내신까지 보면</h2>
+          <div id="scDiagNaesinNo">
+            <p>내신을 넣으면 최저도 맞추고 내신 점수도 높은 교과전형부터 보여 줄게.</p>
+            <button type="button" class="na-btn is-line" id="scDiagNaesinAdd">내신 등급 넣기</button>
+          </div>
+          <div id="scDiagNaesinYes">
+            <p id="scDiagNaesinLead"></p>
+            <ul class="sc-mirror-list" id="scDiagNaesinTop"></ul>
+            <details id="scDiagNaesinMore"><summary id="scDiagNaesinMoreTitle"></summary><ul class="sc-mirror-list" id="scDiagNaesinRest"></ul></details>
+            <p class="na-muted">점수가 높다고 붙기 쉬운 건 아니야. 점수 차이가 작은 대학은 다른 지원자도 똑같이 덜 깎여. 과목 평균으로 어림한 값이라 실제 점수는 더 낮을 수 있어.</p>
+            <p class="na-muted" id="scDiagNaesinUnknown"></p>
+          </div>
+        </div>
+        <div class="na-card">
           <h2 id="scDiagListTitle"></h2>
           <ul class="sc-mirror-list" id="scDiagList"></ul>
           <details id="scDiagMetBox"><summary id="scDiagMetTitle"></summary><ul class="sc-mirror-list" id="scDiagMet"></ul></details>
           <details id="scDiagRestBox"><summary id="scDiagRestTitle"></summary><ul class="sc-mirror-list" id="scDiagRest"></ul></details>
         </div>
-        <p class="na-muted sc-diag-note"><span id="scDiagYear"></span>서울·수도권 대학의 2028학년도 시행계획 기준이야. 2027년에 나올 모집요강에서 바뀔 수 있으니 지원 전에 꼭 확인해. 의·치·한·약·수의예, 예체능, 농어촌 같은 특별전형은 빼고 셌어. 최저를 맞추는 것과 합격은 달라. 내신도 함께 봐야 해.</p>
+        <div class="na-card">
+          <h2>정시로 보면</h2>
+          <p class="sc-diag-big">내 위치 백분위 <em id="scDiagJsAt"></em></p>
+          <p class="na-muted">국어·수학·탐구 등급으로 어림한 평균이야. 등급만으로는 정확한 점수를 알 수 없어서 폭으로 보여 줘.</p>
+          <p id="scDiagJsUp"></p>
+          <details id="scDiagJsSameBox" open><summary id="scDiagJsSameTitle"></summary><ul class="sc-mirror-list" id="scDiagJsSame"></ul></details>
+          <details id="scDiagJsOverBox"><summary id="scDiagJsOverTitle"></summary><ul class="sc-mirror-list" id="scDiagJsOver"></ul></details>
+          <details id="scDiagJsUnderBox"><summary id="scDiagJsUnderTitle"></summary><ul class="sc-mirror-list" id="scDiagJsUnder"></ul></details>
+          <p class="na-muted">2026학년도 정시 결과를 참고로 견준 거야. 대학마다 재는 기준이 달라서 숫자로 순위를 세우면 안 돼. 그래서 가나다순으로 뒀어. 2028학년도는 수능이 바뀌어서 그대로 맞지 않고, 겹친다고 붙는다는 뜻도 아니야.</p>
+          <p class="na-muted" id="scDiagJsWait"></p>
+        </div>
+        <p class="na-muted sc-diag-note"><span id="scDiagYear"></span>서울·수도권 대학의 2028학년도 시행계획 기준이야. 2027년에 나올 모집요강에서 바뀔 수 있으니 지원 전에 꼭 확인해. 의·치·한·약·수의예, 예체능, 농어촌 같은 특별전형은 빼고 셌어. 최저를 맞추는 것과 합격은 달라. 2028학년도는 바뀐 입시의 첫해라 견줄 결과가 없어서 합격 가능성은 숫자로 말하지 않아.</p>
         <p class="na-muted sc-diag-note" id="scDiagNone"></p>
       </div>
     </section>
