@@ -238,7 +238,6 @@
         <button type="button" class="only-academy sc-tile" data-feature="ATTENDANCE">등원·하원</button>
         <button type="button" class="sc-tile" data-go="study">시험·공부</button>
         <button type="button" class="sc-tile" data-go="mirror">내 거울</button>
-        <button type="button" class="sc-tile" data-go="sheets" id="scTabSheets" hidden>채점·확인 시험</button>
         <button type="button" class="sc-tile" data-go="diagnosis" id="scTabDiagnosis">진학 진단</button>
         <button type="button" class="only-academy sc-tile" data-go="daylog">오늘 공부 정리</button>
         <button type="button" class="only-academy sc-tile" data-go="records">내 학습 기록</button>
@@ -287,9 +286,10 @@
       </div>
     </section>
 
-    <!-- 채점·확인 시험(원장 승인 2027-01-01). 화면 동작은 student_sheets.js. 문항표가 없으면 메뉴에 보이지 않는다. -->
+    <!-- 채점·확인 시험(원장 승인 2027-01-01). 화면 동작은 student_sheets.js. 진학 진단에서 열고, 문항표가 없으면 보이지 않는다. -->
     <section data-tab="sheets" aria-label="채점·확인 시험">
       <div id="scSheetHome" hidden>
+        <div class="sc-row"><h2 class="sc-h">채점·확인 시험</h2><button type="button" class="na-link" data-go="diagnosis">진학 진단 보기</button></div>
         <div class="na-card" id="scSheetChecksBox">
           <h2>확인 시험</h2>
           <p class="na-muted">시간을 재고 풀면 예상 등급과 갈 수 있는 대학을 보여 줄게. 시간이 다 되면 저절로 채점해.</p>
@@ -336,6 +336,10 @@
     </section>
     <section data-tab="diagnosis" aria-labelledby="scDiagPageTitle">
       <div class="sc-row"><h2 class="sc-h" id="scDiagPageTitle">진학 진단</h2><button type="button" class="na-link" data-go="study">공부로 돌아가기</button></div>
+      <div class="na-card" id="scTabSheets" hidden>
+        <p id="scSheetEntry"></p>
+        <button type="button" class="na-btn is-line" data-go="sheets">열기</button>
+      </div>
       <form class="na-card" id="scDiagEdit">
         <h2>모의고사 등급</h2>
         <ul class="sc-diag-grades" id="scDiagGrades"></ul>

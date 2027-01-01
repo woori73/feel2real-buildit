@@ -2062,7 +2062,7 @@
       show: () => openView('sheets'),
       practice: study ? s => ask('SIMILAR_PRACTICE', StudentMirror.practiceType(s, SC.gradeName(home.grade)), null, null, []) : null,
       grades: StudentDiagnosis.useSheets,
-      college: SC.featureOn(home, 'ADMISSIONS') ? () => openView('diagnosis') : null
+      college: SC.featureOn(home, 'ADMISSIONS') ? StudentDiagnosis.fromCheck : null
     }).catch(() => { /* 다음에 열 때 다시 읽는다 */ });
   }
 

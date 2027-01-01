@@ -213,6 +213,17 @@
     card();
     if ($('scHome').dataset.on === 'diagnosis' && !draft) X.open();
   };
+  /** 확인 시험에서 「이 등급으로 대학 찾기」를 눌렀을 때. 방금 본 과목(있으면)을 그 등급으로 바꾼다. */
+  X.fromCheck = function (subject) {
+    const s = Object.keys(est).find(v => X.NAMES[v] === subject);
+    draft = null;
+    typed = {};
+    if (!mine) edit();
+    const to = mine || draft;
+    if (s) { to.est = to.est.filter(v => v !== s).concat(s); to.g[s] = est[s].table[est[s].right].grade; }
+    if (mine) { keep(); card(); } else edit();
+    opts.show();
+  };
   function fresh() {
     mine.est = mine.est.filter(s => est[s]);
     mine.est.forEach(s => { mine.g[s] = est[s].table[est[s].right].grade; });

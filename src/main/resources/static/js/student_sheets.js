@@ -35,7 +35,7 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = X; return; }
 
   const $ = id => document.getElementById(id);
-  let opts = {}, data = null, paper = null, exam = null, timer = 0;
+  let opts = {}, last = '', data = null, paper = null, exam = null, timer = 0;
   root.StudentSheets = X;
 
   function el(tag, cls, text) {
@@ -63,10 +63,13 @@
     opts = o;
     data = await opts.call('/sheets');
     used();
-    $('scTabSheets').hidden = !data.checks.length && !data.skills.length && !opts.link;
     if (opts.link) { const sheet = opts.link; opts.link = ''; await openPaper(sheet); }
   };
-  function used() { opts.grades(data); }
+  function used() {
+    opts.grades(data);
+    $('scTabSheets').hidden = !data.checks.length && !data.skills.length; // 진학 진단 안의 입구
+    $('scSheetEntry').textContent = data.checks.length ? '모의고사 등급을 모르면 확인 시험으로 알아봐.' : '채점한 것에서 다시 볼 유형을 골라 뒀어.';
+  }
 
   X.open = function () { if (!paper && !exam && data) home(); };
 
@@ -190,6 +193,7 @@
       try { localStorage.removeItem(saveKey()); } catch (e) { /* 그대로 둬도 된다 */ }
       const was = exam;
       exam = null;
+      last = was.subject;
       done(out, was);
     } catch (e) { exam.sending = false; fail(e); }
   }
@@ -198,7 +202,6 @@
   function done(out, was) {
     data = { checks: out.checks, grades: out.grades, skills: out.skills };
     used();
-    $('scTabSheets').hidden = false;
     $('scSheetScore').textContent = out.total + '문항 가운데 ' + out.right + '문항 맞혔어';
     const check = !!out.items;
     $('scSheetGrade').hidden = !out.grade;
@@ -229,6 +232,7 @@
     $('scSheetNext').addEventListener('click', () => { if (exam.at === exam.items.length - 1) submit(); else move(1); });
     $('scSheetQuit').addEventListener('click', () => { clearInterval(timer); exam = null; home(); });
     $('scSheetDoneBack').addEventListener('click', home);
-    [$('scSheetCollege'), $('scSheetToCollege')].forEach(b => b.addEventListener('click', () => opts.college()));
+    $('scSheetCollege').addEventListener('click', () => opts.college(''));
+    $('scSheetToCollege').addEventListener('click', () => opts.college(last));
   });
 })(typeof window === 'undefined' ? globalThis : window);
