@@ -118,7 +118,7 @@
    "tag": "i의 거듭제곱",
    "level": 3,
    "answer": "②",
-   "html": "<p><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>z</mi><mo>=</mo><mfrac><mrow><mn>1</mn><mo>+</mo><mi>i</mi></mrow><mrow><mn>1</mn><mo>−</mo><mi>i</mi></mrow></mfrac></mrow></math>에 대하여 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>z</mi><mo>+</mo><msup><mi>z</mi><mrow><mn>2</mn></mrow></msup><mo>+</mo><msup><mi>z</mi><mrow><mn>3</mn></mrow></msup><mo>+</mo><mo>⋯</mo><mo>+</mo><msup><mi>z</mi><mrow><mi>n</mi></mrow></msup><mo>=</mo><mn>0</mn></mrow></math>을 만족시키는 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mn>50</mn></mrow></math> 이하의 자연수 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>n</mi></mrow></math>의 개수는?</p>",
+   "html": "<p><math xmlns=\"http://www.w3.org/1998/Math/MathML\" displaystyle=\"true\"><mrow><mi>z</mi><mo>=</mo><mfrac><mrow><mn>1</mn><mo>+</mo><mi>i</mi></mrow><mrow><mn>1</mn><mo>−</mo><mi>i</mi></mrow></mfrac></mrow></math>에 대하여 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>z</mi><mo>+</mo><msup><mi>z</mi><mrow><mn>2</mn></mrow></msup><mo>+</mo><msup><mi>z</mi><mrow><mn>3</mn></mrow></msup><mo>+</mo><mo>⋯</mo><mo>+</mo><msup><mi>z</mi><mrow><mi>n</mi></mrow></msup><mo>=</mo><mn>0</mn></mrow></math>을 만족시키는 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mn>50</mn></mrow></math> 이하의 자연수 <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>n</mi></mrow></math>의 개수는?</p>",
    "choices": [
     "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mn>10</mn></mrow></math>",
     "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mn>12</mn></mrow></math>",
