@@ -7,4 +7,4 @@
 <section id="books" th:if="${!books.isEmpty()}"><h2>경향에 맞춰 바꿔 낸 문제</h2><ul class="hm"><li th:each="i : ${books}"><div><b th:text="${i.name()}"></b><small th:text="${i.about()}"></small></div><a th:href="${'/study/high/grade1/' + i.code() + '.pdf'}" th:aria-label="${i.name() + ' 보기'}">문제와 해설 보기</a></li></ul></section>
 <section id="videos" th:if="${!videos.isEmpty()}"><h2>시험 유형 1분 영상</h2><ul class="hm"><li th:each="i : ${videos}"><div><b th:text="${i.name()}"></b></div><a th:href="${'/study/high/grade1/' + i.code() + '/video'}" th:aria-label="${i.name() + ' 시험 유형 영상 보기'}">영상 보기</a></li></ul></section>
 <section><h2>매주 이어서 공부하려면</h2><p>별책 부록은 예비 고1 주간지와 같은 차례로 나옵니다. 주간지는 로그인하면 전체를 무료로 봅니다.</p><div class="dl"><a href="/study/w/1-1">주간지 1호 보기</a><a href="/student">학생 앱 시작하기</a></div>
-<p class="msg">공개된 시험 분석 글을 모아 정리한 경향이며, 학교에서 만들거나 확인한 자료가 아닙니다. 문제와 해설은 F2R이 새로 만들었습니다.</p></section></main></body></html>
+<p class="msg">문제와 해설은 모두 F2R이 새로 만들었습니다.</p></section></main></body></html>
