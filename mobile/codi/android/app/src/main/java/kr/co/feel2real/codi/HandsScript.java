@@ -29,6 +29,16 @@ final class HandsScript {
     return new JSONObject().put("url", url).put("title", "사이트가 묻고 있어요").put("text", message).put("elements", buttons);
   }
 
+  /**
+   * 화면이 자리를 잡았는가. before=누르기 전 표시(없으면 null), last·now=방금 전과 지금 표시, waited=페이지가 열린 뒤 지난 시간(ms).
+   * 두 번 이어 같고, 글이 있고, 누르기 전과 달라졌으면 된 것이다. 달라지지 않는 단추는 changeMs, 글이 없거나 계속 바뀌는 페이지는 quietMs까지만 본다.
+   */
+  static boolean settled(String before, String last, String now, long waited, long changeMs, long quietMs) {
+    if (waited >= quietMs) return true;
+    if (now.isEmpty() || !now.equals(last) || now.contains("|0|")) return false;
+    return before == null || !now.equals(before) || waited >= changeMs;
+  }
+
   /** 사람이 이어받기 화면에서 친 글을 지금 커서가 있는 칸에 넣는다(비밀번호 칸도 사람이 넣는 것이라 된다). 글은 남기지 않는다. */
   static String insert(String text, boolean enter, Page page) throws Exception {
     String done = page.eval("JSON.stringify((function(t,enter){var d=document,e=d.activeElement;"

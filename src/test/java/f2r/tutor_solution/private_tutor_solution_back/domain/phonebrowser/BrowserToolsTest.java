@@ -21,6 +21,16 @@ class BrowserToolsTest {
   }
 
   @Test
+  void givenFields_whenEnterIsAsked_thenOnlySearchBoxesAreEntered() {
+    // given
+    for (String box : List.of("{\"type\":\"search\"}", "{\"role\":\"searchbox\"}", "{\"field\":\"q\"}", "{\"name\":\"장소, 주소 검색\"}", "{\"field\":\"query\"}"))
+      // when · then
+      assertThat(BrowserTools.searchBox(json.readTree(box))).as(box).isTrue();
+    for (String box : List.of("{\"name\":\"메시지 입력\"}", "{\"name\":\"댓글\",\"type\":\"textarea\"}", "{\"field\":\"amount\"}"))
+      assertThat(BrowserTools.searchBox(json.readTree(box))).as(box).isFalse();
+  }
+
+  @Test
   void givenNoAppConnected_whenModelReads_thenBrowserNotConnectedResultNotException() {
     // given: 옛 앱(브라우저 없음)
 

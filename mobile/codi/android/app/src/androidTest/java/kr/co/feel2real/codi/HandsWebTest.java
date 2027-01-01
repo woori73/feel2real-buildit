@@ -37,11 +37,30 @@ public class HandsWebTest {
       + "<select id=s aria-label=회사><option>선택</option><option>카드</option></select>";
   private static final String AUTH = "<!doctype html><meta charset=utf-8><title>auth</title><button type=button onclick='window.close()'>마침</button>";
 
+  private static final String HEAD = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>";
+  /** 지도 첫 화면처럼 늦게 채워지고, 검색칸은 누르면 진짜 검색 화면이 열리는 가짜 칸이다. */
+  private static final String MAP = HEAD + "<title>map</title><div id=box></div><script>setTimeout(function(){box.innerHTML="
+      + "\"지도 <input aria-label=장소검색 readonly id=fake><a href='/two'>둘째</a>\";fake.addEventListener('input',function(){fake.value=''});"
+      + "fake.onclick=function(){box.innerHTML=\"<form action='/found'><input name=query aria-label='검색어 입력'></form>\";box.querySelector('input').focus()}},1200)</script>";
+  private static final String TWO = HEAD + "<title>two</title><p>둘째 쪽</p><a href='/three'>셋째</a>";
+  private static final String THREE = HEAD + "<title>three</title><p>셋째 쪽</p>";
+  private static final String FOUND = HEAD + "<title>found</title><p id=p>찾는 중</p><script>setTimeout(function(){p.innerText='결과 '+"
+      + "decodeURIComponent(location.search)},300)</script>";
+
+  private static String body(String line) {
+    if (line == null) return FORM;
+    if (line.contains("/auth")) return AUTH;
+    if (line.contains("/map")) return MAP;
+    if (line.contains("/two")) return TWO;
+    if (line.contains("/three")) return THREE;
+    return line.contains("/found") ? FOUND : FORM;
+  }
+
   private static void serve(ServerSocket server) {
     while (!server.isClosed()) {
       try (var socket = server.accept()) {
         String line = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)).readLine();
-        byte[] body = (line != null && line.contains("/auth") ? AUTH : FORM).getBytes(StandardCharsets.UTF_8);
+        byte[] body = body(line).getBytes(StandardCharsets.UTF_8);
         socket.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: "
             + body.length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
         socket.getOutputStream().write(body);
@@ -66,6 +85,46 @@ public class HandsWebTest {
 
   private static String text(String value) {
     return Base64.encodeToString(value.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+  }
+
+  @Test
+  public void givenLinksClickedByCodi_whenGoingBack_thenEachPageIsVisitedOnceInOrder() throws Exception {
+    // given
+    HandsWeb web = new HandsWeb(InstrumentationRegistry.getInstrumentation().getTargetContext());
+    try (var server = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))) {
+      new Thread(() -> serve(server)).start();
+      JSONObject page = go(web, "open", "url", "http://localhost:" + server.getLocalPort() + "/map");
+      page = go(web, "click", "ref", ref(page, "둘째"));
+      assertEquals("two", page.getString("title"));
+      page = go(web, "click", "ref", ref(page, "셋째"));
+      assertEquals("three", page.getString("title"));
+      // when · then: 셋째 → 둘째 → 첫 화면
+      assertEquals("two", go(web, "back").getString("title"));
+      assertEquals("map", go(web, "back").getString("title"));
+      // then: 더 갈 곳이 없으면 그대로
+      assertEquals("map", go(web, "back").getString("title"));
+      go(web, "close");
+    }
+  }
+
+  @Test
+  public void givenMapThatFillsLateWithFakeSearchBox_whenTypingWithEnter_thenRealBoxIsUsedAndResultComesBack() throws Exception {
+    // given
+    HandsWeb web = new HandsWeb(InstrumentationRegistry.getInstrumentation().getTargetContext());
+    try (var server = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))) {
+      new Thread(() -> serve(server)).start();
+      // when: 늦게 채워지는 첫 화면을 열자마자
+      JSONObject page = go(web, "open", "url", "http://localhost:" + server.getLocalPort() + "/map");
+      // then: 빈 화면이 아니라 채워진 화면이 온다
+      assertTrue(page.toString(), page.getString("text").contains("지도"));
+      // when: 가짜 칸에 쓰고 검색
+      page = go(web, "type", "ref", ref(page, "장소검색"), "text", "서울숲", "enter", true);
+      // then: 진짜 칸으로 검색한 결과
+      assertTrue(page.toString(), page.getBoolean("entered"));
+      assertEquals("found", page.getString("title"));
+      assertTrue(page.toString(), page.getString("text").contains("query=서울숲"));
+      go(web, "close");
+    }
   }
 
   @Test
