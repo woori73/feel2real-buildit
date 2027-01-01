@@ -58,16 +58,26 @@ public class HandsWebTest {
 
   private static void serve(ServerSocket server) {
     while (!server.isClosed()) {
-      try (var socket = server.accept()) {
+      try {
+        var socket = server.accept();
+        // 크롬은 쓰지 않을 연결도 미리 맺어 둔다. 하나씩 받으면 그 연결에 막힌다.
+        new Thread(() -> answer(socket)).start();
+      } catch (IOException closed) {
+        // 시험이 끝나 서버를 닫았다.
+      }
+    }
+  }
+
+  private static void answer(java.net.Socket client) {
+      try (var socket = client) {
         String line = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)).readLine();
         byte[] body = body(line).getBytes(StandardCharsets.UTF_8);
         socket.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: "
             + body.length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
         socket.getOutputStream().write(body);
       } catch (IOException closed) {
-        // 시험이 끝나 서버를 닫았거나 브라우저가 먼저 끊었다.
+        // 브라우저가 먼저 끊었다.
       }
-    }
   }
 
   private static JSONObject go(HandsWeb web, String method, Object... pairs) throws Exception {
@@ -99,8 +109,10 @@ public class HandsWebTest {
       page = go(web, "click", "ref", ref(page, "셋째"));
       assertEquals("three", page.getString("title"));
       // when · then: 셋째 → 둘째 → 첫 화면
-      assertEquals("two", go(web, "back").getString("title"));
-      assertEquals("map", go(web, "back").getString("title"));
+      page = go(web, "back");
+      assertEquals(page.toString(), "two", page.getString("title"));
+      page = go(web, "back");
+      assertEquals(page.toString(), "map", page.getString("title"));
       // then: 더 갈 곳이 없으면 그대로
       assertEquals("map", go(web, "back").getString("title"));
       go(web, "close");

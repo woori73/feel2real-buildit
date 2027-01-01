@@ -52,7 +52,7 @@ import org.json.JSONObject;
 final class HandsWeb {
   static final int WIDTH = 824, HEIGHT = 1648, DPI = 320;
   static final String PREFIX = "web/";
-  private static final long LOAD_LIMIT_MS = 15_000, SETTLE_MS = 700, CHANGE_MS = 2_500, QUIET_MS = 6_000, IDLE_MS = 30 * 60_000;
+  private static final long LOAD_LIMIT_MS = 15_000, SETTLE_MS = 700, CHANGE_MS = 2_500, QUIET_MS = 6_000, ANSWER_MS = 10_000, IDLE_MS = 30 * 60_000;
 
   private final Context context;
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -165,13 +165,15 @@ final class HandsWeb {
    */
   private void settle(String before) throws Exception {
     Thread.sleep(SETTLE_MS);
-    long start = SystemClock.elapsedRealtime();
+    long start = SystemClock.elapsedRealtime(), left = start;
     String last = null;
     while (question() == null && SystemClock.elapsedRealtime() < limit) {
-      if (loading || leaving) {
+      String now = loading ? "" : mark();
+      // 떠났는데 아직 누르기 전 화면이면 사이트의 답을 더 기다린다. 주소만 바뀌는 사이트는 화면이 달라진 것으로 안다.
+      boolean away = leaving && (now.isEmpty() || now.equals(before)) && SystemClock.elapsedRealtime() - left < ANSWER_MS;
+      if (loading || away) {
         start = SystemClock.elapsedRealtime();
       } else {
-        String now = mark();
         long waited = SystemClock.elapsedRealtime() - start;
         if (HandsScript.settled(before, last, now, waited, CHANGE_MS, QUIET_MS)) break;
         last = now;
@@ -383,8 +385,12 @@ final class HandsWeb {
       if (!last.from().equals(before)) return last.from();
     }
     // goBack()은 사람이 누르지 않고 지나간 페이지를 건너뛰므로 한 칸을 정해 간다.
-    if (before != null) page.goBackOrForward(-1);
-    else drop(page);
+    if (before != null) {
+      leaving = true;
+      page.goBackOrForward(-1);
+    } else {
+      drop(page);
+    }
     return null;
   }
 
