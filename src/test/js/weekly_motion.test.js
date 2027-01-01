@@ -3,7 +3,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { marks, scene, beats, shifts, wave, html } = require("../../main/resources/static/js/weekly_motion.js");
-const issues = ["1-1", "1-2"].map((code) => JSON.parse(fs.readFileSync(path.join(__dirname, `../../main/resources/weekly/${code}.json`), "utf8")));
+const issues = ["1-1", "1-2", "1-3"].map((code) => JSON.parse(fs.readFileSync(path.join(__dirname, `../../main/resources/weekly/${code}.json`), "utf8")));
 
 test("문장 표시는 근거·살펴볼 말·묶음·고친 말로 바뀐다", () => {
   // given
@@ -68,6 +68,6 @@ test("모든 과목 인강의 모든 마디에 장면이 있다", () => {
   // when
   const out = lines.map((l) => scene(l.show) && html(scene(l.show)));
   // then
-  assert.equal(lines.length, 752 + 522);
+  assert.equal(lines.length, 752 + 522 + 531);
   out.forEach((h, i) => assert.ok(h && !/undefined|NaN|[*{}|$\\]/.test(h), lines[i].show));
 });
