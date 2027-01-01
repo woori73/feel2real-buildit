@@ -13,7 +13,7 @@
     /** 원장이 이 학생에게 켠 기능인지(목록에 없거나 정보가 없으면 켜짐). */
     featureOn(home, key) { return !(home && home.features && home.features[key] === false); },
     /** 화면 이름(모르면 홈). 아래 탭은 홈·더보기뿐이고 나머지는 더보기나 코디 권유로 연다. */
-    TABS: ['home', 'study', 'admissions', 'academy', 'letters', 'daylog', 'records', 'chief', 'more', 'order', 'mirror'],
+    TABS: ['home', 'study', 'admissions', 'academy', 'letters', 'daylog', 'records', 'chief', 'more', 'order', 'mirror', 'diagnosis'],
     gradeName(grade) { const g = Number(grade); return g >= 7 && g <= 12 ? (g < 10 ? '중' + (g - 6) : '고' + (g - 9)) : ''; },
     tabName(name) { return SC.TABS.includes(name) ? name : 'home'; },
 
@@ -890,6 +890,7 @@
     });
     if (tab === 'order') { MemberApp.seen(); MemberApp.loadOrders().catch(e => status(e.message)); }
     if (tab === 'mirror') StudentMirror.open();
+    if (tab === 'diagnosis') StudentDiagnosis.open();
     if (tab === 'letters') $('scLetterLog').scrollTop = $('scLetterLog').scrollHeight; // 가장 새 글부터 보이게
   }
 
@@ -2032,8 +2033,21 @@
       gradeName: SC.gradeName(home.grade),
       show: () => openView('mirror'),
       practice: SC.featureOn(home, 'STUDY') ? type => ask('SIMILAR_PRACTICE', type, null, null, []) : null,
+      onData: StudentDiagnosis.useMirror,
       onDue: due => { $('scNowMirror').textContent = due.length ? StudentMirror.dueText(due) : ''; setNow({ mirror: due.length > 0 }); }
     }).catch(() => { /* 다음에 열 때 다시 읽는다 */ });
+  }
+
+  /** 진학 진단: 고등학생에게만 카드를 권한다(중학생은 더보기에서 열 수 있다). 계산은 기기에서 한다. */
+  function loadDiagnosis() {
+    const on = SC.featureOn(home, 'ADMISSIONS'), gradeName = SC.gradeName(home.grade);
+    $('scTabDiagnosis').hidden = !on;
+    if (!on) return;
+    StudentDiagnosis.load({
+      owner: home.callName, gradeName, price: home.member ? 100 : 0, suggest: !/^중/.test(gradeName),
+      show: () => openView('diagnosis'),
+      practice: SC.featureOn(home, 'STUDY') ? type => ask('SIMILAR_PRACTICE', type, null, null, []) : null
+    });
   }
 
   async function loadRecords() {
@@ -2241,6 +2255,7 @@
     now.member = alone();
     if (home.member) MemberApp.loadOrders(order => setNow({ order })).catch(() => { /* 의뢰 칸을 열면 다시 읽는다 */ });
     if (!alone()) loadRecords();
+    loadDiagnosis();
     loadMirror();
     if (!alone()) showPush().then(autoPush).catch(() => {});
     if (SC.featureOn(home, 'ADMISSIONS')) loadNews();

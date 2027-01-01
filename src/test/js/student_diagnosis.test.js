@@ -1,0 +1,135 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const X = require('../../main/resources/static/js/student_diagnosis.js');
+const RULES = require('../../main/resources/static/js/student_diagnosis_rules.js');
+
+const g = (k, m, e, s, c, h) => ({ k, m, e, s, c, h });
+const ALL = { field: 'A', women: true, essay: true };
+const rule = (u, name, field) => RULES.schools.filter(s => s.u === u).flatMap(s => s.list).find(t => t[1] === name && (!field || t[2] === field))[3];
+
+test('규칙 파일: 모든 기준이 쓸 수 있는 모양이다', () => {
+  // given
+  const rows = RULES.schools.flatMap(s => s.list.map(t => [s.u, ...t]));
+  // when·then
+  assert.ok(new Set(RULES.schools.map(s => s.u)).size >= 30, '대학 30곳 이상');
+  rows.forEach(([u, type, name, field, r, page]) => {
+    const at = u + ' ' + name;
+    assert.ok(['교과', '종합', '논술'].includes(type) && ['A', 'H', 'S'].includes(field), at);
+    assert.match(r.from, /^[kmetsch]+$/, at);
+    assert.ok(!(r.from.includes('t') && /[sc]/.test(r.from)), at + ': 탐구를 두 번 세지 않는다');
+    assert.ok(r.n >= 1 && r.n <= r.from.length && !r.sum !== !r.each, at);
+    [...(r.must || '') + (r.one || '')].forEach(a => assert.ok(r.from.includes(a), at));
+    assert.ok(Number.isInteger(page) && page > 0, at + ': 원문 쪽');
+    assert.ok(X.meets(r, g(1, 1, 1, 1, 1, 1)), at + ': 모두 1등급이면 맞춘다');
+    assert.ok(!X.meets(r, g(9, 9, 9, 9, 9, 9)), at + ': 모두 9등급이면 못 맞춘다');
+  });
+});
+
+test('합·각 등급·탐구 좋은 쪽·한국사', () => {
+  // given 2개 영역 합 6, 3개 영역 각 3, 4개 영역 합 9 + 한국사 4
+  const kookmin = rule('국민대', '논술전형'), sogang = rule('서강대', '지역균형'), korea = rule('고려대', '학업우수전형');
+  // when·then
+  assert.ok(X.meets(kookmin, g(9, 9, 3, 5, 3, 9)), '통합과학 3을 탐구로 쓴다');
+  assert.ok(!X.meets(kookmin, g(9, 9, 4, 3, 3, 9)), '탐구는 한 과목만');
+  assert.ok(X.meets(sogang, g(3, 3, 3, 9, 9, 4)));
+  assert.ok(!X.meets(sogang, g(1, 1, 4, 9, 9, 4)));
+  assert.ok(X.meets(korea, g(2, 3, 2, 2, 5, 4)));
+  assert.ok(!X.meets(korea, g(2, 3, 2, 2, 5, 5)), '한국사 5등급');
+});
+
+test('꼭 넣을 과목과 영어를 빼는 연세대', () => {
+  // given
+  const liberal = rule('연세대', '추천형', 'H'), science = rule('연세대', '추천형', 'S'), essay = rule('연세대', '논술전형');
+  // when·then
+  assert.ok(X.meets(liberal, g(2, 5, 3, 2, 9, 4)));
+  assert.ok(!X.meets(liberal, g(4, 5, 3, 2, 2, 4)), '사회와 과학만으로는 안 된다');
+  assert.ok(!X.meets(liberal, g(2, 5, 4, 2, 9, 4)), '영어 4등급');
+  assert.ok(!X.meets(science, g(1, 5, 1, 1, 1, 1)), '수학이 들어가야 한다');
+  assert.ok(X.meets(essay, g(2, 2, 3, 2, 9, 4)));
+  assert.ok(!X.meets(essay, g(1, 5, 3, 1, 1, 4)));
+});
+
+test('등급을 올려 봐 주는 대학: 중앙대 인문 과학, 경기대 영어, 가천대 논술', () => {
+  // given
+  const human = rule('중앙대', '최저 있는 학종(Up)', 'H'), nature = rule('중앙대', '최저 있는 학종(Up)', 'S');
+  const kgu = rule('경기대', '교과성적우수자전형'), gachon = rule('가천대', '논술전형'), record = rule('가천대', '학생부우수자전형');
+  // when·then
+  assert.ok(X.meets(human, g(2, 3, 9, 9, 2, 4)) && !X.meets(nature, g(2, 3, 9, 9, 2, 4)));
+  assert.ok(X.meets(kgu, g(6, 9, 2, 9, 9, 6)) && !X.meets(kgu, g(5, 9, 3, 9, 9, 6)));
+  assert.ok(X.meets(gachon, g(4, 9, 3, 9, 9, 9)) && !X.meets(record, g(4, 9, 3, 9, 9, 9)));
+  assert.ok(!X.meets(gachon, g(9, 9, 4, 3, 9, 9)), '국어·수학을 쓰지 않으면 그대로');
+});
+
+test('건국대는 한국사도 한 영역으로 센다', () => {
+  assert.ok(X.meets(rule('건국대', 'KU논술'), g(3, 9, 4, 9, 9, 1)));
+  assert.ok(!X.meets(rule('건국대', 'KU논술'), g(3, 9, 4, 9, 9, 2)));
+});
+
+test('계열·여대·논술을 고르면 목록이 줄고, 계열마다 기준이 다른 전형은 하나로 묶인다', () => {
+  // given
+  const all = X.tracks(RULES, ALL);
+  // when
+  const science = X.tracks(RULES, { ...ALL, field: 'S' }), men = X.tracks(RULES, { ...ALL, women: false }), noEssay = X.tracks(RULES, { ...ALL, essay: false });
+  // then
+  assert.strictEqual(all.filter(t => t.school === '명지대' && t.name === '학교장추천전형').length, 1);
+  assert.strictEqual(all.length, new Set(all.map(t => t.key)).size);
+  assert.ok(science.every(t => t.rules.every(r => r.field !== 'H')) && science.length === all.length);
+  assert.ok(men.length < all.length && !men.some(t => /여대/.test(t.school)));
+  assert.ok(noEssay.length < all.length && !noEssay.some(t => t.type === '논술'));
+});
+
+test('등급을 올려서 전형이 줄어드는 일은 없다', () => {
+  // given
+  const tracks = X.tracks(RULES, ALL);
+  // when·then 1~7등급을 두 칸씩 모두
+  const v = [1, 3, 5, 7];
+  v.forEach(k => v.forEach(m => v.forEach(e => v.forEach(s => v.forEach(c => [2, 5].forEach(h => {
+    X.gains(tracks, g(k, m, e, s, c, h)).forEach(x => assert.ok(x.n >= 0));
+  }))))));
+});
+
+test('많이 느는 과목부터, 같으면 영어 먼저', () => {
+  // given
+  const tracks = X.tracks(RULES, ALL);
+  // when
+  const gains = X.gains(tracks, g(3, 4, 3, 3, 4, 3)), tip = X.advice(tracks, g(3, 4, 3, 3, 4, 3), 76);
+  // then
+  assert.ok(gains.every((x, i) => !i || gains[i - 1].n >= x.n));
+  assert.strictEqual(tip.s, 'e');
+  assert.match(tip.why, /영어는 80점만 넘으면 2등급이야\. 최근 평균 76점, 4점 남았어\./);
+});
+
+test('한 과목으로 늘지 않으면 두 과목을, 모두 맞추면 내신을 말한다', () => {
+  // given 2개 영역 합 6만 있는 목록
+  const one = [{ key: 'a', rules: [{ rule: { n: 2, sum: 6, from: 'kmet' } }] }];
+  // when
+  const both = X.advice(one, g(4, 4, 9, 9, 9, 9), null), far = X.advice(one, g(9, 8, 9, 9, 9, 9), null), done = X.advice(one, g(1, 1, 1, 1, 1, 1), null);
+  // then
+  assert.strictEqual(both.title, '국어와 수학을 같이 올리자');
+  assert.strictEqual(far.s, 'm');
+  assert.strictEqual(done.s, null);
+});
+
+test('내 거울: 영어 모의고사 등급만 쓰고, 가장 많이 틀린 유형으로 문제를 만든다', () => {
+  // given
+  const mirror = { goals: [{ subject: '영어', kind: 'NAESIN', recentGrade: null, recent: 95 }, { subject: '영어', kind: 'MOCK', recentGrade: 3, recent: 76 }],
+    repeats: [{ subject: '영어', tag: '관계사', wrong: 2 }, { subject: '영어', tag: '순서', wrong: 5 }, { subject: '과학', tag: '힘', wrong: 3 }] };
+  // when·then
+  assert.deepStrictEqual(X.english(mirror), { grade: 3, recent: 76 });
+  assert.strictEqual(X.english({ goals: [mirror.goals[0]] }), null);
+  assert.deepStrictEqual(X.practice(mirror, 'e'), { subject: '영어', tag: '순서' });
+  assert.deepStrictEqual(X.practice(mirror, 'c'), { subject: '과학', tag: '힘' });
+  assert.deepStrictEqual(X.practice(null, 'e'), { subject: '영어', tag: '빈칸 추론' });
+});
+
+test('저장한 값이 이상하면 처음부터, 기준은 사람이 읽는 말로', () => {
+  // given
+  const good = JSON.stringify({ g: g(3, 4, 3, 3, 4, 3), field: 'S', women: false, essay: true });
+  // when·then
+  assert.deepStrictEqual(X.saved(good), { g: g(3, 4, 3, 3, 4, 3), field: 'S', women: false, essay: true });
+  ['', 'x', '{}', JSON.stringify({ g: g(0, 4, 3, 3, 4, 3) })].forEach(v => assert.strictEqual(X.saved(v), null));
+  assert.strictEqual(X.ruleText(rule('고려대', '학업우수전형')), '4개 영역 합 9 · 한국사 4');
+  assert.strictEqual(X.ruleText(rule('연세대', '추천형', 'S')), '수학 포함 2개 영역 합 5(영어 빼고) · 영어 3 · 한국사 4');
+  assert.match(X.yearText('고1'), /2028학년도 기준으로 미리/);
+  assert.strictEqual(X.yearText('고2'), '');
+});

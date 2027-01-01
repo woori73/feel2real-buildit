@@ -82,7 +82,7 @@
     return json;
   }
 
-  /** o: {price(비슷한 문제 값, 없으면 0), gradeName, practice(유형 이름), onDue(유형들)} */
+  /** o: {price(비슷한 문제 값, 없으면 0), gradeName, practice(유형 이름), onDue(유형들), onData(읽은 내용)} */
   X.load = async function (o) {
     opts = o || opts;
     await take(await call(''));
@@ -90,6 +90,7 @@
 
   async function take(fresh) {
     data = fresh;
+    if (opts.onData) opts.onData(data);
     due = [];
     if (data.repeats.length) {
       try { await script('/vendor/ts-fsrs-6.0.1/fsrs.umd.js'); due = X.dueNow(data.repeats, X.today(), root.FSRS); } catch (e) { /* 다시 볼 날만 빠진다 */ }
