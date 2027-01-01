@@ -371,7 +371,7 @@ final class HandsWeb {
   }
 
   /**
-   * 한 쪽 뒤로. 웹뷰의 goBack·goBackOrForward는 사람이 누르지 않고 지나간 페이지 앞에서 움직이지 않는다(2026-12 안드로이드 15 확인).
+   * 한 쪽 뒤로. 웹뷰의 goBack·goBackOrForward는 사람이 누르지 않고 지나간 페이지 앞에서 움직이지 않는다(2027-01-01 안드로이드 15 확인).
    * 그래서 페이지의 history.back()으로 가고, 그래도 그대로면 앞 페이지 주소를 바로 연다.
    */
   private void back() throws Exception {
