@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <title>볼밴 차트 · 코디</title>
-  <!-- 볼린저밴드가 잘 보이는 전용 차트(원장 지시 2026-12-29). 보기만 하며 주문 기능은 없다. -->
+  <!-- 볼린저밴드가 잘 보이는 전용 차트(원장 지시 2026-12-29). 모의 매매는 기록만 하며 주문 기능은 없다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="/css/futures_chart.css?v=2">
+  <link rel="stylesheet" href="/css/futures_chart.css?v=3">
   <script defer src="/vendor/lightweight-charts-5.4.0/lightweight-charts.standalone.production.js"></script>
-  <script defer src="/js/futures_chart_math.js?v=2"></script>
-  <script defer src="/js/futures_chart.js?v=2"></script>
+  <script defer src="/js/futures_chart_math.js?v=3"></script>
+  <script defer src="/js/futures_chart.js?v=3"></script>
 </head>
 <body>
 <header><a href="/futures">‹ 선물 기록</a><h1>볼밴 차트</h1></header>
@@ -19,11 +19,18 @@
   <div id="fcBody" hidden>
     <p class="fc-now"><strong id="fcPrice"></strong><span id="fcGap"></span><small id="fcWhen"></small></p>
     <div id="fcSteps" class="fc-steps" role="group" aria-label="봉 길이"></div>
+    <div id="fcPair" class="fc-pair" hidden><div id="fcExpiry" class="fc-expiry" role="group" aria-label="옵션 만기"></div><p><b id="fcCall" class="is-up"></b> <b id="fcPut" class="is-down"></b></p></div>
     <div id="fcChart" class="fc-chart"></div>
-    <p class="fc-key"><i class="k-band"></i>윗선·아랫선 <i class="k-mid"></i>가운데선 <i class="k-dot"></i>밴드 밖으로 처음 나간 자리</p>
+    <div class="fc-hand" role="group" aria-label="모의 매매">
+      <p id="fcHeld" role="status">모의 매매를 불러오고 있어요.</p>
+      <button type="button" id="fcBuy" class="is-buy" disabled>매수</button><button type="button" id="fcSell" class="is-sell" disabled>매도</button><button type="button" id="fcClose" disabled>청산</button>
+    </div>
+    <p class="fc-key"><i class="k-band"></i>윗선·아랫선 <i class="k-mid"></i>가운데선 <i class="k-dot"></i>밴드 밖으로 처음 나간 자리 <i class="k-ride"></i>가격선이 윗선·아랫선과 함께 움직이기 시작한 자리</p>
     <p class="fc-key"><label><input type="checkbox" id="fcLines" checked> 가격선</label> <i class="k-5"></i>5 <i class="k-10"></i>10 <i class="k-30"></i>30개 봉 평균</p>
     <p class="fc-key"><label><input type="checkbox" id="fcTurns" checked> 다이버전스</label> <i class="k-turn"></i>가격과 RSI의 방향이 엇갈린 두 자리를 이은 선. 화살표는 그것을 알게 된 봉입니다.</p>
-    <p class="fc-key">아래 두 칸은 거래량과 RSI입니다. 거래량이 같은 시각 평소의 두 배를 넘으면 진하게 보입니다.</p>
+    <p class="fc-key" id="fcPairKey"><label><input type="checkbox" id="fcOptions" checked> 콜·풋</label> 선물 바로 아래 두 칸입니다. 지금 선물 가격에 가장 가까운 행사가이며, 가격이 움직이면 행사가도 바뀝니다.</p>
+    <p class="fc-key">맨 아래 두 칸은 거래량과 RSI입니다. 거래량이 같은 시각 평소의 두 배를 넘으면 진하게 보입니다.</p>
+    <section id="fcLog"><h2>모의 매매</h2><div id="fcTrades"></div><div id="fcRivals"></div><p class="fc-small">선물 1계약, 누른 순간의 실제 호가, 왕복 비용 3만원으로 계산합니다. 실제 주문은 나가지 않으며, 장이 끝날 때 남은 계약은 자동으로 정리합니다.</p></section>
     <section><h2>지금 모습</h2><div id="fcTell"></div></section>
     <section><h2>볼밴 읽는 법</h2>
       <p>가운데선은 최근 20개 봉의 평균 가격입니다. 윗선과 아랫선은 평소 움직이던 폭을 나타내고, 많이 움직일수록 넓어집니다.</p>

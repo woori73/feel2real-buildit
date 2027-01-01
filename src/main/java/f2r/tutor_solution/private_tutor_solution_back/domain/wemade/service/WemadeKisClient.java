@@ -411,8 +411,17 @@ public class WemadeKisClient {
 
     // Server-side research only. Restrict transport to two fixed read-only TRs.
     Optional<JsonNode> futuresMinutePage(String code, String date, String time) {
+        return minutePage("F", code, date, time);
+    }
+
+    /** 지수옵션 한 종목의 1분봉. 선물과 같은 조회에 시장 구분만 다르다. */
+    Optional<JsonNode> optionMinutePage(String code, String date, String time) {
+        return minutePage("O", code, date, time);
+    }
+
+    private Optional<JsonNode> minutePage(String market, String code, String date, String time) {
         return getJson("/uapi/domestic-futureoption/v1/quotations/inquire-time-fuopchartprice",
-                Map.of("FID_COND_MRKT_DIV_CODE", "F", "FID_INPUT_ISCD", code,
+                Map.of("FID_COND_MRKT_DIV_CODE", market, "FID_INPUT_ISCD", code,
                        "FID_HOUR_CLS_CODE", "60", "FID_PW_DATA_INCU_YN", "Y",
                        "FID_FAKE_TICK_INCU_YN", "N", "FID_INPUT_DATE_1", date,
                        "FID_INPUT_HOUR_1", time), "FHKIF03020200");

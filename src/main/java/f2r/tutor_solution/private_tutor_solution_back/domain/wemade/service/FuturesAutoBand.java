@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 class FuturesAutoBand {
     /** 장중에 직접 지켜볼 규칙. 값은 비공개 규칙 자료에서 읽는다. */
     static final List<String> RULES=List.of("band-follow","band-follow-open","band-follow-line","band-follow-long","band-follow-fresh",
-        "band-turn","band-both","band-swing");
+        "band-turn","band-both","band-swing","band-ride");
     private static final String FOLLOWING="보유 중 · 돌파";
     private static final ZoneId KST=ZoneId.of("Asia/Seoul");
     private static final Logger log=LoggerFactory.getLogger(FuturesAutoBand.class);

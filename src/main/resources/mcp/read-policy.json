@@ -775,6 +775,22 @@
     "reason": "지수선물 시세와 모의 기록. 개인정보·주문 없음, ADMIN 전용"
   },
   {
+    "path": "/api/admin/futures/pair",
+    "service": "wemade",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "차트에 함께 그리는 콜·풋 분봉. 개인정보·주문 없음, ADMIN 전용"
+  },
+  {
+    "path": "/api/admin/futures/hand",
+    "service": "wemade",
+    "roles": [
+      "ADMIN"
+    ],
+    "reason": "원장이 직접 누른 모의 매매 기록. 개인정보·주문 없음, ADMIN 전용"
+  },
+  {
     "path": "/api/admin/futures/options",
     "service": "wemade",
     "roles": [

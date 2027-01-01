@@ -28,13 +28,14 @@ final class FuturesPaper {
      * lines에 봉 개수를 짧은 것부터 적으면 그 평균 가격선들이 뚫은 방향으로 차례대로 늘어섰을 때만 들어간다. 첫 값이 1이면 봉 종가 자체라, 종가가 그 선을 넘어선 쪽만 본다.
      * fresh가 참이면 신호 봉의 종가가 그 봉 앞까지의 오늘 고가(아래로 뚫을 때는 저가)까지 넘었을 때만 들어간다.
      * wideStep을 적으면 그 분봉의 큰 밴드에서 지금 값이 놓인 자리(뚫은 쪽 끝이 1, 반대쪽 끝이 -1)가 wide 이하일 때, 곧 큰 밴드의 반대쪽에서 돌아서는 돌파만 들어간다.
+     * ride를 적으면 돌파 대신, 가격선(lines)이 늘어선 채 모두 그쪽으로 움직이고 그쪽 밴드 선도 함께 움직이며 종가가 밴드 폭의 ride만큼 그쪽 선에 다가선 첫 봉을 신호로 본다.
      * mode가 BOTH이면 밴드에 닿고 안에서 끝난 봉 뒤에 안쪽으로 들어가 반대 끝에서 뒤집고, 밴드 밖에서 끝나면 뚫은 쪽으로 돌려 평균선까지 따라간다.
      * mode가 FADE이면 앞 봉의 밴드 선에 닿는 순간 그 값에 안쪽으로 들어가 반대 선에서 뒤집고, 봉이 밴드 밖에서 끝나면 나온다.
      * GAPWAIT이면 개장 range분이 전일 종가 쪽으로 움직인 날에만 다음 봉 시가에 그쪽으로 들어간다.
      * side는 1이면 그 방향으로, -1이면 반대로 들어간다. 손절은 포인트(stop) 또는 시가 대비 비율(stopRate)이며 0이면 없다.
      */
     record Rule(String id,String name,LocalDate from,String type,int range,int step,boolean accelerating,int delay,
-                LocalTime at,int lookback,int side,double rise,double target,double stop,double stopRate,int hold,double lean,double turn,String days,boolean guide,boolean openSide,boolean fresh,List<Integer> lines,String mode,int wideStep,double wide,String json) {
+                LocalTime at,int lookback,int side,double rise,double target,double stop,double stopRate,int hold,double lean,double turn,String days,boolean guide,boolean openSide,boolean fresh,List<Integer> lines,String mode,int wideStep,double wide,double ride,String json) {
         boolean swing(){return !mode.isEmpty();}
         /** 규칙이 보는 날인지. EXPIRY는 옵션 만기날, EVE는 만기 전날, 비었으면 매일. */
         boolean on(LocalDate day) {
@@ -67,13 +68,13 @@ final class FuturesPaper {
                 clock?LocalTime.parse(r.path("at").asString("")):null,r.path("lookback").asInt(0),r.path("side").asInt(0),
                 r.path("rise").asDouble(0),r.path("target").asDouble(0),r.path("stop").asDouble(0),r.path("stopRate").asDouble(0),r.path("hold").asInt(0),
                 r.path("lean").asDouble(0),r.path("turn").asDouble(0),r.path("days").asString(""),r.path("guide").asBoolean(false),r.path("openSide").asBoolean(false),r.path("fresh").asBoolean(false),lines(r.path("lines")),
-                r.path("mode").asString(""),r.path("wideStep").asInt(0),r.path("wide").asDouble(0),r.toString());
+                r.path("mode").asString(""),r.path("wideStep").asInt(0),r.path("wide").asDouble(0),r.path("ride").asDouble(0),r.toString());
             if(!rule.id().matches("[a-z0-9-]{1,40}")||!ids.add(rule.id())||rule.name().isBlank()||rule.name().length()>80
                 ||!java.util.Set.of("","EXPIRY","EVE").contains(rule.days())||Math.abs(rule.side())!=1||rule.hold()<1||rule.delay()<0||rule.stop()<0||rule.stopRate()<0
                 ||rule.target()<0||rule.range()<0||!java.util.Set.of("","BOTH","FADE").contains(rule.mode())||rule.wideStep()<0
                 ||rule.swing()&&(!"BOLL".equals(type)||rule.side()!=1||rule.delay()!=0)||("GAPWAIT".equals(type)?rule.range()<2:"GAP".equals(type)?rule.range()<2||rule.rise()<=0
                     :clock?rule.lookback()<1||"WINDOW".equals(type)&&rule.range()<1:"BAND".equals(type)?rule.range()<1||rule.rise()<=0||rule.turn()<0
-                    :"BOLL".equals(type)?rule.step()<1||rule.lookback()<2||rule.lean()<=0||rule.stop()<=0||rule.rise()<0||!ordered(rule.lines())
+                    :"BOLL".equals(type)?rule.step()<1||rule.lookback()<2||rule.lean()<=0||rule.stop()<=0||rule.rise()<0||!ordered(rule.lines())||rule.ride()<0||rule.ride()>0&&(rule.swing()||rule.lines().size()<2)
                     :"LEAN".equals(type)?rule.lookback()<1||rule.lean()<=0||rule.lean()>1:!"BREAKOUT".equals(type)||rule.range()<1||rule.step()<1))
                 throw new IllegalArgumentException("규칙 값이 잘못됨: "+rule.id());
             out.add(rule);
@@ -123,11 +124,23 @@ final class FuturesPaper {
         /** i번째 봉에서 밴드 밖으로 처음 나갔고 들어가도 되는 자리면 뚫은 방향, 아니면 0. */
         int signal(int i) {
             if(i<Math.max(base,rule.lookback()))return 0;
+            if(rule.ride()>0){int r=riding(i);return r==riding(i-1)?0:r;}
             double now=close.get(i), before=close.get(i-1);
             int s=now>mid[i]+half[i]&&before<=mid[i-1]+half[i-1]?1:now<mid[i]-half[i]&&before>=mid[i-1]-half[i-1]?-1:0;
             return s==0||rule.guide()&&!agrees(rule,guide,s,now)||rule.openSide()&&s*(now-today.getFirst().open())<=1e-9
                 ||rule.fresh()&&!fresh(i,s)||!lined(i,s)||rule.wideStep()>0&&!turned(i,s)?0:s;
         }
+        /** i번째 봉에서 가격선들과 한쪽 밴드 선이 함께 움직이면 그쪽(1 위, -1 아래), 아니면 0. 두 봉 전과 견준다. */
+        private int riding(int i) {
+            if(i<Math.max(rule.lookback(),rule.lines().getLast())+1)return 0;
+            for(int s:new int[]{1,-1}) {
+                boolean edge=s>0?top(i)>top(i-2):bottom(i)<bottom(i-2);
+                if(edge&&s*(close.get(i)-mid[i])>=rule.ride()*half[i]&&half[i]>0&&lined(i,s)
+                    &&rule.lines().stream().allMatch(n->s*(average(i,n)-average(i-2,n))>1e-9))return s;
+            }
+            return 0;
+        }
+        private double average(int i,int n){return close.subList(i-n+1,i+1).stream().mapToDouble(Double::doubleValue).average().orElseThrow();}
         /** 큰 밴드에서 지금 값의 자리. 끝난 큰 봉들 뒤에 지금 값을 진행 중인 봉의 종가로 이어 본다. */
         private boolean turned(int i,int s) {
             int spent=(i-base+1)*rule.step(), n=rule.lookback()-1;
@@ -170,7 +183,7 @@ final class FuturesPaper {
             double before=Double.NaN;
             for(int n:rule.lines()) {
                 if(i<n-1)return false;
-                double line=close.subList(i-n+1,i+1).stream().mapToDouble(Double::doubleValue).average().orElseThrow();
+                double line=average(i,n);
                 if(s*(before-line)<=1e-9)return false;
                 before=line;
             }

@@ -83,6 +83,26 @@
     return out;
   }
 
+  /**
+   * 가격선 셋이 늘어선 채 모두 한쪽으로 움직이고, 그쪽 밴드 선도 함께 움직이며, 종가가 그쪽 선 가까이 있으면 1(위)·-1(아래), 아니면 0. 두 봉 전과 견준다.
+   * near는 밴드 폭의 얼마만큼 그쪽 선에 다가서야 하는지이며 서버가 준다. 없으면 찾지 않는다.
+   */
+  function riding(list, i, near) {
+    const c = list[i], b = list[i - 2];
+    if (!near || !b || b.up === undefined || b.line30 === undefined) return 0;
+    const half = c.up - c.mid, s = lined(c);
+    if (!s || !(half > 0) || s * (c.close - c.mid) < near * half) return 0;
+    if (s > 0 ? c.up <= b.up : c.down >= b.down) return 0;
+    return LINES.every(n => s * (c['line' + n] - b['line' + n]) > 1e-9) ? s : 0;
+  }
+  /** 함께 움직이기 시작한 봉들. 끝난 봉만 본다. */
+  function rides(list, near) {
+    const out = [];
+    let before = 0;
+    list.forEach((c, i) => { if (!c.done) return; const s = riding(list, i, near); if (s && s !== before) out.push({ at: i, side: s }); before = s; });
+    return out;
+  }
+
   /** 마지막 봉의 상태. side 1 위, -1 아래, 0 가운데. */
   function state(list) {
     const c = list[list.length - 1];
@@ -102,7 +122,7 @@
   }
 
   /** 지금 모습을 쉬운 말로. 사고팔라는 말은 하지 않는다. all: {step: list}, open: 오늘 시가. */
-  function explain(all, open) {
+  function explain(all, open, near) {
     const steps = Object.keys(all).map(Number).sort((a, b) => a - b), s = steps.map(k => state(all[k]));
     const up = s.filter(x => x.side > 0).length, down = s.filter(x => x.side < 0).length, out = [];
     out.push(up === s.length ? '모든 봉이 가운데선 위에 있습니다.' : down === s.length ? '모든 봉이 가운데선 아래에 있습니다.'
@@ -112,7 +132,9 @@
     else if (w !== null && w <= 0.3) out.push('5분봉 밴드가 요즘보다 좁습니다. 좁아진 뒤에는 한쪽으로 크게 움직이는 일이 있습니다.');
     else if (w !== null && w >= 0.7) out.push('5분봉 밴드가 요즘보다 넓습니다. 이미 크게 움직인 뒤입니다.');
     const s5 = c ? lined(c) : 0, full = [...five].reverse().find(x => x.done);
-    if (s5) out.push(`5분봉 가격선 세 개가 모두 ${s5 > 0 ? '위' : '아래'}쪽으로 늘어서 있습니다.`);
+    const r5 = five.length > 2 ? riding(five, five.length - 1, near) : 0;
+    if (r5) out.push(`5분봉 가격선들이 ${r5 > 0 ? '윗선과 함께 올라가고' : '아랫선과 함께 내려가고'} 있습니다.` + (c.done ? '' : ' 봉이 아직 끝나지 않았습니다.'));
+    else if (s5) out.push(`5분봉 가격선 세 개가 모두 ${s5 > 0 ? '위' : '아래'}쪽으로 늘어서 있습니다.`);
     else if (c && c.line30 !== undefined) out.push('5분봉 가격선이 서로 섞여 뚜렷한 방향이 없습니다.');
     if (full && full.times) out.push(`방금 끝난 5분봉 거래량은 같은 시각 평소의 ${full.times.toFixed(1)}배입니다.` + (full.times >= BURST ? ' 거래가 크게 터졌습니다. 흐름이 세지거나 바뀌는 자리일 수 있습니다.' : ''));
     if (c && c.rsi !== undefined && (c.rsi >= 70 || c.rsi <= 30)) out.push(`RSI가 ${Math.round(c.rsi)}입니다. 최근 ${c.rsi >= 70 ? '오른' : '내린'} 힘이 한쪽으로 많이 쏠렸습니다.`);
@@ -126,6 +148,6 @@
     return out;
   }
 
-  const api = { LINES, BURST, candles, bands, extras, lined, breaks, divergences, state, width, explain };
+  const api = { LINES, BURST, candles, bands, extras, lined, riding, rides, breaks, divergences, state, width, explain };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FuturesChartMath = api;
 })(typeof window === 'undefined' ? globalThis : window);

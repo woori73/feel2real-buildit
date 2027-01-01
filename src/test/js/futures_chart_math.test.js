@@ -99,3 +99,28 @@ test('설명은 방금 나온 10분봉 다이버전스를 알린다', () => {
   // then
   assert.match(text, /10분봉에 하락 다이버전스/);
 });
+
+test('가격선 셋과 윗선이 함께 올라가기 시작한 봉만 표시하고, 뒤집으면 아래로 표시한다', () => {
+  // given 오래 잔잔하다가 이어서 오른다
+  const bars = flat(60), up = Array.from({ length: 15 }, (_, i) => { const c = 100.2 + i * 0.3; return [60 + i, c, c, c, c]; });
+  const turn = b => b.map(([m, o, h, l, c]) => [m, 200 - o, 200 - l, 200 - h, 200 - c]);
+  const make = b => M.extras(M.bands(M.candles([{ bars: b }], 1, true)));
+  // when
+  const rising = M.rides(make([...bars, ...up]), 0.6).filter(x => x.at >= 60), falling = M.rides(make(turn([...bars, ...up])), 0.6).filter(x => x.at >= 60);
+  // then
+  assert.deepEqual(rising.map(x => x.side), [1]);
+  assert.deepEqual(falling.map(x => x.side), [-1]);
+  assert.ok(rising[0].at < 66);
+});
+
+test('설명은 함께 움직이는 상태를 말하고, 앞선 봉이 모자라면 표시하지 않는다', () => {
+  // given
+  const bars = [...flat(60), ...Array.from({ length: 10 }, (_, i) => { const c = 100.2 + i * 0.3; return [60 + i, c, c, c, c]; })];
+  const list = M.extras(M.bands(M.candles([{ bars }], 1, true)));
+  // when
+  const text = M.explain({ 5: list }, 0, 0.6).join(' ');
+  // then
+  assert.match(text, /윗선과 함께 올라가고/);
+  assert.equal(M.riding(list, 1, 0.6), 0);
+  assert.equal(M.rides(list).length, 0);
+});
