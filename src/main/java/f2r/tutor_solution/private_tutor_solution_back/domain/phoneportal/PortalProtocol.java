@@ -86,7 +86,7 @@ public final class PortalProtocol {
   /** 읽기만 하는 명령인가(다시 보내도 휴대폰 화면이 바뀌지 않는다). 연결이 바뀌는 순간 끊긴 명령은 이것만 다시 보낸다. */
   static boolean readOnly(Command command) {
     return switch (command.method()) {
-      case "state", "screenshot", "codi/a11y", "packages" -> true;
+      case "state", "screenshot", "codi/a11y", "packages", "take/frame", "web/frame", "web/read", "web/screenshot" -> true;
       default -> false;
     };
   }
@@ -156,6 +156,37 @@ public final class PortalProtocol {
 
   static Command packages() {
     return new Command("packages", Map.of());
+  }
+
+  /** 코디 손의 전용 웹 화면(코디 앱 0.4.81+)에 보내는 명령: open·read·click·type·back·screenshot·close와 이어받기의 frame·tap·swipe·text·choose. */
+  public static Command web(String action, Map<String, Object> params) {
+    return new Command("web/" + action, params);
+  }
+
+  /** 화면 이어받기(코디 앱 0.4.81+): 지금 화면 한 장. 꺼져 있으면 사진 없이 상태만 온다. */
+  static Command takeFrame() {
+    return new Command("take/frame", Map.of());
+  }
+
+  /** 꺼진 화면을 켠다. 휴대폰 잠금은 풀지 않는다. */
+  static Command takeWake() {
+    return new Command("take/wake", Map.of());
+  }
+
+  /** 주인이 직접 친 글. 서버에 남기지 않는다. */
+  static Command takeText(String text) {
+    return new Command("take/text", Map.of("base64_text", base64(text)));
+  }
+
+  /** 주인이 이어받기로 낸 동작 표지: 앱이 「사람이 만짐」으로 적어, 일하던 비서가 손을 뗀다. */
+  static Command byPerson(Command command) {
+    var params = new LinkedHashMap<>(command.params());
+    params.put("human", true);
+    return new Command(command.method(), params);
+  }
+
+  static String base64(String text) {
+    return Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
   }
 
   private static Map<String, Object> ordered(Object... pairs) {

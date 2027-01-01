@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><title>내 폰 연결 · F2R 코디</title>
   <link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/css/codi_setup.css"><link rel="stylesheet" href="/css/codi_ui.css?v=3">
-  <link rel="stylesheet" href="/css/codi_phone.css?v=3-a11y">
+  <link rel="stylesheet" href="/css/codi_phone.css?v=4-take">
   <script defer src="/js/codi_phone_setup.js?v=5-guide"></script>
   <script defer src="/js/codi_phone.js?v=9-hands"></script>
   <script defer src="/js/codi_helper_update.js?v=1"></script>
@@ -30,6 +30,7 @@
       <p id="a11yHow" class="note">접근성 화면이 열리면 「설치된 앱 → 코디 도우미」를 「사용 중」으로 켜고 돌아와 주세요.</p>
     </div>
     <label class="switch"><input type="checkbox" id="enabledSwitch"> 코디가 내 휴대폰을 쓸 수 있게 하기</label>
+    <p><a id="takeOver" class="primary" href="/codi/phone/take" th:if="${canTake}">화면 이어받기</a></p>
     <div class="actions">
       <button type="button" id="reconnect">다시 연결하기</button>
       <button type="button" id="disconnect" class="danger">연결 끊기</button>

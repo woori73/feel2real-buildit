@@ -123,7 +123,8 @@ public class McpGateway {
    * 코디 자신의 대화에는 같은 일을 하는 phone_task 등이 있다.
    */
   static final Set<String> CONDUCTOR_TOOLS = Set.of(CodiAgentMcp.EXT_PHONE_TASK, CodiAgentMcp.EXT_PHONE_SCREEN, CodiAgentMcp.EXT_ASK,
-      CodiAgentMcp.EXT_PHONE_CONTINUE, CodiAgentMcp.EXT_PHONE_STEP, CodiPhoneLearn.NAME, McpPcTool.NAME);
+      CodiAgentMcp.EXT_PHONE_CONTINUE, CodiAgentMcp.EXT_PHONE_STEP, CodiPhoneLearn.NAME,
+      f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.PhoneWeb.NAME, McpPcTool.NAME);
   /** 외부 커넥터에만 있는 도구(코디 대화 턴 목록에서 뺀다). */
   static final Set<String> EXTERNAL_ONLY = java.util.stream.Stream.of(TRAINING_TOOLS, CONDUCTOR_TOOLS, Set.of("wemade_news_draft"))
       .flatMap(Set::stream)
@@ -769,6 +770,11 @@ public class McpGateway {
     var learn = new LinkedHashMap<>(tool(CodiPhoneLearn.NAME, CodiPhoneLearn.DESCRIPTION, CodiPhoneLearn.schema(), List.of("action")));
     learn.put("annotations", Map.of("readOnlyHint", false, "destructiveHint", false, "idempotentHint", false, "openWorldHint", false));
     out.add(learn);
+    var web = new LinkedHashMap<>(tool(f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.PhoneWeb.NAME,
+        f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.PhoneWeb.DESCRIPTION,
+        f2r.tutor_solution.private_tutor_solution_back.domain.phonebrowser.PhoneWeb.schema(), List.of("action")));
+    web.put("annotations", Map.of("readOnlyHint", false, "destructiveHint", false, "idempotentHint", false, "openWorldHint", true));
+    out.add(web);
     out.add(tool(CodiAgentMcp.EXT_PHONE_CONTINUE,
         "codi_phone_task가 실제 결제·중요한 로그인 앞에서 멈춘 작업(pending)을 이어 갑니다. 사용자가 이 대화에서 그 summary를 보고 분명히 동의한 뒤에만 부릅니다.",
         Map.of("pending", string()), List.of("pending")));

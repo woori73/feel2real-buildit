@@ -1190,6 +1190,33 @@
    ]
   },
   {
+   "id": "codi-phone-take",
+   "path": "/codi/phone/take",
+   "name": "화면 이어받기",
+   "purpose": "다른 기기에서 내 휴대폰 화면이나 AI가 쓰는 전용 웹 화면을 보며 로그인 같은 단계를 직접 누르고 씁니다.",
+   "actions": [
+    "휴대폰 화면 보기",
+    "직접 누르기와 글 넣기",
+    "AI 웹 화면에서 로그인하기"
+   ],
+   "roles": [
+    "ADMIN",
+    "TUTOR"
+   ],
+   "group": "settings",
+   "keywords": [
+    "화면 이어받기",
+    "원격",
+    "휴대폰 화면",
+    "로그인"
+   ],
+   "related": [],
+   "steps": [
+    "「내 폰 연결」(/codi/phone)을 엽니다.",
+    "「화면 이어받기」를 누릅니다."
+   ]
+  },
+  {
     "id": "teacher-ads",
     "path": "/teacher/ads",
     "name": "광고 영상 만들기",

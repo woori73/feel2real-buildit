@@ -13,6 +13,14 @@ class BrowserToolsTest {
   final BrowserTools tools = new BrowserTools(links);
 
   @Test
+  void givenButtonNames_whenPhoneWebDecides_thenMoneyDeleteAndLoginStayWithPersonAndSubmitDoesNot() {
+    for (String name : List.of("결제 신청", "로그인", "삭제", "3,000원 신청", "정말 결제하시겠습니까? → 확인", "주문하기"))
+      assertThat(PhoneWeb.personOnly("웹 페이지에서 「" + name + "」 누르기")).as(name).isTrue();
+    for (String name : List.of("신청하기", "보내기", "제출", "등록", "지원하기"))
+      assertThat(PhoneWeb.personOnly("웹 페이지에서 「" + name + "」 누르기")).as(name).isFalse();
+  }
+
+  @Test
   void givenNoAppConnected_whenModelReads_thenBrowserNotConnectedResultNotException() {
     // given: 옛 앱(브라우저 없음)
 

@@ -55,9 +55,10 @@ jobs:
           arch: x86_64
           target: google_apis
           script: |
-            cd mobile/codi/android && ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=kr.co.feel2real.codi.CodiWidgetRenderTest,kr.co.feel2real.codi.CodiShareTest
+            cd mobile/codi/android && ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=kr.co.feel2real.codi.CodiWidgetRenderTest,kr.co.feel2real.codi.CodiShareTest,kr.co.feel2real.codi.HandsWebTest
             bash mobile/codi/android/check-update.sh "$RUNNER_TEMP/codi-79.apk" "$RUNNER_TEMP/codi-80.apk" "$GITHUB_WORKSPACE/update-check"
             adb pull /data/local/tmp/codi-widget.png "$GITHUB_WORKSPACE/codi-widget.png" || true
+            adb pull /sdcard/Android/data/kr.co.feel2real.codi/files/hands-web.jpg "$GITHUB_WORKSPACE/hands-web.jpg" || true
             adb shell dumpsys appwidget | grep -A2 CodiWidgetProvider || true
       - uses: actions/upload-artifact@v4
         if: always()
@@ -65,6 +66,7 @@ jobs:
           name: codi-widget-render
           path: |
             codi-widget.png
+            hands-web.jpg
             update-check/*.png
             update-check/*.txt
             update-check/*.log
