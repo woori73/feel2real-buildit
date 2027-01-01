@@ -24,6 +24,7 @@ import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
+import android.webkit.WebBackForwardList;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -64,6 +65,10 @@ final class HandsWeb {
   private FrameLayout pages;
   /** 맨 위 것이 지금 화면이다(사이트가 띄운 새 창 포함). */
   private final ArrayDeque<WebView> stack = new ArrayDeque<>();
+  /** 비서가 눌러서 옮겨 간 길(어느 창에서 어디 → 어디). 웹뷰는 사람이 누르지 않은 이동을 기록에 남기지 않고 덮어쓸 때가 있다. */
+  private record Hop(WebView page, String from, String to) {}
+
+  private final ArrayDeque<Hop> trail = new ArrayDeque<>();
   private Image latest;
   private volatile boolean loading;
   /** 링크를 눌러 새 주소로 떠났지만 아직 답이 오지 않았다. */
@@ -103,7 +108,8 @@ final class HandsWeb {
         case "back":
           ready();
           String from = mark();
-          onMain(() -> { goBack(); return null; });
+          String jump = onMain(this::goBack);
+          if (jump != null) eval("location.replace(" + BrowserScript.quote(jump) + ");'ok'");
           settle(from);
           return read();
         case "screenshot":
@@ -207,15 +213,21 @@ final class HandsWeb {
   private Object click(String ref) throws Exception {
     if (HandsScript.YES.equals(ref) || HandsScript.NO.equals(ref)) {
       if (question() == null) throw new IllegalStateException("unknown_ref");
+      Hop from = here();
       onMain(() -> { answer(HandsScript.YES.equals(ref)); return null; });
       settle(null);
+      went(from);
       return read();
     }
-    return pageCall(BrowserScript.call("click", ref), true);
+    Hop from = here();
+    Object page = pageCall(BrowserScript.call("click", ref), true);
+    went(from);
+    return page;
   }
 
   /** 글을 넣고 정말 들어갔는지 본다. 누르면 다른 검색 화면이 열리는 칸이면 눌러서 나온 진짜 칸에 넣는다. enter면 그 칸에서 검색을 실행한다. */
   private Object type(String ref, String text, boolean enter) throws Exception {
+    Hop from = here();
     Object typed = pageCall(BrowserScript.call("type", ref, text), true);
     if (question() != null || (text.isEmpty() && !enter)) return typed;
     boolean in = ok(BrowserScript.call("landed", ref, text));
@@ -232,6 +244,7 @@ final class HandsWeb {
       entered = ok(BrowserScript.call("enter"));
       settle(before);
     }
+    went(from);
     JSONObject page = read();
     if (!in) page.put("notice", "이 칸에 글이 들어가지 않았어요. 화면을 다시 읽고 글을 넣을 칸을 골라 주세요.");
     if (entered) page.put("entered", true);
@@ -358,12 +371,36 @@ final class HandsWeb {
     loading = false;
   }
 
-  private void goBack() {
+  /** 한 쪽 뒤로. 웹뷰 기록에 그 페이지가 없으면 직접 열 주소를 돌려준다. */
+  private String goBack() {
     answer(false);
     WebView page = stack.peek();
-    // goBack()은 「사람이 누르지 않고 지나간 페이지」를 건너뛴다. 비서가 누른 페이지가 모두 그렇게 여겨져 한 칸씩 직접 간다.
-    if (page.canGoBackOrForward(-1)) page.goBackOrForward(-1);
+    WebBackForwardList kept = page.copyBackForwardList();
+    String before = kept.getCurrentIndex() > 0 ? kept.getItemAtIndex(kept.getCurrentIndex() - 1).getUrl() : null;
+    Hop last = trail.peek();
+    if (last != null && last.page() == page && last.to().equals(page.getUrl())) {
+      trail.pop();
+      if (!last.from().equals(before)) return last.from();
+    }
+    // goBack()은 사람이 누르지 않고 지나간 페이지를 건너뛰므로 한 칸을 정해 간다.
+    if (before != null) page.goBackOrForward(-1);
     else drop(page);
+    return null;
+  }
+
+  private Hop here() throws Exception {
+    return onMain(() -> new Hop(stack.peek(), String.valueOf(stack.peek().getUrl()), ""));
+  }
+
+  /** 비서가 누른 뒤 같은 창의 주소가 바뀌었으면 길에 남긴다. */
+  private void went(Hop from) throws Exception {
+    onMain(() -> {
+      WebView page = stack.peek();
+      String now = page == null ? null : page.getUrl();
+      if (page == from.page() && now != null && !now.equals(from.from()) && BrowserScript.webUrl(from.from())) trail.push(new Hop(page, from.from(), now));
+      while (trail.size() > 50) trail.removeLast();
+      return null;
+    });
   }
 
   private void answer(boolean yes) {
@@ -399,6 +436,7 @@ final class HandsWeb {
     pages = null;
     frames = null;
     loading = false;
+    trail.clear();
   }
 
   private String image(int quality) throws Exception {
