@@ -126,10 +126,61 @@ test('저장한 값이 이상하면 처음부터, 기준은 사람이 읽는 말
   // given
   const good = JSON.stringify({ g: g(3, 4, 3, 3, 4, 3), field: 'S', women: false, essay: true });
   // when·then
-  assert.deepStrictEqual(X.saved(good), { g: g(3, 4, 3, 3, 4, 3), field: 'S', women: false, essay: true });
+  assert.deepStrictEqual(X.saved(good), { g: g(3, 4, 3, 3, 4, 3), n: null, field: 'S', women: false, essay: true });
   ['', 'x', '{}', JSON.stringify({ g: g(0, 4, 3, 3, 4, 3) })].forEach(v => assert.strictEqual(X.saved(v), null));
   assert.strictEqual(X.ruleText(rule('고려대', '학업우수전형')), '4개 영역 합 9 · 한국사 4');
   assert.strictEqual(X.ruleText(rule('연세대', '추천형', 'S')), '수학 포함 2개 영역 합 5(영어 빼고) · 영어 3 · 한국사 4');
   assert.match(X.yearText('고1'), /2028학년도 기준으로 미리/);
   assert.strictEqual(X.yearText('고2'), '');
+});
+
+const avg = (k, m, e, s, c) => ({ k, m, e, s, c });
+
+test('내신 점수표: 실제 교과전형과 짝이 맞고, 등급이 나쁠수록 점수가 오르지 않는다', () => {
+  // given
+  const keys = X.tracks(RULES, ALL).filter(t => t.type === '교과').map(t => t.school + '|' + t.name);
+  // when·then
+  assert.strictEqual(Object.keys(RULES.naesin).length, 19);
+  Object.entries(RULES.naesin).forEach(([key, r]) => {
+    assert.ok(keys.includes(key), key);
+    assert.ok(Number.isInteger(r.p), key + ': 원문 쪽');
+    ['H', 'S'].forEach(f => assert.ok(typeof r.use[f] === 'string' || Object.values(r.use[f]).reduce((a, b) => a + b) === 100, key));
+    assert.strictEqual(X.naesinPoint(r, 1), 100, key);
+    for (let v = 1; v < 5; v += 0.1) assert.ok(X.naesinPoint(r, v) >= X.naesinPoint(r, v + 0.1) - 1e-9, key + ' ' + v);
+  });
+});
+
+test('내신 점수: 등급 사이는 잇고, 계열마다 쓰는 과목과 비율이 다르다', () => {
+  // given 국민대(인문은 사회, 자연은 과학), 인천대(교과별 비율), 한양대(점수표 없음)
+  const find = u => X.tracks(RULES, ALL).find(t => t.school === u && t.type === '교과'), n = avg(2, 3, 2, 1, 4);
+  // when·then
+  assert.strictEqual(X.naesinPoint(RULES.naesin['국민대|교과우수자(학교장추천)'], 2.5), 93.5);
+  assert.strictEqual(X.naesinScore(RULES, find('국민대'), n, 'H'), (97 + 90 + 97 + 100) / 4);
+  assert.strictEqual(X.naesinScore(RULES, find('국민대'), n, 'S'), (97 + 90 + 97 + 70) / 4);
+  assert.strictEqual(X.naesinScore(RULES, find('국민대'), n, 'A'), 96, '계열을 정하지 않으면 높은 쪽');
+  assert.ok(Math.abs(X.naesinScore(RULES, find('인천대'), n, 'H') - (338 * 30 + 317 * 20 + 338 * 30 + 350 * 20) / 350) < 1e-9);
+  assert.strictEqual(X.naesinScore(RULES, find('한양대'), n, 'H'), null);
+  assert.strictEqual(X.naesinScore(RULES, find('국민대'), null, 'H'), null);
+});
+
+test('내신 순서: 높은 점수부터, 점수표 없는 곳은 이름만, 종합·논술은 넣지 않는다', () => {
+  // given
+  const tracks = X.tracks(RULES, ALL);
+  // when
+  const { rows, unknown } = X.byNaesin(RULES, tracks, avg(3, 3, 3, 3, 3), 'A');
+  // then
+  assert.strictEqual(rows.length + unknown.length, tracks.filter(t => t.type === '교과').length);
+  assert.ok(rows.every((v, i) => !i || rows[i - 1].score >= v.score) && rows.every(v => v.track.type === '교과'));
+  assert.ok(unknown.includes('한양대') && !unknown.includes('국민대'));
+});
+
+test('내신 넣기: 모두 비우면 없음, 하나라도 빠지거나 1~5가 아니면 다시', () => {
+  // given·when·then
+  assert.strictEqual(X.naesin({}), null);
+  assert.deepStrictEqual(X.naesin({ k: '2.3', m: ' 3 ', e: '1,5', s: 2, c: '5' }), avg(2.3, 3, 1.5, 2, 5));
+  [{ k: '2' }, { k: '0', m: '1', e: '1', s: '1', c: '1' }, { k: '5.1', m: '1', e: '1', s: '1', c: '1' }, { k: '가', m: '1', e: '1', s: '1', c: '1' }]
+    .forEach(v => assert.strictEqual(X.naesin(v), false));
+  // 예전에 내신 없이 저장한 값과 내신이 이상한 값도 그대로 열린다
+  assert.strictEqual(X.saved(JSON.stringify({ g: g(3, 4, 3, 3, 4, 3), n: { k: 9 } })).n, null);
+  assert.deepStrictEqual(X.saved(JSON.stringify({ g: g(3, 4, 3, 3, 4, 3), n: avg(2, 2, 2, 2, 2) })).n, avg(2, 2, 2, 2, 2));
 });

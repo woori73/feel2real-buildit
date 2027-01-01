@@ -94,6 +94,43 @@
       return { s: top.s, title: X.NAMES[top.s] + '부터 하자', why };
     },
 
+    NAESIN: ['k', 'm', 'e', 's', 'c'],
+    /** 넣은 내신(과목 → 평균 등급). 모두 비우면 null, 하나라도 빠지거나 1~5가 아니면 false. */
+    naesin(values) {
+      const texts = X.NAESIN.map(s => String(values[s] === undefined || values[s] === null ? '' : values[s]).trim().replace(',', '.'));
+      if (texts.every(v => !v)) return null;
+      const n = {};
+      X.NAESIN.forEach((s, i) => { n[s] = /^[1-5](\.\d{1,2})?$/.test(texts[i]) && Number(texts[i]) <= 5 ? Number(texts[i]) : null; });
+      return X.NAESIN.every(s => n[s]) ? n : false;
+    },
+    /** 한 교과의 평균 등급을 그 대학 점수표로 바꾼 점수(100점 만점). 표의 등급 사이는 곧게 잇는다. */
+    naesinPoint(rule, grade) {
+      if (rule.steps) return rule.steps.filter(v => v[0] <= grade + 1e-9).pop()[1] / rule.of * 100;
+      const low = Math.min(4, Math.floor(grade)), a = rule.table[low - 1];
+      return a + (rule.table[low] - a) * (grade - low);
+    },
+    /** 이 전형의 내신 점수. 계열을 정하지 않았으면 더 높은 쪽. 점수표가 없으면 null. */
+    naesinScore(rules, track, n, field) {
+      const rule = track.type === '교과' && rules.naesin[track.school + '|' + track.name];
+      if (!rule || !n) return null;
+      const one = use => {
+        const part = typeof use === 'string' ? Object.fromEntries([...use].map(s => [s, 1])) : use;
+        let sum = 0, all = 0;
+        Object.entries(part).forEach(([s, w]) => { sum += w * X.naesinPoint(rule, s === 't' ? Math.min(n.s, n.c) : n[s]); all += w; });
+        return sum / all;
+      };
+      return Math.max(...(field === 'A' ? ['H', 'S'] : [field]).map(f => one(rule.use[f])));
+    },
+    /** 교과전형을 내신 점수가 높은 순서로. 점수표가 없는 곳은 unknown에 대학 이름만. */
+    byNaesin(rules, tracks, n, field) {
+      const kyogwa = tracks.filter(t => t.type === '교과'), rows = [], unknown = [];
+      kyogwa.forEach(track => {
+        const score = X.naesinScore(rules, track, n, field);
+        if (score === null) unknown.push(track.school); else rows.push({ track, score, note: rules.naesin[track.school + '|' + track.name].note });
+      });
+      return { rows: rows.sort((a, b) => b.score - a.score), unknown };
+    },
+
     /** 내 거울에서 영어 모의고사 등급과 평균을 가져온다. 내신 점수로는 등급을 짐작하지 않는다. */
     english(mirror) {
       const goal = ((mirror && mirror.goals) || []).find(v => v.subject === '영어' && v.kind === 'MOCK' && v.recentGrade);
@@ -110,7 +147,7 @@
       try {
         const v = JSON.parse(text);
         if (!v || !X.SUBJECTS.every(s => Number.isInteger(v.g[s]) && v.g[s] >= 1 && v.g[s] <= 9)) return null;
-        return { g: v.g, field: ['A', 'H', 'S'].includes(v.field) ? v.field : 'A', women: v.women !== false, essay: v.essay !== false };
+        return { g: v.g, n: X.naesin(v.n || {}) || null, field: ['A', 'H', 'S'].includes(v.field) ? v.field : 'A', women: v.women !== false, essay: v.essay !== false };
       } catch (e) { return null; }
     },
     /** 학년에 맞는 안내. 시행계획은 지금 2028학년도 것까지 나와 있다. */
@@ -122,7 +159,7 @@
 
   const $ = id => document.getElementById(id);
   const KEY = 'scDiagnosis';
-  let opts = {}, mirror = null, mine = null, draft = null, pick = null;
+  let opts = {}, mirror = null, mine = null, draft = null, pick = null, typed = {};
   root.StudentDiagnosis = X;
 
   function el(tag, cls, text) {
@@ -172,7 +209,7 @@
   function edit() {
     if (!draft) {
       const en = X.english(mirror);
-      draft = mine ? JSON.parse(JSON.stringify(mine)) : { g: { k: 4, m: 4, e: en ? en.grade : 4, s: 4, c: 4, h: 3 }, field: 'A', women: true, essay: true };
+      draft = mine ? JSON.parse(JSON.stringify(mine)) : { n: null, g: { k: 4, m: 4, e: en ? en.grade : 4, s: 4, c: 4, h: 3 }, field: 'A', women: true, essay: true };
     }
     const en = X.english(mirror);
     $('scDiagEdit').hidden = false;
@@ -203,6 +240,7 @@
       b.setAttribute('aria-pressed', String(draft.field === v));
       return b;
     }));
+    X.NAESIN.forEach(s => { $('scDiagN_' + s).value = typed[s] !== undefined ? typed[s] : draft.n ? draft.n[s] : ''; });
     $('scDiagWomen').checked = draft.women;
     $('scDiagEssay').checked = draft.essay;
   }
@@ -237,6 +275,7 @@
     }));
     $('scDiagUpBox').hidden = !all.length;
     advise(tip);
+    naesin(t, now);
     list(t, now);
     $('scDiagYear').textContent = X.yearText(opts.gradeName);
   }
@@ -250,6 +289,30 @@
     const p = X.practice(mirror, tip.s);
     go.textContent = p.tag + ' 3문제 풀기' + (opts.price ? ' · ' + opts.price + '포인트' : '');
     go.onclick = () => opts.practice(root.StudentMirror.practiceType(p, opts.gradeName));
+  }
+
+  /** 내신까지 보면: 최저를 맞추는(고른 과목을 올리면 맞추는 곳까지) 교과전형을 내신 점수 순서로. */
+  function naesin(t, now) {
+    const has = !!mine.n, after = pick ? X.met(t, X.up(mine.g, pick)) : now;
+    const open = t.filter(v => now.includes(v) || after.includes(v));
+    const found = has ? X.byNaesin(root.StudentDiagnosisRules, open, mine.n, mine.field) : { rows: [], unknown: [] };
+    const row = v => {
+      const li = el('li'), head = el('div', 'sc-row'), fresh = !now.includes(v.track);
+      head.append(el('b', '', v.track.school), el('b', 'sc-diag-n', '약 ' + Math.round(v.score) + '점'));
+      li.append(head, el('p', 'na-muted', v.track.name + ' · ' + (fresh ? X.NAMES[pick] + ' ' + (mine.g[pick] - 1) + '등급이면 최저 맞춤' : '최저 맞춤')));
+      if (v.note) li.append(el('p', 'na-muted', v.note));
+      return li;
+    };
+    $('scDiagNaesinNo').hidden = has;
+    $('scDiagNaesinYes').hidden = !has;
+    if (!has) return;
+    $('scDiagNaesinLead').textContent = found.rows.length ? '최저를 맞추는 교과전형을 내 내신 점수가 높은 순서로 세웠어. 100점 만점이야.'
+      : '지금 최저를 맞추면서 내신 점수표가 나온 교과전형이 없어. 최저부터 올리자.';
+    $('scDiagNaesinTop').replaceChildren(...found.rows.slice(0, 5).map(row));
+    $('scDiagNaesinMore').hidden = found.rows.length <= 5;
+    $('scDiagNaesinMoreTitle').textContent = '나머지 ' + (found.rows.length - 5) + '개';
+    $('scDiagNaesinRest').replaceChildren(...found.rows.slice(5).map(row));
+    $('scDiagNaesinUnknown').textContent = found.unknown.length ? '내신 점수표가 아직 없거나 다르게 세는 곳: ' + found.unknown.join('·') : '';
   }
 
   function list(t, now) {
@@ -276,6 +339,11 @@
   document.addEventListener('DOMContentLoaded', () => {
     $('scDiagEdit').addEventListener('submit', ev => {
       ev.preventDefault();
+      const n = X.naesin(Object.fromEntries(X.NAESIN.map(s => [s, $('scDiagN_' + s).value])));
+      $('scDiagNaesinBad').hidden = n !== false;
+      if (n === false) { $('scDiagN_k').focus(); return; }
+      draft.n = n;
+      typed = {};
       draft.women = $('scDiagWomen').checked;
       draft.essay = $('scDiagEssay').checked;
       mine = draft;
@@ -287,7 +355,9 @@
     });
     $('scDiagWomen').addEventListener('change', e => { draft.women = e.target.checked; });
     $('scDiagEssay').addEventListener('change', e => { draft.essay = e.target.checked; });
-    $('scDiagFix').addEventListener('click', () => { draft = null; edit(); window.scrollTo(0, 0); });
+    X.NAESIN.forEach(s => $('scDiagN_' + s).addEventListener('input', e => { typed[s] = e.target.value; }));
+    $('scDiagFix').addEventListener('click', () => { draft = null; typed = {}; edit(); window.scrollTo(0, 0); });
+    $('scDiagNaesinAdd').addEventListener('click', () => { draft = null; typed = {}; edit(); $('scDiagN_k').scrollIntoView({ block: 'center' }); $('scDiagN_k').focus({ preventScroll: true }); });
     const rules = root.StudentDiagnosisRules;
     $('scDiagNone').textContent = '최저 없이 뽑는 곳: ' + rules.none.join('·') + ' 수시 전체. 다른 대학에도 최저 없는 전형이 따로 있어.';
   });

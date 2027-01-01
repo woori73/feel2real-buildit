@@ -358,6 +358,12 @@ body.is-member .only-academy, body:not(.is-member) .only-member:not(.also-connec
 #scDiagList p, #scDiagMet p, #scDiagRest p { margin: 4px 0 0; }
 #scDiagMetBox summary, #scDiagRestBox summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 #scDiagFix { min-height: 44px; }
+.sc-diag-naesin input { width: 6em; min-height: 48px; padding: 0 12px; border: 1px solid #C9D3DF; border-radius: 12px; background: #fff; color: var(--na-ink); font: inherit; font-weight: 700; text-align: center; }
+#scDiagEdit h2.sc-diag-label { margin-top: 26px; font-size: 1.15rem; }
+#scDiagEdit h2.sc-diag-label small { font-size: .9rem; font-weight: 400; color: var(--na-sub); }
+.sc-diag-bad { margin: 10px 0 0; color: var(--na-alert); font-weight: 600; }
+#scDiagNaesinTop p, #scDiagNaesinRest p { margin: 4px 0 0; }
+#scDiagNaesinMore summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .sc-diag-note { margin: 12px 4px; }
 
 /* 앱 첫 화면의 간편 로그인 세 단추 */
