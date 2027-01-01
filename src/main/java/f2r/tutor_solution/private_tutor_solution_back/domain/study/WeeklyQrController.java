@@ -1,5 +1,6 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.study;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.StudySheets;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -31,8 +32,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class WeeklyQrController {
   private static final Pattern CODE = Pattern.compile("(\\d{1,2}-\\d{1,2})(?:-([a-z]{2}\\d)(?:-(\\d))?)?");
   private static final Map<String, String> FILES = Map.of("question", "문제지", "answer", "정답과 해설");
+  private final StudySheets sheets;
   private final ObjectMapper json = new ObjectMapper();
   private final Map<String, JsonNode> issues = new ConcurrentHashMap<>();
+
+  public WeeklyQrController(StudySheets sheets) { this.sheets = sheets; }
 
   @GetMapping("/study/w/{code}")
   public String page(@PathVariable("code") String code, Model model) throws IOException {
@@ -45,6 +49,9 @@ public class WeeklyQrController {
     JsonNode page = issue.path("pages").path(m.group(2));
     if (page.isMissingNode()) throw notFound();
     model.addAttribute("pageCode", m.group(2));
+    // 채점표가 있는 쪽만 「채점하기」가 보인다.
+    String sheet = m.group(1) + "-" + m.group(2);
+    model.addAttribute("sheet", sheets.has(sheet) ? sheet : null);
     int first = 0;
     if (m.group(3) != null) {
       while (first < page.path("items").size() && !m.group(3).equals(page.path("items").get(first).path("no").asText())) first++;

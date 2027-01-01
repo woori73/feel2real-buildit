@@ -16,7 +16,9 @@ import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 import org.springframework.web.server.ResponseStatusException;
 
 class WeeklyQrControllerTest {
-  private final WeeklyQrController controller = new WeeklyQrController();
+  private final f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.StudySheets sheets =
+      org.mockito.Mockito.mock(f2r.tutor_solution.private_tutor_solution_back.domain.studentapp.codi.StudySheets.class);
+  private final WeeklyQrController controller = new WeeklyQrController(sheets);
 
   @Test
   @DisplayName("쪽 주소는 그 쪽의 해설을 연다")
@@ -31,6 +33,21 @@ class WeeklyQrControllerTest {
     assertThat(page.path("subject").asText()).isEqualTo("수학");
     assertThat(page.path("items").size()).isEqualTo(6);
     assertThat(model.get("first")).isEqualTo(0);
+  }
+
+  @Test
+  @DisplayName("문항 QR을 찍어도 채점표가 있는 쪽이면 그 쪽 채점으로 이어진다")
+  void linksToMarking() throws Exception {
+    // given
+    org.mockito.Mockito.when(sheets.has("1-1-so2")).thenReturn(true);
+    var ready = new ExtendedModelMap();
+    var none = new ExtendedModelMap();
+    // when
+    controller.page("1-1-so2-5", ready);
+    controller.page("1-1-ma1", none);
+    // then
+    assertThat(ready.get("sheet")).isEqualTo("1-1-so2");
+    assertThat(none.get("sheet")).isNull();
   }
 
   @Test

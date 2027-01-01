@@ -106,6 +106,7 @@ a.sc-chip { text-decoration: none; }
 #scHome[data-on="order"] [data-tab]:not([data-tab="order"]),
 #scHome[data-on="mirror"] [data-tab]:not([data-tab="mirror"]),
 #scHome[data-on="diagnosis"] [data-tab]:not([data-tab="diagnosis"]),
+#scHome[data-on="sheets"] [data-tab]:not([data-tab="sheets"]),
 #scHome[data-on="more"] [data-tab]:not([data-tab="more"]) { display: none; }
 #scHome { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 
@@ -374,3 +375,24 @@ body.is-member .only-academy, body:not(.is-member) .only-member:not(.also-connec
 .as-login .tj-google { background: #fff; border-color: #747775; color: #1f1f1f !important; }
 .as-note { margin: 4px 0 0; font-size: .8125rem; line-height: 1.5; color: var(--na-sub); word-break: keep-all; }
 .as-login .na-link { justify-self: center; display: inline-flex; min-height: 44px; align-items: center; }
+
+/* 채점·확인 시험 */
+.sc-sheet-numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 8px; margin: 12px 0; }
+.sc-sheet-no { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 64px; padding: 8px; border: 1px solid #C9D3DF; border-radius: 12px; background: #fff; color: var(--na-ink); font: inherit; cursor: pointer; }
+.sc-sheet-no span { font-size: .9rem; color: var(--na-sub); }
+.sc-sheet-no[data-result="X"] { border-color: #B3261E; background: #FDECEA; } .sc-sheet-no[data-result="X"] span { color: #8C1D18; font-weight: 700; }
+.sc-sheet-no[data-result="BLANK"] { border-style: dashed; background: var(--na-bg); } .sc-sheet-no[data-result="BLANK"] span { font-weight: 700; }
+.sc-sheet-clock { font-size: 1.3rem; font-variant-numeric: tabular-nums; color: var(--na-accent); }
+.sc-sheet-q { margin: 8px 0 14px; font-size: 1.05rem; line-height: 1.7; color: var(--na-ink); overflow-x: auto; }
+.sc-sheet-q p { margin: 0 0 8px; } .sc-sheet-q .nw { white-space: nowrap; }
+.sc-sheet-q .bx, .sc-sheet-q .bg { margin: 8px 0; padding: 12px 14px; border: 1px solid var(--na-line); border-radius: 10px; } .sc-sheet-q .bg { background: var(--na-bg); }
+.sc-sheet-choice { display: flex; gap: 10px; align-items: baseline; width: 100%; min-height: 48px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid #C9D3DF; border-radius: 12px; background: #fff; color: var(--na-ink); font: inherit; line-height: 1.5; text-align: left; cursor: pointer; }
+.sc-sheet-choice span { min-width: 0; }
+.sc-sheet-choice[aria-pressed="true"] { border-color: var(--na-accent); box-shadow: inset 0 0 0 1px var(--na-accent); background: var(--na-accent-soft); }
+.sc-sheet-move { display: flex; gap: 8px; margin: 8px 0; } .sc-sheet-move .na-btn { flex: 1; }
+#scSheetPaper .na-link, #scSheetExam .na-link { min-height: 44px; }
+#scSheetDone .sc-sheet-grade { margin: 0 0 6px; font-size: 1.25rem; font-weight: 700; color: var(--na-accent); }
+.sc-sheet-items summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
+.sc-sheet-items details { border-top: 1px solid var(--na-line); } .sc-sheet-items details[data-result="X"] summary { color: #8C1D18; font-weight: 700; }
+.sc-sheet-items .sc-sheet-answer { font-weight: 700; color: var(--na-accent); }
+:is([data-tab="diagnosis"], [data-tab="sheets"]) .na-link { min-height: 44px; text-align: left; }
