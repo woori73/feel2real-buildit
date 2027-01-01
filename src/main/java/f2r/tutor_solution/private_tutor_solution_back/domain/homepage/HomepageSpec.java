@@ -132,3 +132,4 @@ public record HomepageSpec(String look, String color, String title, String mark,
     return s == null ? "" : s;
   }
 }
+// 관련 시험 고르기 시간 재기용(합치지 않음)
