@@ -124,3 +124,12 @@ test('설명은 함께 움직이는 상태를 말하고, 앞선 봉이 모자라
   assert.equal(M.riding(list, 1, 0.6), 0);
   assert.equal(M.rides(list).length, 0);
 });
+
+test('차트 위를 세로로 밀면 화면이 내려가도록 차트가 세로 밀기를 가로채지 않는다', () => {
+  // given 휴대폰에서는 차트가 화면보다 길다
+  const source = require('node:fs').readFileSync(require.resolve('../../main/resources/static/js/futures_chart.js'), 'utf8');
+  // when
+  const options = source.slice(source.indexOf('L.createChart('), source.indexOf('const line ='));
+  // then
+  assert.match(options, /handleScroll: \{ vertTouchDrag: false \}/);
+});
