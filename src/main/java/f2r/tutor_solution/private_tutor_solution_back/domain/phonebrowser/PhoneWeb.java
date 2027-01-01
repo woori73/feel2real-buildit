@@ -19,7 +19,7 @@ public class PhoneWeb {
   public static final String NAME = "codi_phone_web";
   public static final String DESCRIPTION = "사용자 휴대폰 안의 전용 웹 화면에서 웹 일을 합니다. 휴대폰 화면에는 뜨지 않아 사용자가 휴대폰을 쓰는 동안에도 됩니다."
       + " 웹사이트에서 찾기·조회·쓰기는 화면을 누르는 codi_phone_step보다 이 도구가 빠르고 정확합니다. 앱에서만 되는 일은 codi_phone_step을 씁니다."
-      + " action: open(url)=주소 열기, read=지금 페이지 읽기, click(ref), type(ref, text)=칸의 글을 바꿈(고르는 칸은 options의 글 그대로), back, screenshot, close=끝나면 닫기."
+      + " action: open(url)=주소 열기, read=지금 페이지 읽기, click(ref), type(ref, text, enter?)=칸의 글을 바꿈(고르는 칸은 options의 글 그대로, 검색칸은 enter=true로 바로 검색), back, screenshot, close=끝나면 닫기."
       + " open·click·type·back은 다음 페이지(text, elements의 ref)를 함께 돌려주니 read를 또 부르지 않습니다."
       + " status HUMAN_REQUIRED=로그인·결제·삭제처럼 사용자가 직접 할 단계입니다. takeUrl을 그대로 보여 주고 그 화면에서 직접 하시라고 한 줄로 알린 뒤, 끝났다고 하면 read로 이어 갑니다."
       + " 로그인은 이 휴대폰에 남아 다음에는 다시 하지 않습니다. 비밀번호·인증번호는 받지도 넣지도 않습니다."
@@ -42,7 +42,7 @@ public class PhoneWeb {
   public static Map<String, Object> schema() {
     return Map.of("action", Map.of("type", "string", "enum", List.of("open", "read", "click", "type", "back", "screenshot", "continue", "close")),
         "url", Map.of("type", "string", "maxLength", 2000), "ref", Map.of("type", "string", "maxLength", 20),
-        "text", Map.of("type", "string", "maxLength", 5000), "pending", Map.of("type", "string", "maxLength", 60));
+        "text", Map.of("type", "string", "maxLength", 5000), "enter", Map.of("type", "boolean"), "pending", Map.of("type", "string", "maxLength", 60));
   }
 
   public Reply call(long userId, JsonNode args, String site) {
@@ -57,7 +57,7 @@ public class PhoneWeb {
         case "continue" -> {
           var done = pages.approveClick(userId, args.path("pending").asText(""));
           if (!"DONE".equals(done.get("status"))) return new Reply(done, null);
-          return new Reply(pages.call(userId, BrowserTools.READ, args).body(), null);
+          return new Reply(body(pages.call(userId, BrowserTools.READ, args), takeUrl), null);
         }
         case "open", "read", "click", "type", "back", "screenshot" -> {
           var reply = pages.call(userId, "browser_" + action, args);

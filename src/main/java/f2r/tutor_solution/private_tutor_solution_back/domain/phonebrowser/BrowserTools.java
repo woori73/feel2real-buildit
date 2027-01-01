@@ -126,7 +126,7 @@ public class BrowserTools {
         }
         case READ -> Reply.of(guided(page(userId, links.call(userId, "read", Map.of(), WAIT))));
         case CLICK -> click(userId, args.path("ref").asText(""));
-        case TYPE -> type(userId, args.path("ref").asText(""), args.path("text").asText(""));
+        case TYPE -> type(userId, args.path("ref").asText(""), args.path("text").asText(""), args.path("enter").asBoolean(false));
         case BACK -> Reply.of(page(userId, links.call(userId, "back", Map.of(), WAIT)));
         case SCREENSHOT -> screenshot(userId);
         default -> throw new IllegalArgumentException("unknown_browser_tool");
@@ -182,13 +182,28 @@ public class BrowserTools {
     return Reply.of(page(userId, links.call(userId, "click", Map.of("ref", ref), WAIT)));
   }
 
-  private Reply type(long userId, String ref, String text) {
+  private static final Pattern SEARCH = Pattern.compile("(?i)검색|찾기|search|query|keyword");
+
+  /** Enter를 눌러도 찾기만 하는 칸인가. 대화·댓글 칸의 Enter는 글을 보내므로 단추(승인)로 간다. */
+  static boolean searchBox(JsonNode element) {
+    String type = element.path("type").asText(""), field = element.path("field").asText("");
+    return "search".equals(type) || "searchbox".equals(element.path("role").asText("")) || "q".equals(field)
+        || SEARCH.matcher(element.path("name").asText("") + " " + field).find();
+  }
+
+  private Reply type(long userId, String ref, String text, boolean enter) {
     var element = element(userId, ref);
     if (element == null) return Reply.of(failed("unknown_ref"));
     if (password(element))
       return Reply.of(Map.of("status", "PASSWORD_FIELD",
           "note", "비밀번호 칸에는 코디가 쓰지 않습니다. 사용자에게 앱 안 브라우저에서 직접 넣어 달라고 하세요."));
-    return Reply.of(page(userId, links.call(userId, "type", Map.of("ref", ref, "text", text), WAIT)));
+    boolean search = enter && searchBox(element);
+    var result = links.call(userId, "type", search ? Map.of("ref", ref, "text", text, "enter", true) : Map.of("ref", ref, "text", text), WAIT);
+    var page = page(userId, result);
+    if (result.path("entered").asBoolean(false)) page.put("entered", true);
+    else if (enter) page.put("note", search ? "Enter는 누르지 못했습니다. 검색 단추나 추천어를 click하세요."
+        : "검색칸이 아니어서 Enter는 누르지 않았습니다. 다음 단추를 click하세요.");
+    return Reply.of(page);
   }
 
   private Reply screenshot(long userId) {
