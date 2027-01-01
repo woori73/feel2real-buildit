@@ -36,6 +36,7 @@ on:
       - 'src/main/resources/static/js/codi_message_markup.js'
       - 'src/main/resources/static/css/codi_share.css'
       - 'mobile/codi/**'
+      - '!mobile/codi/android/**'   # 안드로이드 코드는 codi-widget·codi-speech-bridge가 살핀다
       - 'src/main/resources/templates/naesintest/codi.html'
       - 'src/main/resources/static/js/student_codi.js'
       - 'src/main/resources/static/css/student_codi.css'

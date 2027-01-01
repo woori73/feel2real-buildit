@@ -39,6 +39,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # 바뀐 파일을 견주려면 앞 커밋이 하나 더 필요하다
+
+      - name: Pick tests related to this change
+        # PR에서는 바뀐 파일과 관련된 시험만, main에서는 전부 돌린다 — scripts/ci/related_tests.py
+        id: related
+        run: |
+          python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+          python3 scripts/ci/related_tests.py plan build | tee -a "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v4
@@ -86,6 +95,7 @@ jobs:
         run: python3 -m unittest discover -s problem-generator/wiki-backend-src/tests -p test_sitewide_luna.py -v
 
       - name: Wiki MCP important-save confirmation tests
+        if: steps.related.outputs.tools == 'true'
         # FINAL·직보·Weekly Exam 등록은 사용자 확인(confirm_token) 뒤에만 저장한다(2026-11-19).
         run: |
           python3 -m pip install -q -r problem-generator/wiki-backend-src/requirements.txt
@@ -244,6 +254,7 @@ jobs:
           src/test/js/academy_info_view.test.js
 
       - name: Build BuildIt Wiki frontend (baked into bootJar)
+        if: steps.related.outputs.tools == 'true'
         # deploy-ec2.yml이 하던 wiki 빌드를 여기로 이동한다. artifact JAR에 wiki 정적
         # 리소스가 포함되어야 /problem-generator/wiki/index.html이 정상 서빙된다
         # (ProblemGeneratorPageController가 /problem-generator/wiki/index.html로 리다이렉트).
@@ -274,6 +285,7 @@ jobs:
           echo "wiki frontend baked into static resources; backend tgz ready"
 
       - name: Build bootJar only (no deploy)
+        if: steps.related.outputs.tools == 'true'
         run: ./gradlew clean bootJar --no-daemon
 
       # MySQL 이 없는 CI 에서 실행 가능한 순수 단위/계약 테스트만 실행한다.
@@ -288,7 +300,7 @@ jobs:
         # 주의: run 블록 내부에 # 셸 주석을 넣으면 그 뒤의 --tests 필터가 모두
         # 주석 처리되어 실행되지 않는다. 그룹 설명은 이 YAML 주석에만 작성할 것.
         run: >-
-          ./gradlew test --no-daemon
+          python3 scripts/ci/related_tests.py run -- ./gradlew test --no-daemon
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.AcademyPathRedirectInterceptorTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.KstTimeTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.PageNotFoundRedirectControllerTest"
@@ -648,6 +660,7 @@ jobs:
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.grammarbank.service.GrammarDesignCraftServiceTest"
 
       - name: Verify 320px ledger card ran in Chrome
+        if: steps.related.outputs.full == 'true'
         run: |
           python3 - <<'CHECK'
           from pathlib import Path
@@ -660,6 +673,7 @@ jobs:
           CHECK
 
       - name: Verify editor tests executed
+        if: steps.related.outputs.full == 'true'
         # 셸 주석(#)으로 --tests 필터가 잘리는 사고 방지: XML 리포트 존재를 강제한다.
         run: |
           test -f build/test-results/test/TEST-f2r.tutor_solution.private_tutor_solution_back.domain.academy.service.VisualEditorSanitizerTest.xml
@@ -749,20 +763,33 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # 바뀐 파일을 견주려면 앞 커밋이 하나 더 필요하다
+
+      - name: Pick tests related to this change
+        # PR에서는 바뀐 파일과 관련된 시험만, main에서는 전부 돌린다 — scripts/ci/related_tests.py
+        id: related
+        run: |
+          python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+          python3 scripts/ci/related_tests.py plan mysql-integration-test | tee -a "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21 (Temurin)
+        if: steps.related.outputs.count != '0'
         uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: 'temurin'
 
       - name: Setup Gradle
+        if: steps.related.outputs.count != '0'
         uses: gradle/actions/setup-gradle@v4
 
       - name: Ensure Gradle wrapper is executable
+        if: steps.related.outputs.count != '0'
         run: chmod +x gradlew
 
       - name: Install bundled Korean font for Chromium QA
+        if: steps.related.outputs.count != '0'
         # Reuse the tracked Noto KR font; downloading the entire 61 MB CJK apt package took
         # 10+ minutes on CI mirrors and can fail on unrelated external apt repositories.
         run: |
@@ -775,16 +802,19 @@ jobs:
           test "$(fc-match -f '%{file}' 'Noto Sans KR')" = "$f2r_ci_font_dir/NotoSansKR-Regular.ttf"
 
       - name: Name the ffmpeg package cache after the runner image
+        if: steps.related.outputs.count != '0'
         id: ffmpeg-cache
         run: echo "key=ffmpeg-debs-${ImageOS:-linux}-${ImageVersion:-0}" >> "$GITHUB_OUTPUT"
 
       - name: Restore ffmpeg packages
+        if: steps.related.outputs.count != '0'
         uses: actions/cache@v4
         with:
           path: ~/ffmpeg-debs
           key: ${{ steps.ffmpeg-cache.outputs.key }}
 
       - name: Ensure screen recording is available
+        if: steps.related.outputs.count != '0'
         # 우분투 미러가 느린 날 69MB를 받는 데 22분이 걸려 25분 제한에 두 번 취소됐다(2026-12-23).
         # 받아 둔 꾸러미를 다시 쓰고, 느리면 시간을 끊어 다른 미러에서 이어 받는다. 설치 자체는 끊지 않는다.
         run: |
@@ -811,9 +841,11 @@ jobs:
           ffprobe -version | head -1
 
       - name: Install browser test client for Codi onboarding
+        if: steps.related.outputs.count != '0'
         run: npm ci --prefix e2e/unified-assistant --ignore-scripts --no-audit
 
       - name: Raise MySQL max_connections for cached Spring test contexts
+        if: steps.related.outputs.count != '0'
         # 테스트 JVM이 Spring 컨텍스트를 캐시하고 컨텍스트마다 Hikari 풀(기본 10)을 유지한다.
         # 컨텍스트 15개 이상이 되면 MySQL 기본 max_connections(151)에 닿아, 마지막에 뜨는 컨텍스트가
         # "Too many connections"로 실패한다(관측: 컨텍스트가 1개 늘자 ADMIN 교체 테스트 9건 실패).
@@ -822,8 +854,10 @@ jobs:
           mysql -h 127.0.0.1 -P 3306 -uroot -pci_test_root_pw -e "SET GLOBAL max_connections=500"
           mysql -h 127.0.0.1 -P 3306 -uroot -pci_test_root_pw -e "SHOW VARIABLES LIKE 'max_connections'"
       - name: Prepare isolated schemas for notice metering and onboarding tests
+        if: steps.related.outputs.count != '0'
         run: MYSQL_PWD="$SPRING_DATASOURCE_PASSWORD" mysql -h 127.0.0.1 -u "$SPRING_DATASOURCE_USERNAME" -e "CREATE DATABASE codi_notice_test_ci CHARACTER SET utf8mb4; CREATE DATABASE codi_onboarding_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE codi_agent_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
       - name: Run MySQL integration tests
+        if: steps.related.outputs.count != '0'
         env:
           F2R_STUDIO_MYSQL_TEST: 'true'
           CODI_AGENT_TEST_URL: jdbc:mysql://127.0.0.1:3306/codi_agent_ci?allowPublicKeyRetrieval=true&useSSL=false&connectionCollation=utf8mb4_unicode_ci
@@ -834,7 +868,7 @@ jobs:
           CODI_NOTICE_TEST_USER: ${{ env.SPRING_DATASOURCE_USERNAME }}
           CODI_NOTICE_TEST_PASSWORD: ${{ env.SPRING_DATASOURCE_PASSWORD }}
         run: >-
-          ./gradlew test --no-daemon --stacktrace
+          python3 scripts/ci/related_tests.py run -- ./gradlew test --no-daemon --stacktrace
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.parentnotice.ParentNoticeMeteringMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.domain.newstartknowledge.service.NewstartKnowledgeSearchMySqlTest"
           --tests "f2r.tutor_solution.private_tutor_solution_back.config.HomepageAccessMySqlTest"

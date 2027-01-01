@@ -75,6 +75,13 @@ main에서 작업
 5. Flyway 변경이 있으면 마이그레이션 번호 규칙 준수 (§4)
 6. 문서 동기화: 스키마→[DOMAIN.md](DOMAIN.md), 플로우→[FLOWS.md](FLOWS.md), 계약→[API.md](API.md)
 
+### PR에서는 관련된 시험만 먼저 (2027-01-01)
+- PR의 `Build Check`는 바뀐 파일과 관련된 시험만 돌린다. **main에서는 늘 전부** 돌리고, 전부 통과해야 배포된다.
+- 고르는 법은 `scripts/ci/related_tests.py` 맨 위에 적혀 있다. 공용 설정(`config/`, `application*`)·`build.gradle`·`build-check.yml`·어디에 쓰이는지 알 수 없는 파일이 바뀌면 전부 돌린다.
+- 시험은 지금처럼 `build-check.yml`의 `--tests`에 더한다. 빼거나 나누어 적지 않는다.
+- PR은 통과했는데 main에서 실패하면 고르는 법이 놓친 것이다. 고친 뒤 그 경우를 `scripts/ci/test_related_tests.py`에 더한다.
+- PR에서 전부 돌려 보려면 Actions에서 `Build Check`를 그 가지로 직접 실행한다.
+
 ### (후속) CI 강제
 
 GitHub Actions PR CI를 추가해 최소 다음을 자동 검증한다.
