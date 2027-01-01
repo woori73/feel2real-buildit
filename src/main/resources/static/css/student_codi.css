@@ -396,3 +396,4 @@ body.is-member .only-academy, body:not(.is-member) .only-member:not(.also-connec
 .sc-sheet-items details { border-top: 1px solid var(--na-line); } .sc-sheet-items details[data-result="X"] summary { color: #8C1D18; font-weight: 700; }
 .sc-sheet-items .sc-sheet-answer { font-weight: 700; color: var(--na-accent); }
 :is([data-tab="diagnosis"], [data-tab="sheets"]) .na-link { min-height: 44px; text-align: left; }
+#scDiagResult details[id^="scDiagJs"] summary { min-height: 44px; padding: 10px 0; box-sizing: border-box; cursor: pointer; }
