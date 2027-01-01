@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.ui.ExtendedModelMap;
@@ -108,12 +109,13 @@ class WeeklyQrControllerTest {
         e -> assertThat(e.getStatusCode().value()).isEqualTo(404));
   }
 
-  @Test
+  @ParameterizedTest
+  @CsvSource({"1-1,140", "1-2,110"})
   @DisplayName("모든 문항에 장면과 소리 파일이 있고 시각이 앞에서 뒤로 간다")
-  void lectureFilesExist() throws Exception {
+  void lectureFilesExist(String issue, int count) throws Exception {
     // given
     var model = new ExtendedModelMap();
-    controller.page("1-1", model);
+    controller.page(issue, model);
     int lectures = 0;
     // when
     for (var entry : ((JsonNode) model.get("issue")).path("pages").properties()) {
@@ -122,7 +124,7 @@ class WeeklyQrControllerTest {
         assertThat(question.path("html").asText()).as(entry.getKey() + "-" + no).isNotBlank();
         lectures++;
         // then
-        assertThat(new ClassPathResource("static/video/weekly/1-1/" + entry.getKey() + "-" + no + ".m4a").exists()).isTrue();
+        assertThat(new ClassPathResource("static/video/weekly/" + issue + "/" + entry.getKey() + "-" + no + ".m4a").exists()).isTrue();
         double before = -1;
         assertThat(question.path("lecture").size()).as(entry.getKey() + "-" + no).isGreaterThan(2);
         for (JsonNode line : question.path("lecture")) {
@@ -132,7 +134,7 @@ class WeeklyQrControllerTest {
         }
       }
     }
-    assertThat(lectures).isEqualTo(140);
+    assertThat(lectures).isEqualTo(count);
   }
 
   @Test
@@ -160,6 +162,36 @@ class WeeklyQrControllerTest {
     for (int page = 1; page <= 9; page++) {
       assertThat(new ClassPathResource("static/images/weekly/1-1/p" + page + ".webp").exists()).isTrue();
     }
+  }
+
+  @Test
+  @DisplayName("2호도 스물다섯 쪽과 미리 보기, 문제지와 해설지가 모두 열린다")
+  void rendersSecondIssue() throws Exception {
+    // given
+    var resolver = new ClassLoaderTemplateResolver();
+    resolver.setPrefix("templates/");
+    resolver.setSuffix(".html");
+    resolver.setCharacterEncoding("UTF-8");
+    var engine = new SpringTemplateEngine();
+    engine.setTemplateResolver(resolver);
+    // when
+    String index = render(engine, "1-2");
+    String combined = render(engine, "1-2-so1-3");
+    // then
+    for (String subject : new String[] {"ko", "en", "ma", "so", "sc"}) {
+      for (int day = 1; day <= 5; day++) {
+        assertThat(index).contains("href=\"/study/w/1-2-" + subject + day + "\"");
+        assertThat(render(engine, "1-2-" + subject + day)).contains("정답과 해설", "풀이 순서");
+      }
+    }
+    assertThat(index).contains("2호", "1월 11일 ~ 1월 16일");
+    assertThat(combined).contains("3·4번", "data-first=\"2\"");
+    for (int page = 1; page <= 10; page++) {
+      assertThat(index).contains("/images/weekly/1-2/p" + page + ".webp");
+      assertThat(new ClassPathResource("static/images/weekly/1-2/p" + page + ".webp").exists()).isTrue();
+    }
+    assertThat(controller.download("1-2", "question").getBody().contentLength()).isGreaterThan(100_000);
+    assertThat(controller.download("1-2", "answer").getBody().contentLength()).isGreaterThan(100_000);
   }
 
   private String render(SpringTemplateEngine engine, String code) throws Exception {

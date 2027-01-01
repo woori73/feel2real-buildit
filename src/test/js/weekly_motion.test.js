@@ -3,7 +3,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { marks, scene, beats, shifts, wave, html } = require("../../main/resources/static/js/weekly_motion.js");
-const issue = JSON.parse(fs.readFileSync(path.join(__dirname, "../../main/resources/weekly/1-1.json"), "utf8"));
+const issues = ["1-1", "1-2"].map((code) => JSON.parse(fs.readFileSync(path.join(__dirname, `../../main/resources/weekly/${code}.json`), "utf8")));
 
 test("문장 표시는 근거·살펴볼 말·묶음·고친 말로 바뀐다", () => {
   // given
@@ -64,10 +64,10 @@ test("마루와 골이 반대인 두 물결은 더하면 평평하다", () => {
 
 test("모든 과목 인강의 모든 마디에 장면이 있다", () => {
   // given
-  const lines = Object.values(issue.pages).flatMap((p) => p.items.flatMap((q) => q.lecture));
+  const lines = issues.flatMap((issue) => Object.values(issue.pages)).flatMap((p) => p.items.flatMap((q) => q.lecture));
   // when
   const out = lines.map((l) => scene(l.show) && html(scene(l.show)));
   // then
-  assert.equal(lines.length, 752);
+  assert.equal(lines.length, 752 + 522);
   out.forEach((h, i) => assert.ok(h && !/undefined|NaN|[*{}|$\\]/.test(h), lines[i].show));
 });
