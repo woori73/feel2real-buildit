@@ -7,7 +7,7 @@
 - `https://feel2real.co.kr/study/w/{시즌}-{호}-{과목}{요일}` — 한 쪽. 뒤에 `-{문항}`을 붙이면 그 문항부터 연다(문항마다 붙은 QR, 예: `1-1-en1-3`). 통합사회·통합과학 3·4번(○✕)은 `-3` 하나로 연다
   - 과목: `ko` 국어, `en` 영어, `ma` 수학, `so` 통합사회, `sc` 통합과학 · 요일: 1~5 = 월~금
 - `https://feel2real.co.kr/wiki/weekly/{시즌}-{호}/question.pdf`·`answer.pdf` — 문제지·해설지 내려받기. 로그인 회원만(비로그인은 로그인한 뒤 이어서 받는다)
-- 모의고사 위키 「예비고1 주간지」(`/wiki#weekly`)에서도 들어온다. 새 호는 `wiki.html`의 그 칸에 카드 하나를 더한다.
+- 모의고사 위키 「예비고1 주간지」(`/wiki#weekly`)에서도 들어온다. 새 호는 `wiki.html`의 그 칸에 카드 하나를 더하고, 홈페이지(`landing_codi.html`)와 학습 자료(`study/index.html`)에도 링크를 더한다. 문항표는 [STUDY_SHEETS.md](STUDY_SHEETS.md).
 - QR 화면과 미리 보기는 로그인이 필요 없다. 검색에는 나오지 않게 한다(`noindex`).
 
 ## 화면

@@ -110,7 +110,7 @@ class WeeklyQrControllerTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"1-1,140", "1-2,110"})
+  @CsvSource({"1-1,140", "1-2,110", "1-3,110"})
   @DisplayName("모든 문항에 장면과 소리 파일이 있고 시각이 앞에서 뒤로 간다")
   void lectureFilesExist(String issue, int count) throws Exception {
     // given
@@ -164,9 +164,10 @@ class WeeklyQrControllerTest {
     }
   }
 
-  @Test
-  @DisplayName("2호도 스물다섯 쪽과 미리 보기, 문제지와 해설지가 모두 열린다")
-  void rendersSecondIssue() throws Exception {
+  @ParameterizedTest
+  @CsvSource({"1-2,2호,1월 11일 ~ 1월 16일", "1-3,3호,1월 18일 ~ 1월 23일"})
+  @DisplayName("2호와 3호도 스물다섯 쪽과 미리 보기, 문제지와 해설지가 모두 열린다")
+  void rendersLaterIssues(String issue, String name, String period) throws Exception {
     // given
     var resolver = new ClassLoaderTemplateResolver();
     resolver.setPrefix("templates/");
@@ -175,23 +176,23 @@ class WeeklyQrControllerTest {
     var engine = new SpringTemplateEngine();
     engine.setTemplateResolver(resolver);
     // when
-    String index = render(engine, "1-2");
-    String combined = render(engine, "1-2-so1-3");
+    String index = render(engine, issue);
+    String combined = render(engine, issue + "-so1-3");
     // then
     for (String subject : new String[] {"ko", "en", "ma", "so", "sc"}) {
       for (int day = 1; day <= 5; day++) {
-        assertThat(index).contains("href=\"/study/w/1-2-" + subject + day + "\"");
-        assertThat(render(engine, "1-2-" + subject + day)).contains("정답과 해설", "풀이 순서");
+        assertThat(index).contains("href=\"/study/w/" + issue + "-" + subject + day + "\"");
+        assertThat(render(engine, issue + "-" + subject + day)).contains("정답과 해설", "풀이 순서");
       }
     }
-    assertThat(index).contains("2호", "1월 11일 ~ 1월 16일");
+    assertThat(index).contains(name, period);
     assertThat(combined).contains("3·4번", "data-first=\"2\"");
     for (int page = 1; page <= 10; page++) {
-      assertThat(index).contains("/images/weekly/1-2/p" + page + ".webp");
-      assertThat(new ClassPathResource("static/images/weekly/1-2/p" + page + ".webp").exists()).isTrue();
+      assertThat(index).contains("/images/weekly/" + issue + "/p" + page + ".webp");
+      assertThat(new ClassPathResource("static/images/weekly/" + issue + "/p" + page + ".webp").exists()).isTrue();
     }
-    assertThat(controller.download("1-2", "question").getBody().contentLength()).isGreaterThan(100_000);
-    assertThat(controller.download("1-2", "answer").getBody().contentLength()).isGreaterThan(100_000);
+    assertThat(controller.download(issue, "question").getBody().contentLength()).isGreaterThan(100_000);
+    assertThat(controller.download(issue, "answer").getBody().contentLength()).isGreaterThan(100_000);
   }
 
   private String render(SpringTemplateEngine engine, String code) throws Exception {
