@@ -394,6 +394,18 @@ final class HandsWeb {
     return null;
   }
 
+  /** 시험이 실패했을 때 볼 방문 기록. */
+  String history() throws Exception {
+    return onMain(() -> {
+      StringBuilder out = new StringBuilder("창 " + stack.size());
+      if (stack.isEmpty()) return out.toString();
+      WebBackForwardList kept = stack.peek().copyBackForwardList();
+      for (int i = 0; i < kept.getSize(); i++) out.append(i == kept.getCurrentIndex() ? " *" : " ").append(kept.getItemAtIndex(i).getUrl());
+      for (Hop hop : trail) out.append(" | ").append(hop.from()).append(" → ").append(hop.to());
+      return out.append(" | 지금 ").append(stack.peek().getUrl()).append(" loading=").append(loading).append(" leaving=").append(leaving).toString();
+    });
+  }
+
   private Hop here() throws Exception {
     return onMain(() -> new Hop(stack.peek(), String.valueOf(stack.peek().getUrl()), ""));
   }

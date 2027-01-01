@@ -109,8 +109,12 @@ public class HandsWebTest {
       page = go(web, "click", "ref", ref(page, "셋째"));
       assertEquals("three", page.getString("title"));
       // when · then: 셋째 → 둘째 → 첫 화면
+      String before = web.history();
+      long at = android.os.SystemClock.elapsedRealtime();
       page = go(web, "back");
-      assertEquals(page.toString(), "two", page.getString("title"));
+      String after = "전: " + before + "\n후: " + web.history() + "\n" + (android.os.SystemClock.elapsedRealtime() - at) + "ms";
+      Thread.sleep(3000);
+      assertEquals(after + "\n3초 뒤: " + web.history(), "two", page.getString("title"));
       page = go(web, "back");
       assertEquals(page.toString(), "map", page.getString("title"));
       // then: 더 갈 곳이 없으면 그대로
