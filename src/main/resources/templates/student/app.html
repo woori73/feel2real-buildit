@@ -14,7 +14,7 @@
   <!-- 글꼴: Pretendard(SIL OFL 1.1, 정확한 버전 고정). 아이콘: Lucide(ISC) 선을 그대로 인라인 SVG로 넣었다. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="/css/naesin_app.css?v=20261223-hidden">
-  <link rel="stylesheet" href="/css/student_codi.css?v=20270101-naesin">
+  <link rel="stylesheet" href="/css/student_codi.css?v=20270101-sheets">
   <script defer src="/js/pwa.js"></script>
   <script th:if="${!#strings.isEmpty(kakaoKey)}" defer src="https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js"
     integrity="sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -22,8 +22,9 @@
   <script defer src="/js/student_member.js?v=2"></script>
   <script defer src="/js/student_mirror.js?v=2"></script>
   <script defer src="/js/student_diagnosis_rules.js?v=2"></script>
-  <script defer src="/js/student_diagnosis.js?v=2"></script>
-  <script defer src="/js/student_codi.js?v=20270101-diagnosis"></script>
+  <script defer src="/js/student_diagnosis.js?v=3"></script>
+  <script defer src="/js/student_sheets.js?v=1"></script>
+  <script defer src="/js/student_codi.js?v=20270101-sheets"></script>
   <script type="module" src="/js/student_share.js?v=1"></script>
   <link rel="stylesheet" href="/css/app_ad.css?v=2">
   <script defer src="/js/app_ad.js?v=2"></script>
@@ -237,6 +238,7 @@
         <button type="button" class="only-academy sc-tile" data-feature="ATTENDANCE">등원·하원</button>
         <button type="button" class="sc-tile" data-go="study">시험·공부</button>
         <button type="button" class="sc-tile" data-go="mirror">내 거울</button>
+        <button type="button" class="sc-tile" data-go="sheets" id="scTabSheets" hidden>채점·확인 시험</button>
         <button type="button" class="sc-tile" data-go="diagnosis" id="scTabDiagnosis">진학 진단</button>
         <button type="button" class="only-academy sc-tile" data-go="daylog">오늘 공부 정리</button>
         <button type="button" class="only-academy sc-tile" data-go="records">내 학습 기록</button>
@@ -285,6 +287,48 @@
       </div>
     </section>
 
+    <!-- 채점·확인 시험(원장 승인 2027-01-01). 화면 동작은 student_sheets.js. 문항표가 없으면 메뉴에 보이지 않는다. -->
+    <section data-tab="sheets" aria-label="채점·확인 시험">
+      <div id="scSheetHome" hidden>
+        <div class="na-card" id="scSheetChecksBox">
+          <h2>확인 시험</h2>
+          <p class="na-muted">시간을 재고 풀면 예상 등급과 갈 수 있는 대학을 보여 줄게. 시간이 다 되면 저절로 채점해.</p>
+          <ul class="sc-mirror-list" id="scSheetChecks"></ul>
+          <button type="button" class="na-btn sc-wide" id="scSheetCollege">이 등급으로 대학 찾기</button>
+        </div>
+        <div class="na-card" id="scSheetSkillsBox">
+          <h2>다시 볼 유형</h2>
+          <ul class="sc-mirror-list" id="scSheetSkills"></ul>
+        </div>
+      </div>
+      <div class="na-card" id="scSheetPaper" hidden>
+        <h2 id="scSheetPaperTitle">채점</h2>
+        <p class="na-muted">틀린 번호만 눌러. 한 번은 틀림, 두 번은 못 풂이야.</p>
+        <div class="sc-sheet-numbers" id="scSheetNumbers" role="group" aria-label="문항 번호"></div>
+        <button type="button" class="na-btn sc-wide" id="scSheetSave">채점 끝</button>
+        <button type="button" class="na-link" id="scSheetPaperBack">그만두기</button>
+      </div>
+      <div class="na-card" id="scSheetExam" hidden>
+        <div class="sc-row"><h2 id="scSheetExamTitle"></h2><b class="sc-sheet-clock" id="scSheetClock" role="timer"></b></div>
+        <div class="sc-sheet-q" id="scSheetQuestion"></div>
+        <div id="scSheetChoices" role="group" aria-label="답 고르기"></div>
+        <p class="na-muted" id="scSheetLeft" role="status"></p>
+        <div class="sc-sheet-move"><button type="button" class="na-btn is-line" id="scSheetPrev">이전</button><button type="button" class="na-btn" id="scSheetNext">다음</button></div>
+        <button type="button" class="na-link" id="scSheetQuit">나가기 (시간은 계속 가)</button>
+      </div>
+      <div id="scSheetDone" hidden>
+        <div class="na-card">
+          <p class="sc-diag-big" id="scSheetScore"></p>
+          <p class="sc-sheet-grade" id="scSheetGrade"></p>
+          <p class="na-muted" id="scSheetGradeNote"></p>
+          <button type="button" class="na-btn sc-wide" id="scSheetToCollege">이 등급으로 대학 찾기</button>
+        </div>
+        <div class="na-card" id="scSheetWrongBox"><h2>틀린 유형</h2><ul class="sc-mirror-list" id="scSheetWrong"></ul></div>
+        <div class="na-card" id="scSheetItemsBox"><h2>풀이</h2><div class="sc-sheet-items" id="scSheetItems"></div></div>
+        <button type="button" class="na-btn is-line sc-wide" id="scSheetDoneBack">목록 보기</button>
+      </div>
+    </section>
+
     <!-- 진학 진단(원장 승인 2027-01-01): 모의고사 등급으로 수능 최저를 맞추는 전형을 센다. 등급은 이 기기에만 저장한다. 화면 동작은 student_diagnosis.js. -->
     <section class="na-card" id="scDiag" data-tab="study" aria-labelledby="scDiagTitle" hidden>
       <h2 id="scDiagTitle">진학 진단</h2>
@@ -317,6 +361,11 @@
           <p class="na-muted" id="scDiagMine"></p>
           <p class="sc-diag-big">지금 수능 최저를 맞추는 전형 <em id="scDiagNow"></em> <small id="scDiagAll"></small></p>
           <button type="button" class="na-link" id="scDiagFix">등급 고치기</button>
+        </div>
+        <div class="na-card" id="scDiagOneBox">
+          <h2>한 문항 더 맞히면</h2>
+          <ul class="sc-mirror-list" id="scDiagOne"></ul>
+          <p class="na-muted">확인 시험으로 본 등급이라 개수도 폭으로 보여 줘. 모의고사를 보면 「등급 고치기」에서 그 등급을 넣어.</p>
         </div>
         <div class="na-card" id="scDiagUpBox">
           <h2>한 등급 올리면?</h2>

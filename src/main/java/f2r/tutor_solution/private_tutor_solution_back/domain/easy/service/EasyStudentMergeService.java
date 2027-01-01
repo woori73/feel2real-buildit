@@ -29,7 +29,7 @@ public class EasyStudentMergeService {
       "student_exam_assignments", "student_exam_results", "easy_worksheet_assignments", "enrolled_signup_approvals",
       "tp_exam_assignment_students", "student_invite_links", "student_codi_profiles", "student_codi_push",
       "student_practice_tries", "student_codi_messages", "student_practice_opens", "easy_textbook_students",
-      "member_students", "academy_student_links", "student_mirror_goals");
+      "member_students", "academy_student_links", "student_mirror_goals", "student_sheet_marks");
 
   /** 설정 성격의 표: 남길 학생에게 같은 항목이 있으면 중복 학생의 것은 버린다. 값은 항목을 가리는 열. */
   private static final Map<String, String> SETTINGS = Map.of(
@@ -40,6 +40,7 @@ public class EasyStudentMergeService {
       "student_practice_opens", "business_id, unit",
       "easy_textbook_students", "textbook_id",
       "student_mirror_goals", "business_id, kind, subject",
+      "student_sheet_marks", "business_id, item_id, marked_on",
       "enrolled_signup_approvals", "student_id * 0");
 
   private final JdbcTemplate jdbc;

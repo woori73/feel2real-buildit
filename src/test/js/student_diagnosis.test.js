@@ -126,7 +126,7 @@ test('저장한 값이 이상하면 처음부터, 기준은 사람이 읽는 말
   // given
   const good = JSON.stringify({ g: g(3, 4, 3, 3, 4, 3), field: 'S', women: false, essay: true });
   // when·then
-  assert.deepStrictEqual(X.saved(good), { g: g(3, 4, 3, 3, 4, 3), n: null, field: 'S', women: false, essay: true });
+  assert.deepStrictEqual(X.saved(good), { g: g(3, 4, 3, 3, 4, 3), est: [], n: null, field: 'S', women: false, essay: true });
   ['', 'x', '{}', JSON.stringify({ g: g(0, 4, 3, 3, 4, 3) })].forEach(v => assert.strictEqual(X.saved(v), null));
   assert.strictEqual(X.ruleText(rule('고려대', '학업우수전형')), '4개 영역 합 9 · 한국사 4');
   assert.strictEqual(X.ruleText(rule('연세대', '추천형', 'S')), '수학 포함 2개 영역 합 5(영어 빼고) · 영어 3 · 한국사 4');
@@ -183,4 +183,29 @@ test('내신 넣기: 모두 비우면 없음, 하나라도 빠지거나 1~5가 �
   // 예전에 내신 없이 저장한 값과 내신이 이상한 값도 그대로 열린다
   assert.strictEqual(X.saved(JSON.stringify({ g: g(3, 4, 3, 3, 4, 3), n: { k: 9 } })).n, null);
   assert.deepStrictEqual(X.saved(JSON.stringify({ g: g(3, 4, 3, 3, 4, 3), n: avg(2, 2, 2, 2, 2) })).n, avg(2, 2, 2, 2, 2));
+});
+
+test('확인 시험 등급은 전형 수를 폭으로 세고 한 문항 더 맞히면 폭 전체가 움직인다', () => {
+  // given 세 문항 시험: 맞은 수 1이면 3등급(2~4), 2이면 2등급(1~3)
+  const table = [{ grade: 5, low: 4, high: 6 }, { grade: 3, low: 2, high: 4 }, { grade: 2, low: 1, high: 3 }];
+  const est = X.estimates({ grades: { 수학: { right: 1, table }, 한국사: { right: 1, table } } });
+  const g = { k: 3, m: 3, e: 3, s: 3, c: 3, h: 3 };
+  const tracks = [1, 2, 3, 4].map(each => ({ rules: [{ rule: { n: 1, from: 'm', each } }] }));
+  // when
+  const now = X.span(tracks, g, ['m'], est), more = X.span(tracks, g, ['m'], est, 'm');
+  // then
+  assert.deepEqual(Object.keys(est), ['m']);
+  assert.deepEqual(now, [1, 3]);
+  assert.deepEqual(more, [2, 4]);
+  assert.equal(X.spanText(now), '1~3개');
+  assert.equal(X.spanText([2, 2]), '2개');
+  assert.equal(X.edge(g, ['m'], { m: { right: 2, table } }, 'low', 'm').m, 1); // 다 맞혔으면 더 오르지 않는다
+});
+test('채점 기록이 있으면 먼저 할 유형을 권하고 옛 저장값도 읽는다', () => {
+  // given
+  const sheets = { skills: [{ subject: '수학', tag: '나머지정리', first: '항등식' }] };
+  // when·then
+  assert.deepEqual(X.practice(null, 'm', sheets), { subject: '수학', tag: '항등식' });
+  assert.equal(X.practice(null, 'k', sheets).tag, X.START.k);
+  assert.deepEqual(X.saved(JSON.stringify({ g: { k: 3, m: 3, e: 3, s: 3, c: 3, h: 3 } })).est, []);
 });
