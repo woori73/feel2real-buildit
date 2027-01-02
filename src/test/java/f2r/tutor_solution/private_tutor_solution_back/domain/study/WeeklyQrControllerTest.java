@@ -110,7 +110,7 @@ class WeeklyQrControllerTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"1-1,140", "1-2,110", "1-3,110", "1-4,110"})
+  @CsvSource({"1-1,140", "1-2,110", "1-3,110", "1-4,110", "1-5,110"})
   @DisplayName("모든 문항에 장면과 소리 파일이 있고 시각이 앞에서 뒤로 간다")
   void lectureFilesExist(String issue, int count) throws Exception {
     // given
@@ -165,8 +165,8 @@ class WeeklyQrControllerTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"1-2,2호,1월 11일 ~ 1월 16일", "1-3,3호,1월 18일 ~ 1월 23일", "1-4,4호,1월 25일 ~ 1월 30일"})
-  @DisplayName("2호부터 4호까지 스물다섯 쪽과 미리 보기, 문제지와 해설지가 모두 열린다")
+  @CsvSource({"1-2,2호,1월 11일 ~ 1월 16일", "1-3,3호,1월 18일 ~ 1월 23일", "1-4,4호,1월 25일 ~ 1월 30일", "1-5,5호,2월 1일 ~ 2월 6일"})
+  @DisplayName("2호부터 5호까지 스물다섯 쪽과 미리 보기, 문제지와 해설지가 모두 열린다")
   void rendersLaterIssues(String issue, String name, String period) throws Exception {
     // given
     var resolver = new ClassLoaderTemplateResolver();
