@@ -38,7 +38,8 @@ public class EasyTaxReports {
       Map.entry("EXPENSE_SUPPLIES", "소모품비"), Map.entry("EXPENSE_ENTERTAIN", "기업업무추진비"),
       Map.entry("EXPENSE_WELFARE", "복리후생비"), Map.entry("EXPENSE_FEE", "지급수수료"),
       Map.entry("EXPENSE_INSURANCE", "보험료"), Map.entry("EXPENSE_COMMUNICATION", "통신비"),
-      Map.entry("SETTLEMENT", "정산계정(잔액 확인)"), Map.entry("CARD_PAYABLE", "미지급금"));
+      Map.entry("SETTLEMENT", "정산계정(잔액 확인)"), Map.entry("CARD_PAYABLE", "미지급금"),
+      Map.entry("VAT_PAID", "부가세대급금"), Map.entry("VAT_RECEIVED", "부가세예수금"));
 
   private final EasyLedgerInquiryService inquiry;
   private final EasyFinancialStatementService financial;

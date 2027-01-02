@@ -80,7 +80,9 @@ public class EasyReportService {
       for (EasyJournalLine line : lineRepository
           .findByEntry_EntryIdOrderBySortOrderAsc(entry.getEntryId())) {
         if (line.getAccount() == null
-            || EasyJournalService.SETTLEMENT_CODE.equals(line.getAccount().getCode())) {
+            || EasyJournalService.SETTLEMENT_CODE.equals(line.getAccount().getCode())
+            || EasyVat.PAID.equals(line.getAccount().getCode())
+            || EasyVat.RECEIVED.equals(line.getAccount().getCode())) {
           continue;
         }
         AccountAccumulator acc = byAccount.computeIfAbsent(
@@ -189,16 +191,16 @@ public class EasyReportService {
         continue;
       }
       if (txn.getDirection() == EasyTxnDirection.INCOME && !txn.isReversal()) {
-        income += txn.getAmount();
+        income += txn.getNetAmount();
       } else if (txn.getDirection() == EasyTxnDirection.EXPENSE && !txn.isReversal()) {
-        expense += txn.getAmount();
+        expense += txn.getNetAmount();
       } else if (txn.isReversal()) {
         // 환불 역분개 — 계정 방향 쪽에서 차감한다.
         if (txn.getAccount() != null
             && txn.getAccount().getDirection() == EasyAccountDirection.INCOME) {
-          income -= txn.getAmount();
+          income -= txn.getNetAmount();
         } else {
-          expense -= txn.getAmount();
+          expense -= txn.getNetAmount();
         }
       }
     }

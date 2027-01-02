@@ -177,6 +177,7 @@ public class McpGateway {
       Map.entry("f2r_tax_filing_pack", "종합소득세 신고 참고 자료"),
       Map.entry("f2r_tax_accountant_pack", "세무사용 장부 묶음"),
       Map.entry("f2r_status_report", "2월 면세사업자 신고 준비"),
+      Map.entry("f2r_vat_report", "부가세 어림 계산·일반과세 장부"),
       Map.entry("f2r_hit_report_draft", "학교별 적중 리포트 초안"),
       Map.entry("f2r_hit_report_decide", "적중 리포트 문항 판정"),
       Map.entry("f2r_hit_report_prepare_confirmation", "적중 리포트 확정 준비"),
@@ -246,7 +247,7 @@ public class McpGateway {
    */
   static final Set<String> COORD_TOOLS = Set.of("f2r_hit_report_draft", "f2r_hit_report_decide",
       "f2r_hit_report_prepare_confirmation", "f2r_ledger_questions", "f2r_ledger_answer",
-      "f2r_ledger_rule_change", "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack", "f2r_status_report", "f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
+      "f2r_ledger_rule_change", "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack", "f2r_status_report", "f2r_vat_report", "f2r_pc_task_upload_begin", "f2r_student_search", "f2r_attendance_check", "f2r_attendance_mark",
       "f2r_class_list", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_student_change", "f2r_class_change", "f2r_tuition_status", "f2r_ledger_summary",
       "f2r_tuition_change", "f2r_student_book", "f2r_record_change", "f2r_grading_pending", "f2r_grading_photos",
       "f2r_grading_save", "f2r_weakness_save", "f2r_grading_cleanup", "f2r_naesin_answer_key",
@@ -275,7 +276,7 @@ public class McpGateway {
       "f2r_hit_report_draft", "f2r_hit_report_decide", "f2r_hit_report_prepare_confirmation",
       "f2r_student_search", "f2r_student_change", "f2r_student_import", "f2r_tuition_bill_month", "f2r_tuition_deposit_check", "f2r_tuition_deposit_decide", "f2r_undo", "f2r_confirm", "f2r_job_status",
       "f2r_ledger_summary", "f2r_ledger_questions", "f2r_ledger_answer", "f2r_ledger_rule_change",
-      "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack", "f2r_status_report",
+      "f2r_ledger_file_prepare", "f2r_ledger_export", "f2r_tax_filing_pack", "f2r_tax_accountant_pack", "f2r_status_report", "f2r_vat_report",
       "f2r_pc_task_request", "f2r_pc_task_list", "f2r_pc_task_cancel", "f2r_usage_summary", "f2r_exam_assign", "f2r_student_invite", "f2r_assignment_status",
       "f2r_study_topic", "f2r_study_pack_format", "f2r_study_pack_save", "f2r_study_pack_exam", "f2r_study_pack_read",
       "f2r_school_preset_save", "f2r_school_preset_read", "f2r_school_preset_note");
@@ -322,6 +323,9 @@ public class McpGateway {
 
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyStatusReport statusReports;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyVatService vatReports;
 
   @org.springframework.beans.factory.annotation.Autowired
   private f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxFiles taxFiles;
@@ -1111,6 +1115,13 @@ public class McpGateway {
             + " 「2월 신고 준비해 줘」라고 하면 바로 부르고, checks를 먼저 알린 뒤 missing을 쉬운 말로 두세 개씩 묻습니다. 원장이 말한 값만 answers에 넣어 다시 부르면 저장됩니다(추측해서 넣지 않음, 없다고 하면 0)."
             + " cashReceiptSales는 홈택스 현금영수증 매출 한 해 합계, 면적은 ㎡, courses는 [{name 과목, people 매달 수강 인원을 더한 수, price 한 달 수강료}] 전체 목록입니다. report.typed가 true면 장부가 비어 있는 것이니 totals에 한 해 합계(카드·계산서·그 밖의 매출, 그 가운데 수강료가 아닌 수입 etcIncome, 임차료·교재비·광고비, 받은 세금계산서·계산서·카드 비용)를 받습니다. 숫자를 옮겨 적을 화면은 pageUrl로 줍니다. 신고 대행이 아니며 제출은 사업자가 홈택스에서 직접 합니다.",
         Map.of("businessId", id, "year", integer(2020, 2100), "answers", statusAnswers()), List.of()));
+    out.add(draftTool("f2r_vat_report",
+        "일반과세 사업자의 부가세를 장부로 어림합니다(과세·면세 매출, 매출세액, 매입세액, 낼 세금 payable — 음수면 환급, 먼저 확인할 거래 checks)."
+            + " 기간을 비우면 신고할 반기를 봅니다. 결과는 payable과 due(신고 기한)부터 짧게 말하고 checks를 알린 뒤 note를 덧붙입니다."
+            + " 처음 켜거나 끌 때만 vatType(GENERAL 일반과세·EXEMPT 면세)과 requestId, 켤 때는 사업자등록증의 일반과세 시작일 startDate를 넣습니다."
+            + " 그러면 초안만 만들어지니 내용을 보여 주고 사용자가 동의하면 f2r_confirm. 과세 여부를 추측해 켜지 않습니다. 신고는 사업자가 직접 합니다.",
+        Map.of("businessId", id, "from", string(), "to", string(), "vatType", Map.of("type", "string", "enum", List.of("GENERAL", "EXEMPT")),
+            "startDate", string(), "requestId", string()), List.of()));
     out.add(draftTool("f2r_tuition_change",
         "수강료 수납 원장 변경 초안을 만듭니다(아직 바꾸지 않음). action: BILL(청구 등록: studentId·month·billedAmount 필수,"
             + " paidAmount·paidOn·payMethod·memo) · PAY(납부 기록: paymentId 또는 studentId+month, amount=이번에 받은 금액(누적에 더함),"
@@ -1572,7 +1583,7 @@ public class McpGateway {
         Map.of("reportId", integer(1, Integer.MAX_VALUE), "requestId", string()), List.of("reportId", "requestId")));
     out.add(writeTool("f2r_confirm",
         "f2r_attendance_mark·f2r_student_import·f2r_student_change·f2r_class_change·f2r_tuition_change·f2r_record_change"
-            + "·f2r_exam_assign·f2r_ledger_answer·f2r_ledger_rule_change·f2r_ledger_file_prepare"
+            + "·f2r_exam_assign·f2r_ledger_answer·f2r_ledger_rule_change·f2r_vat_report·f2r_ledger_file_prepare"
             + "·f2r_hit_report_prepare_confirmation으로 만든 초안을 실행합니다. 사용자가 이 대화에서 그 내용(summary)에"
             + " 분명히 동의('네', '해줘')했을 때만 부르세요. 사용자 답 없이, 또는 다른 건으로 부르지 마세요."
             + " 다만 f2r_exam_assign은 사용자가 학생(반)과 시험을 정해 보내라고 지시했고 초안이 그 지시와 같으면 그 지시가 동의이므로 다시 묻지 않습니다."
@@ -2145,6 +2156,12 @@ public class McpGateway {
             };
             yield Map.of("downloadUrl", oauth.base() + path, "message", message);
           }
+          case "f2r_vat_report" -> args.hasNonNull("vatType")
+              ? coord.requestLedgerChange(identity.principal(), identity.grantId(), "LEDGER_VAT", text(args, "requestId"), bid, args, oauth.base())
+              : vatReports.report(coord.ledgerBusiness(identity.principal(), bid),
+                  args.hasNonNull("from") ? java.time.LocalDate.parse(text(args, "from")) : null,
+                  args.hasNonNull("to") ? java.time.LocalDate.parse(text(args, "to")) : null,
+                  java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")));
           case "f2r_status_report" -> {
             var report = statusReports.fill(identity.principal(), coord.ledgerBusiness(identity.principal(), bid),
                 args.hasNonNull("year") ? Integer.valueOf(args.get("year").asInt()) : null, args.get("answers"));

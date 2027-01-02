@@ -1,6 +1,7 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.easy.service;
 
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAccount;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyAccountDirection;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyBusiness;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyClosingStatus;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyJournalEntry;
@@ -116,6 +117,7 @@ public class EasyJournalService {
       for (EasyJournalEntry active : actives) {
         active.voidEntry();
       }
+      txn.setLedgerVat(null);
     }
     EasyJournalEntry entry = entryRepository.save(EasyJournalEntry.builder()
         .business(business)
@@ -141,6 +143,7 @@ public class EasyJournalService {
     for (EasyJournalEntry active : actives) {
       active.voidEntry();
     }
+    txn.setLedgerVat(null);
     // 예정(오늘보다 미래 날짜의 지출)은 손익에 넣지 않는다 — 그날이 되면 EasyLedgerAutopilot.releaseDue가 분개한다.
     if (txn.isLedgerScheduled()) {
       return;
@@ -166,12 +169,22 @@ public class EasyJournalService {
         .autoBasis(txn.getLedgerAutoBasis())
         .build());
     // 원거래와 같은 방향으로 저장된 취소(카드 취소)는 차변·대변을 뒤집어 원거래를 줄인다.
-    if ((txn.getDirection() == EasyTxnDirection.INCOME) != txn.isSameSideReversal()) {
+    if (txn.getBusiness().vatOn(txn.getOccurredOn())) txn.setLedgerVat(EasyVat.of(txn).vat());
+    long net = txn.getNetAmount();
+    long vat = txn.getAmount() - net;
+    boolean income = (txn.getDirection() == EasyTxnDirection.INCOME) != txn.isSameSideReversal();
+    if (income) {
       line(entry, settlement, txn.getAmount(), 0L, 0);
-      line(entry, txn.getAccount(), 0L, txn.getAmount(), 1);
+      line(entry, txn.getAccount(), 0L, net, 1);
     } else {
-      line(entry, txn.getAccount(), txn.getAmount(), 0L, 0);
+      line(entry, txn.getAccount(), net, 0L, 0);
       line(entry, settlement, 0L, txn.getAmount(), 1);
+    }
+    // 일반과세 사업체만 부가세를 계정과 같은 쪽에 따로 적는다.
+    if (vat > 0) {
+      EasyAccount vatAccount = requireVatAccount(
+          txn.getAccount().getDirection() == EasyAccountDirection.INCOME ? EasyVat.RECEIVED : EasyVat.PAID);
+      line(entry, vatAccount, income ? 0L : vat, income ? vat : 0L, 2);
     }
   }
 
@@ -209,6 +222,11 @@ public class EasyJournalService {
       int order) {
     lineRepository.save(EasyJournalLine.builder()
         .entry(entry).account(account).debit(debit).credit(credit).sortOrder(order).build());
+  }
+
+  private EasyAccount requireVatAccount(String code) {
+    return accountRepository.findByCode(code)
+        .orElseThrow(() -> new IllegalStateException("부가세 계정(" + code + ")이 없습니다. V1361 migration을 확인해 주세요."));
   }
 
   private EasyAccount requireSettlement() {

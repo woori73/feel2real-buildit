@@ -5,6 +5,8 @@ import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLe
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLedgerAutopilot.Answer;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity.EasyLedgerMerchantRule.Target;
 import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyLedgerAutopilot.Rule;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyVatService;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,15 +23,18 @@ final class CoordLedgerActions implements CoordActions {
 
   static final String ANSWER = "LEDGER_ANSWER";
   static final String RULE = "LEDGER_RULE";
+  static final String VAT = "LEDGER_VAT";
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private final EasyLedgerAutopilot ledger;
+  private final EasyVatService vat;
 
   @Override public Set<String> areas() { return Set.of("LEDGER"); }
-  @Override public Set<String> kinds() { return Set.of(ANSWER, RULE); }
+  @Override public Set<String> kinds() { return Set.of(ANSWER, RULE, VAT); }
 
   @Override
   public Draft prepare(String area, Long bid, String action, JsonNode args) {
+    if (VAT.equals(action)) return prepareVat(bid, args);
     if (ANSWER.equals(action)) {
       List<Answer> answers = parseAnswers(args.path("answers"));
       ledger.validateAnswers(bid, answers);
@@ -63,6 +68,18 @@ final class CoordLedgerActions implements CoordActions {
     return new Draft(RULE,Map.of("rule",rule),title,title);
   }
 
+  private Draft prepareVat(Long bid, JsonNode args) {
+    String type = args.path("vatType").asString("");
+    if (!Set.of("GENERAL", "EXEMPT").contains(type)) throw new IllegalArgumentException("일반과세인지 면세인지 알려 주세요.");
+    boolean on = "GENERAL".equals(type);
+    LocalDate from = on && args.hasNonNull("startDate") ? LocalDate.parse(args.path("startDate").asString()) : null;
+    var change = vat.preview(bid, on, from);
+    String title = (on ? from + "부터 부가세를 따로 적는 장부(일반과세)로 바꿀까요?" : "부가세를 나누지 않는 장부로 되돌릴까요?")
+        + "\n거래 " + change.affected() + "건을 다시 정리합니다."
+        + (change.closed() > 0 ? " 마감한 기간의 " + change.closed() + "건은 그대로 둡니다." : "");
+    return new Draft(VAT, on ? Map.of("vatType", type, "startDate", from.toString()) : Map.of("vatType", type), title, title);
+  }
+
   private Rule parseRule(Long bid, JsonNode input) {
     var weekday = input.get("weekday");
     if (weekday != null && (!weekday.isIntegralNumber() || weekday.asLong() < 1 || weekday.asLong() > 7))
@@ -89,6 +106,11 @@ final class CoordLedgerActions implements CoordActions {
   @Override
   public Map<String, Object> execute(String kind, JsonNode plan) {
     long bid = plan.path("businessId").asLong();
+    if (VAT.equals(kind)) {
+      boolean on = "GENERAL".equals(plan.path("vatType").asString());
+      var change = vat.apply(bid, on, on ? LocalDate.parse(plan.path("startDate").asString()) : null);
+      return Map.of("label", "장부 부가세 방식 변경 완료", "reposted", change.affected(), "closedKept", change.closed());
+    }
     if (ANSWER.equals(kind)) {
       var answers = parseAnswers(plan.path("answers"));
       var rules = plan.path("rules").valueStream().map(node -> JSON.convertValue(node,Rule.class)).toList();
