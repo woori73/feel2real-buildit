@@ -160,6 +160,7 @@ jobs:
           src/test/js/grammar_review_batch.test.js
           src/test/js/studio_catalog.test.js
           src/test/js/codi_scroll_bottom.test.js
+          src/test/js/codi_member_pay.test.js
           src/test/js/codi_message_markup.test.js
           src/test/js/codi_view_cards.test.js
           src/test/js/codi_app_update.test.js

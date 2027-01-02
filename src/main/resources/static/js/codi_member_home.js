@@ -33,7 +33,7 @@
     return { ok: false, note: '지금은 보내지 못했습니다. 잠시 뒤 다시 눌러 주세요.' };
   }
 
-  const VIEWS = ['connect', 'talk', 'debt', 'help', 'me', 'call', 'fss', 'fund', 'rate', 'support', 'tax'];
+  const VIEWS = ['connect', 'talk', 'debt', 'help', 'me', 'call', 'fss', 'fund', 'rate', 'support', 'tax', 'calc'];
   /** 주소의 #이름 → 보일 칸. 모르는 이름이면 첫 화면. */
   function viewOf(hash) {
     const name = (hash || '').replace(/^#/, '');
@@ -127,7 +127,7 @@
     location.href = '/codi';
   }
 
-  el('cmhForm').addEventListener('submit', (event) => { event.preventDefault(); const text = el('cmhQuestion').value; if (text.trim() || el('cmhClosed')) ask(toJipijigi(text)); else el('cmhQuestion').focus(); });
+  el('cmhForm').addEventListener('submit', (event) => { event.preventDefault(); const text = el('cmhQuestion').value; if (window.codiMemberPay?.wants(text)) codiMemberPay.open(text); else if (text.trim() || el('cmhClosed')) ask(toJipijigi(text)); else el('cmhQuestion').focus(); });
   document.querySelectorAll('.cmh-copy').forEach((b) => b.addEventListener('click', async () => {
     let note = '복사했어요. 뮤즈를 열어 붙여 넣으세요.';
     try { await navigator.clipboard.writeText(b.dataset.ask); } catch (_) { note = '복사하지 못했어요. 뮤즈에게 「지피지기에서 찾아 줘」라고 말해 보세요.'; }
@@ -156,9 +156,9 @@
     const asked = viewOf(location.hash);
     const view = document.querySelector(`[data-view="${asked}"]`) ? asked : 'home';
     document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== view; });
-    el('cmhBack').hidden = !['connect', 'call', 'fss', 'fund', 'rate', 'support', 'tax'].includes(view);
+    el('cmhBack').hidden = !['connect', 'call', 'fss', 'fund', 'rate', 'support', 'tax', 'calc'].includes(view);
     el('cmhBack').href = view === 'connect' ? '#me' : '#';
-    const tab = { connect: 'me', call: 'help', fss: 'help', fund: 'help', rate: 'home', support: 'home', tax: 'home' }[view] || view;
+    const tab = { connect: 'me', call: 'help', fss: 'help', fund: 'help', rate: 'home', support: 'home', tax: 'home', calc: 'home' }[view] || view;
     document.querySelectorAll('[data-tab]').forEach((a) => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     window.scrollTo(0, 0);
     if (view === 'talk' && !talking) { talking = true; openTalk(); }

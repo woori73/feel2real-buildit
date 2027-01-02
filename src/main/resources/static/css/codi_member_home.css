@@ -179,3 +179,14 @@ button.cmh-row { border: 0; background: none; } button.cmh-row b { font-weight: 
 .cmh-date { flex: none; min-width: 5.2rem; color: var(--blue); } .cmh-dates li > span { flex: 1 1 11rem; min-width: 0; }
 .cmh-dates small { display: block; color: var(--sub); font-size: .92rem; line-height: 1.5; } .cmh-dates em { margin-left: .5rem; font-style: normal; }
 .cmh-dates.is-mine em { display: none; }
+
+/* 급여·월세 계산 */
+.cmh-try button { min-height: 44px; padding: 0 1.1rem; border: 1px solid #C6D0DC; border-radius: 22px; background: #fff; color: var(--ink); font: inherit; }
+#calcForm .cmh-search { margin-bottom: .7rem; } #calcPay, #calcRent { margin-top: .9rem; } #calcForm .cmh-card { margin-bottom: .9rem; } #calcForm .cmh-card > p:first-child { margin: 0; }
+#calcForm [hidden] { display: none; }
+#calcForm .cmh-search { flex-wrap: wrap; border-radius: 22px; } #calcForm .cmh-search textarea { flex: 1 1 100%; max-height: 14rem; } #calcForm .cmh-search button { flex: 1; }
+#calcForm .cmh-bigno { font-size: min(2.3rem, 9vw); } #calcRent { scroll-margin-top: 5rem; }
+.cmh-pairs dt small { display: block; color: var(--sub); font-size: .88rem; }
+.cmh-slip > div:first-child { font-weight: 700; }
+.cmh-calcnote { margin: 0 0 .9rem; color: var(--sub); } .cmh-calcnote li + li { margin-top: .3rem; }
+.cmh-num #payDate { width: 11rem; }

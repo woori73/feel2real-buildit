@@ -12,10 +12,11 @@
   <link rel="manifest" href="/manifest-member.json">
   <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
   <link rel="stylesheet" href="/css/codi_member.css?v=9">
-  <link rel="stylesheet" href="/css/codi_member_home.css?v=14">
+  <link rel="stylesheet" href="/css/codi_member_home.css?v=15">
   <script defer src="/js/codi_member.js?v=10"></script>
   <script defer src="/js/codi_filing.js?v=3"></script>
-  <script defer src="/js/codi_member_home.js?v=14"></script>
+  <script defer src="/js/codi_member_home.js?v=15"></script>
+  <script defer src="/js/codi_member_pay.js?v=1"></script>
   <script defer src="/js/case_predict.js?v=2"></script>
   <script defer src="/js/codi_rate.js?v=3"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
@@ -48,6 +49,7 @@
       <div class="cmh-list">
         <a class="cmh-row" href="#support"><i class="c2"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6l3.500 12L12 8l3.500 10L19 6M4 12h16"/></svg></i><span><b>대출·지원사업</b><small th:text="${nextSupport == null ? '2027년 공고를 모았어요' : nextSupport.name + ' ' + nextSupport.badge(today)}"></small></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a>
         <a class="cmh-row" href="#tax"><i class="c4"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg></i><span><b>세금 날짜</b><small id="taxNext">다음 신고일 보기</small></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a>
+        <a class="cmh-row" href="#calc"><i class="c1"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01"/></svg></i><span><b>급여·월세 계산</b><small>주휴수당 · 급여명세서 · 적정 월세</small></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a>
       </div>
       <h2>많이 묻는 질문</h2>
       <!-- 정해 둔 답이다. AI에게 묻지 않으므로 무료 횟수와 토큰을 쓰지 않는다(원장 지시 2026-12-27). 제도가 바뀌면 여기 글과 날짜를 함께 고친다. -->
@@ -189,6 +191,40 @@
       <h2>폐업했다면</h2>
       <div class="cmh-card"><ul class="cmh-ready"><li>부가세: 폐업한 달의 다음 달 25일까지 신고해요. 12월에 폐업했으면 1월 25일이에요.</li><li>종합소득세: 폐업한 다음 해 5월에 신고해요.</li></ul></div>
       <p class="codi-member-note">국세청 안내와 세법을 2027년 1월에 확인했어요. 쉬는 날과 겹치면 다음 날로 적었어요. 헷갈리면 국세상담센터 126에 물어보세요.</p>
+    </section>
+
+    <!-- 급여·월세 계산(원장 지시 2027-01-02): 말로 적은 한 줄을 codi_member_pay.js가 바로 계산한다. AI를 부르지 않고, 적은 내용은 보내지 않는다. 요율은 그 파일의 YEAR에서 고친다. -->
+    <section data-view="calc" hidden>
+      <h1>급여·월세 계산</h1>
+      <form id="calcForm">
+        <div class="cmh-search"><textarea id="calcText" rows="1" maxlength="300" aria-label="계산할 내용" placeholder="시급 11,000원, 주 20시간"></textarea><button type="submit">계산</button></div>
+        <div class="cmh-chips cmh-try">
+          <button type="button" data-calc="시급 11,000원, 주 20시간">주휴수당·급여명세서</button>
+          <button type="button" data-calc="월급 250만원, 식대 20만원">월급 직원</button>
+          <button type="button" data-calc="매출 2,000만원, 재료비 35%, 인건비 400만원, 월세 200만원">적정 월세</button>
+        </div>
+        <p class="cmh-said" id="calcSay" role="status"></p>
+        <div class="cmh-chips cmh-try" id="calcWeeks" hidden><button type="button" data-week="12">주 12시간</button><button type="button" data-week="20">주 20시간</button><button type="button" data-week="30">주 30시간</button><button type="button" data-week="40">주 40시간</button></div>
+        <div id="calcPay" hidden>
+          <div class="cmh-card"><p>직원이 받는 금액</p><p class="cmh-bigno" id="payNet"></p>
+            <p class="cmh-warn" id="payLow" hidden></p>
+            <fieldset><legend class="cmh-hidden">떼는 방법</legend><div class="cmh-chips">
+              <label><input type="radio" name="mode" value="insured"><span>4대보험</span></label><label><input type="radio" name="mode" value="freelance"><span>3.3%</span></label><label><input type="radio" name="mode" value="none"><span>떼지 않음</span></label>
+            </div></fieldset>
+            <dl class="cmh-pairs cmh-slip" id="payItems"></dl><dl class="cmh-pairs cmh-slip" id="payCuts"></dl></div>
+          <div class="cmh-card"><h2>급여명세서 보내기</h2>
+            <label class="cmh-num" for="payName"><span>직원 이름</span><input id="payName" type="text" maxlength="30" autocomplete="off"></label>
+            <label class="cmh-num" for="payDate"><span>지급일</span><input id="payDate" type="date"></label>
+            <button type="button" class="cmh-go" id="paySend">문자·카톡으로 보내기</button>
+            <p class="cmh-said" id="paySaid" role="status"></p></div>
+          <ul class="cmh-ready cmh-calcnote" id="payNotes"></ul>
+          <p class="codi-member-note">2027년 1월 최저임금·보험 요율과 2026년 3월 간이세액표로 계산했어요. 공단 고지서와 조금 다를 수 있어요.</p>
+        </div>
+        <div id="calcRent" hidden>
+          <div class="cmh-card"><p>적정 월세</p><p class="cmh-bigno" id="rentMax"></p><dl class="cmh-pairs" id="rentPairs"></dl></div>
+          <ul class="cmh-ready cmh-calcnote" id="rentNotes"></ul>
+        </div>
+      </form>
     </section>
 
     <!-- 감면율 예측(원장 승인 2026-12-28): AI를 부르지 않는다. 적은 내용은 이 휴대폰에만 두고, 「내 결과 남기기」를 누를 때만 이름 없이 보낸다. -->
