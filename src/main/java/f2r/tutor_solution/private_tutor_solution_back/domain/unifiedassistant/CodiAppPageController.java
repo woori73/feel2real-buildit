@@ -1,6 +1,8 @@
 package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
 import f2r.tutor_solution.private_tutor_solution_back.config.security.JwtTokenProvider.AuthenticatedPrincipal;
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxCalendar;
+import f2r.tutor_solution.private_tutor_solution_back.domain.govsupport.SmallBizSupport2027;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Controller
 @RequiredArgsConstructor
 class CodiAppPageController {
+  private static final EasyTaxCalendar TAX = new EasyTaxCalendar();
   private final CodiAppAccess access;
   private final CodiFirstSetup setup;
   private final CodiMemberConsentRepository consents;
@@ -93,6 +96,14 @@ class CodiAppPageController {
     var phone = memberPhone == null ? null : memberPhone.getIfAvailable();
     model.addAttribute("memberPhone", phone != null && phone.open(principal));
     model.addAttribute("mcpUrl", mcpBase + "/mcp/jipijigi");
+    var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+    model.addAttribute("today", today);
+    model.addAttribute("supports", SmallBizSupport2027.firstFor(SmallBizSupport2027.supports(), "희망리턴패키지"));
+    model.addAttribute("loans", SmallBizSupport2027.firstFor(SmallBizSupport2027.loans(), "재도전 특별자금"));
+    model.addAttribute("nextSupport", SmallBizSupport2027.next(today));
+    model.addAttribute("loanNotice", SmallBizSupport2027.LOAN_NOTICE);
+    model.addAttribute("supportNotice", SmallBizSupport2027.SUPPORT_NOTICE);
+    model.addAttribute("taxDates", TAX.shop(today));
     if (numbers != null) numbers.record(principal.userId(), CodiMemberNumbers.OPEN);
     return "codi_member_home";
   }

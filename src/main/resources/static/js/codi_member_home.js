@@ -33,7 +33,7 @@
     return { ok: false, note: '지금은 보내지 못했습니다. 잠시 뒤 다시 눌러 주세요.' };
   }
 
-  const VIEWS = ['connect', 'talk', 'debt', 'help', 'me', 'call', 'fss', 'fund', 'rate'];
+  const VIEWS = ['connect', 'talk', 'debt', 'help', 'me', 'call', 'fss', 'fund', 'rate', 'support', 'tax'];
   /** 주소의 #이름 → 보일 칸. 모르는 이름이면 첫 화면. */
   function viewOf(hash) {
     const name = (hash || '').replace(/^#/, '');
@@ -109,7 +109,13 @@
     return (late === 'some' ? '부실차주가 되려면 90일 이상 밀려야 해요. 지금은 ' : '밀린 것이 없으면 ') + '부실우려차주에 해당하는지 신용회복위원회(1600-5500)에 물어보세요.';
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { browserKind, fundAnswer, fundQuestion, CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload };
+  /** 고른 가게에 맞는 세금 날짜인가. 아직 고르지 않았으면 모두 보인다. */
+  function taxShown(who, type, staff) {
+    if (who === 'staff') return staff || !type;
+    return who === 'all' || !type || who === type;
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = { browserKind, fundAnswer, fundQuestion, CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload, taxShown };
   if (typeof document === 'undefined') return;
   const el = (id) => document.getElementById(id);
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -150,9 +156,9 @@
     const asked = viewOf(location.hash);
     const view = document.querySelector(`[data-view="${asked}"]`) ? asked : 'home';
     document.querySelectorAll('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== view; });
-    el('cmhBack').hidden = !['connect', 'call', 'fss', 'fund', 'rate'].includes(view);
+    el('cmhBack').hidden = !['connect', 'call', 'fss', 'fund', 'rate', 'support', 'tax'].includes(view);
     el('cmhBack').href = view === 'connect' ? '#me' : '#';
-    const tab = { connect: 'me', call: 'help', fss: 'help', fund: 'help', rate: 'home' }[view] || view;
+    const tab = { connect: 'me', call: 'help', fss: 'help', fund: 'help', rate: 'home', support: 'home', tax: 'home' }[view] || view;
     document.querySelectorAll('[data-tab]').forEach((a) => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     window.scrollTo(0, 0);
     if (view === 'talk' && !talking) { talking = true; openTalk(); }
@@ -300,4 +306,24 @@
   window.addEventListener('hashchange', paintFund);
   el('fundOpen').addEventListener('click', () => file(el('fundOpen'), el('fundNote'), codiFiling.FUND, {}));
   el('fundAsk').addEventListener('click', () => ask(toJipijigi('새출발기금 신청을 준비하다가 막혔어요. 가장 오래 밀린 대출은 ' + (el('fundLate').value ? el('fundLate').selectedOptions[0].textContent : '아직 확인 전') + '이에요. 무엇을 도울지 되묻지 말고, 지금 할 일을 지피지기 자료로 순서대로 짧게 알려 주세요.')));
+
+  /* ── 대출·지원사업, 세금 날짜 ── */
+  document.querySelectorAll('[data-support-ask]').forEach((b) => b.addEventListener('click', () => ask(toJipijigi('2027년 「' + b.dataset.name
+    + '」을 제가 받을 수 있을까요? 받을 수 있는지 알려면 필요한 것만 하나씩 물어보고, 맞으면 준비할 서류와 신청 순서를 알려 주세요.'))));
+  const TAX_KEY = 'codiMemberTax';
+  const taxForm = el('taxForm');
+  function paintTax() {
+    const type = taxForm.elements.type.value;
+    const staff = taxForm.elements.staff.checked;
+    const shown = [...el('taxList').children].filter((li) => { li.hidden = !taxShown(li.dataset.who, type, staff); return !li.hidden; });
+    el('taxList').classList.toggle('is-mine', !!type);
+    const next = shown.find((li) => type || li.dataset.who !== 'staff');
+    if (next) el('taxNext').textContent = next.querySelector('.cmh-date').textContent + '까지 ' + next.querySelector('span > b').textContent;
+  }
+  try { const kept = JSON.parse(localStorage.getItem(TAX_KEY) || '{}'); taxForm.elements.type.value = kept.type || ''; taxForm.elements.staff.checked = !!kept.staff; } catch (_) { /* 처음이거나 막힌 저장소 */ }
+  taxForm.addEventListener('change', () => {
+    try { localStorage.setItem(TAX_KEY, JSON.stringify({ type: taxForm.elements.type.value, staff: taxForm.elements.staff.checked })); } catch (_) { /* 이번에만 쓴다 */ }
+    paintTax();
+  });
+  paintTax();
 })();

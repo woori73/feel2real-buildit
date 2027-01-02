@@ -169,3 +169,13 @@ button.cmh-row { border: 0; background: none; } button.cmh-row b { font-weight: 
 .cmh-closed { width: min(88vw, 22rem); margin: auto; padding: 1.4rem; border: 0; border-radius: 20px; background: #fff; color: #13263a; line-height: 1.6; }
 .cmh-closed::backdrop { background: rgb(19 38 58 / .45); }
 .cmh-closed p:first-child { font-weight: 700; } .cmh-closed p + p { margin-top: .4rem; } .cmh-closed form { margin-top: 1rem; }
+
+/* 대출·지원사업, 세금 날짜 */
+.cmh-row em.cmh-tag { margin-top: .3rem; font-style: normal; }
+.cmh-faq > div button.cmh-go { margin-bottom: .1rem; }
+.cmh-tel { display: inline-flex; align-items: center; min-height: 44px; margin-left: .4rem; color: var(--blue); }
+.cmh-list.cmh-dates { display: block; margin: .9rem 0; padding: 0; list-style: none; }
+.cmh-dates li { display: flex; flex-wrap: wrap; gap: .1rem 1rem; padding: .9rem 1rem; } .cmh-dates li:not([hidden]) ~ li { border-top: 1px solid #EDF1F5; }
+.cmh-date { flex: none; min-width: 5.2rem; color: var(--blue); } .cmh-dates li > span { flex: 1 1 11rem; min-width: 0; }
+.cmh-dates small { display: block; color: var(--sub); font-size: .92rem; line-height: 1.5; } .cmh-dates em { margin-left: .5rem; font-style: normal; }
+.cmh-dates.is-mine em { display: none; }

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { browserKind, fundAnswer, fundQuestion, CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload } = require('../../main/resources/static/js/codi_member_home.js');
+const { browserKind, fundAnswer, fundQuestion, CALL_TEXTS, smsUrl, STORES, storeUrl, sendFeedback, viewOf, fundClosed, toJipijigi, debtText, debtPayload, taxShown } = require('../../main/resources/static/js/codi_member_home.js');
 const student = require('../../main/resources/static/js/student_codi.js');
 
 test('given 재원생 앱 비서 목록 when 회원 앱과 견주면 then 설치 링크가 모두 같다', () => {
@@ -126,4 +126,16 @@ test('given 두 답이 모두 맞음 when 답하면 then 신청할 수 있다고
   const said = days.map((d) => fundAnswer('90', 'yes', d));
   // then
   said.forEach((s) => { assert.doesNotMatch(s, /바로 신청/); assert.match(s, /심사해요/); assert.match(s, /1660-1378/); });
+});
+
+test('given 내 가게 유형 when 세금 날짜를 거르면 then 맞는 날짜만 남는다', () => {
+  // given
+  const all = ['general', 'simple', 'exempt', 'staff', 'all'];
+  const shown = (type, staff) => all.filter((who) => taxShown(who, type, staff));
+  // when / then
+  assert.deepEqual(shown('', false), all);
+  assert.deepEqual(shown('general', false), ['general', 'all']);
+  assert.deepEqual(shown('exempt', true), ['exempt', 'staff', 'all']);
+  assert.equal(viewOf('#support'), 'support');
+  assert.equal(viewOf('#tax'), 'tax');
 });

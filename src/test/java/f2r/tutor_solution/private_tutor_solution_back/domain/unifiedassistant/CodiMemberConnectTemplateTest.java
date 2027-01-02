@@ -2,6 +2,8 @@ package f2r.tutor_solution.private_tutor_solution_back.domain.unifiedassistant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import f2r.tutor_solution.private_tutor_solution_back.domain.easy.service.EasyTaxCalendar;
+import f2r.tutor_solution.private_tutor_solution_back.domain.govsupport.SmallBizSupport2027;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -87,5 +89,34 @@ class CodiMemberConnectTemplateTest {
     assertThat(owner.select(".codi-bar h1").text()).isEqualTo("코디");
     assertThat(owner.getElementById("codiFace")).isNotNull();
     assertThat(owner.select("a[href=/codi/in]")).isEmpty();
+  }
+
+  @Test
+  void givenNewYear_whenMemberHomeRendered_thenSupportsAndTaxDatesAreInsideTheApp() throws Exception {
+    // given: 1월 2일, 회원 첫 화면
+    var page = org.jsoup.Jsoup.parse(Files.readString(Path.of("src/main/resources/templates/codi_member_home.html"))).body().html();
+    var engine = new SpringTemplateEngine();
+    engine.setTemplateResolver(new StringTemplateResolver());
+    var servlet = new MockServletContext();
+    var exchange = JakartaServletWebApplication.buildApplication(servlet).buildExchange(new MockHttpServletRequest(servlet), new MockHttpServletResponse());
+    var today = java.time.LocalDate.of(2027, 1, 2);
+    var values = new java.util.HashMap<String, Object>(Map.of("mcpUrl", "x", "memberPhone", false, "thanks", false, "left", "", "today", today));
+    values.put("supports", SmallBizSupport2027.firstFor(SmallBizSupport2027.supports(), "희망리턴패키지"));
+    values.put("loans", SmallBizSupport2027.firstFor(SmallBizSupport2027.loans(), "재도전 특별자금"));
+    values.put("nextSupport", SmallBizSupport2027.next(today));
+    values.put("taxDates", new EasyTaxCalendar().shop(today));
+
+    // when
+    var out = org.jsoup.Jsoup.parse(engine.process(page, new WebContext(exchange, java.util.Locale.KOREA, values)));
+
+    // then
+    assertThat(out.select("a[href=#support] small").text()).isEqualTo("대환대출 1월 4일 시작 · 2일 남음");
+    var rows = out.select("[data-view=support] details");
+    assertThat(rows).hasSize(SmallBizSupport2027.supports().size() + SmallBizSupport2027.loans().size());
+    assertThat(rows.getFirst().text()).contains("희망리턴패키지", "새출발기금 약정자 전용");
+    assertThat(rows.get(SmallBizSupport2027.supports().size()).text()).contains("재도전 특별자금", "1월 11일 시작");
+    assertThat(rows.select("button[data-support-ask]").eachAttr("data-name")).doesNotContain("").hasSize(rows.size());
+    assertThat(out.select("#taxList li").getFirst().text()).contains("1월 11일", "원천세", "직원 있음");
+    assertThat(out.select("#taxList li[data-who=general]").getFirst().text()).contains("1월 25일", "부가세 신고");
   }
 }

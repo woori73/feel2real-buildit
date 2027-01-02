@@ -80,6 +80,11 @@ public final class SmallBizSupport2027 {
     return SUPPORTS;
   }
 
+  /** 회원 앱: 빚을 정리하고 다시 시작하는 분에게 먼저 필요한 것을 맨 위에 둔다. */
+  public static List<Item> firstFor(List<Item> items, String name) {
+    return items.stream().sorted(Comparator.comparing(i -> !i.name().equals(name))).toList();
+  }
+
   /** 앞으로 접수를 시작할 가장 가까운 것. 다 시작했으면 null. */
   public static Item next(LocalDate today) {
     return LOANS.stream().filter(i -> i.start() != null && i.start().isAfter(today)).min(Comparator.comparing(Item::start)).orElse(null);
