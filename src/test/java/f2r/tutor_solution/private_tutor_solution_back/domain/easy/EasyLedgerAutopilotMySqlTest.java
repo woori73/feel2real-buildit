@@ -68,6 +68,7 @@ class EasyLedgerAutopilotMySqlTest {
   @Autowired EasyLedgerAutopilot autopilot;
   @Autowired EasyFinancialStatementService financial;
   @Autowired EasyTaxReports reports;
+  @Autowired EasyStatusReport statusReport;
   @Autowired EasyTaxFiles files;
   @Autowired CoordinatorService codi;
   @Autowired UserRepository users;
@@ -516,6 +517,52 @@ class EasyLedgerAutopilotMySqlTest {
     }
     assertThat(ruleCount(foreign)).isZero();
     assertThat(journalExpense(foreign)).isZero();
+  }
+
+  @Test
+  @Transactional
+  void givenCopiedSalesPostedAndPending_whenAnsweredSame_thenOnlyCopiesLeaveIncomeAndRowsRemain() {
+    // given: 원래 매출 2건, 겹쳐 들어와 이미 분개된 1건과 아직 분개되지 않은 1건
+    var business = business();
+    long bid = business.getBusinessId();
+    var owner = actor("TUTOR");
+    doReturn(business).when(access).requireAllowedBusiness(owner, bid);
+    long original = saved(bid, NOVEMBER, "원래 카드사", 350_000, "INCOME", "INCOME_TUITION");
+    long other = saved(bid, NOVEMBER.plusDays(1), "원래 카드사", 480_000, "INCOME", "INCOME_TUITION");
+    long posted = saved(bid, NOVEMBER, "다른 표기", 350_000, "INCOME", "INCOME_TUITION");
+    long pending = saved(bid, NOVEMBER.plusDays(1), "또 다른 표기", 480_000, "INCOME", null);
+    assertThat(transactions.findById(posted).orElseThrow().getLedgerQuestion()).isNull();
+    assertThat(transactions.findById(pending).orElseThrow().getLedgerQuestion()).isNotBlank();
+    var answers = List.of(new EasyLedgerAutopilot.Answer(posted, "SAME", false),
+        new EasyLedgerAutopilot.Answer(pending, "SAME", false));
+    // when
+    autopilot.validateAnswers(bid, answers);
+    autopilot.applyAnswers(bid, answers);
+    entities.flush();
+    // then
+    assertThat(financial.incomeStatement(bid, NOVEMBER, NOVEMBER.plusDays(1)).revenue()).isEqualTo(830_000);
+    assertThat(ledger.profit(bid, NOVEMBER, NOVEMBER.plusDays(1)).income()).isEqualTo(830_000);
+    assertThat(autopilot.count(bid, NOVEMBER, NOVEMBER.plusDays(1))).isZero();
+    assertThat(transactions.findAllById(List.of(original, other, posted, pending))).hasSize(4);
+    assertThat(String.join("\n", statusReport.read(owner, bid, 2026).checks())).doesNotContain("수입에 넣지 않은 입금");
+    assertThatThrownBy(() -> autopilot.applyAnswers(bid, answers)).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @Transactional
+  void givenNotEnoughOriginals_whenAnsweredSame_thenRefusedAndIncomeKept() {
+    // given: 같은 금액 2건 가운데 2건을 모두 빼려는 경우와, 짝이 없는 경우
+    long bid = business().getBusinessId();
+    long one = saved(bid, NOVEMBER, "카드사", 350_000, "INCOME", "INCOME_TUITION");
+    long two = saved(bid, NOVEMBER, "다른 표기", 350_000, "INCOME", "INCOME_TUITION");
+    long alone = saved(bid, NOVEMBER, "카드사", 90_000, "INCOME", "INCOME_TUITION");
+    var both = List.of(new EasyLedgerAutopilot.Answer(one, "SAME", false),
+        new EasyLedgerAutopilot.Answer(two, "SAME", false));
+    // when / then
+    assertThatThrownBy(() -> autopilot.applyAnswers(bid, both)).hasMessageContaining("모자라");
+    assertThatThrownBy(() -> autopilot.validateAnswers(bid,
+        List.of(new EasyLedgerAutopilot.Answer(alone, "SAME", false)))).hasMessageContaining("모자라");
+    assertThat(financial.incomeStatement(bid, NOVEMBER, NOVEMBER).revenue()).isEqualTo(790_000);
   }
 
   @Test

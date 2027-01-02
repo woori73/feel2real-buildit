@@ -1078,7 +1078,7 @@ public class McpGateway {
         Map.of("month", string(), "businessId", id,"merchant",string()), List.of()));
     var condition = Map.of("txnId", id, "target", Map.of("type","string","enum",List.of("MERCHANT","PAYEE","TRANSFER")),
         "direction", Map.of("type","string","enum",List.of("INCOME","EXPENSE")), "weekday", integer(1,7), "choice", string());
-    out.add(draftTool("f2r_ledger_answer", "한 마디 설명에 맞는 거래들을 answers에 묶습니다. 추천대로라면 suggested가 있는 거래만 고릅니다. rules는 앞으로 적용할 조건 목록. txnId는 답안의 기준 거래, target은 가맹점 MERCHANT·이체 상대 PAYEE·특정 요일 모든 이체 TRANSFER, weekday는 월=1~일=7. 조건 규칙에는 remember=false. 거래와 규칙을 함께 보여 주고 동의 후 f2r_confirm 한 번으로 확정합니다.",
+    out.add(draftTool("f2r_ledger_answer", "한 마디 설명에 맞는 거래들을 answers에 묶습니다. 추천대로라면 suggested가 있는 거래만 고릅니다. rules는 앞으로 적용할 조건 목록. txnId는 답안의 기준 거래, target은 가맹점 MERCHANT·이체 상대 PAYEE·특정 요일 모든 이체 TRANSFER, weekday는 월=1~일=7. 조건 규칙에는 remember=false. 사용자가 겹친 거래를 빼 달라고 하면 이미 분개된 거래도 choice=SAME으로 뺍니다(같은 날·같은 금액의 원래 거래가 장부에 남아야 하며 기록은 지우지 않음). 거래와 규칙을 함께 보여 주고 동의 후 f2r_confirm 한 번으로 확정합니다.",
         Map.of("businessId", id, "requestId", string(), "answers", Map.of("type", "array", "minItems", 1,
             "items", Map.of("type","object","properties",Map.of("txnId",id,"choice",string(),"remember",Map.of("type","boolean")),
                 "required",List.of("txnId","choice","remember"))),
