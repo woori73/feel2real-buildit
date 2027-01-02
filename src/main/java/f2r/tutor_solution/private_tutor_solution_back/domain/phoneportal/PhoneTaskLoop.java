@@ -1938,7 +1938,7 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
               : packages != null && "open_app".equals(action)
               ? directScopedOpenApp(userId, value) : directCommand(userId, screen, action, value, node);
           if (command == null) {
-            outcome = "TARGET_UNAVAILABLE";
+            outcome = "tap".equals(action) ? COVERED : "TARGET_UNAVAILABLE";
           } else if (reservation.cancelled) {
             outcome = "STALE";
           } else {
@@ -2004,7 +2004,8 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
       if (off) access.markNeeded(userId, "");
       log(userId, runId, 0, event, "refused");
       return DirectStep.unavailable(Status.FAILED, refusal(refused.getMessage(), off),
-          off, !attempted && SHARE_PAUSED.equals(refused.getMessage()) ? "SHARE_PAUSED" : Set.of("node_required", "node_not_editable", "no_focused_input", "keyboard_not_open")
+          off, "covered".equals(refused.getMessage()) ? COVERED
+              : !attempted && SHARE_PAUSED.equals(refused.getMessage()) ? "SHARE_PAUSED" : Set.of("node_required", "node_not_editable", "no_focused_input", "keyboard_not_open")
               .contains(refused.getMessage()) ? refused.getMessage() : attempted ? "UNCONFIRMED" : "UNAVAILABLE");
     } finally {
       running.remove(userId, reservation);
@@ -2087,9 +2088,10 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
     return switch (action) {
       case "tap" -> {
         var target = screen.node(node);
-        yield target.editable() && screen.strictInput()
-            ? PortalProtocol.focusAt(screen, target.centerX(), target.centerY())
-            : PortalProtocol.tap(target.centerX(), target.centerY());
+        if (target.editable() && screen.strictInput())
+          yield PortalProtocol.focusAt(screen, target.centerX(), target.centerY());
+        var spot = screen.tapPoint(target);
+        yield spot == null ? null : PortalProtocol.tapInApp(spot[0], spot[1]);
       }
       case "long_press" -> {
         var target = screen.node(node);
@@ -2231,6 +2233,9 @@ public class PhoneTaskLoop implements PhoneTaskRunner {
         && target.right() > target.left() && target.bottom() > target.top()
         && target.right() <= screen.width() && target.bottom() <= screen.height();
   }
+
+  /** 단추가 다른 단추나 떠 있는 창에 가려 누르지 않았다. */
+  static final String COVERED = "COVERED";
 
   private static boolean directSendCandidate(PhoneScreen screen, PhoneScreen.Node target) {
     return directBounds(screen, target) && target.clickable() && !target.editable()

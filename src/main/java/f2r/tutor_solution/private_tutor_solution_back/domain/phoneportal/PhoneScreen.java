@@ -81,6 +81,32 @@ public record PhoneScreen(String app, String packageName, boolean keyboard, int 
     return !b.resourceId().isEmpty() && a.label().isEmpty() && a.resourceId().equals(b.resourceId());
   }
 
+  /** 누를 자리를 고르는 비율. 가운데가 첫 번째다. */
+  private static final double[] SPOTS = {0.5, 0.25, 0.75, 0.1, 0.9};
+
+  /**
+   * 요소에서 실제로 누를 자리 {x, y}. 보통은 가운데이고, 가운데가 위에 겹친 다른 단추(아래 메뉴·동그란 추가 단추)에 가려졌으면
+   * 가려지지 않은 자리를 찾는다. 전부 가려졌으면 null: 눌러도 위의 단추가 눌린다(2027-01-02 드라이브 폴더를 눌렀는데 「공유됨」이 열림).
+   */
+  int[] tapPoint(Node target) {
+    if (spotFree(target, target.centerX(), target.centerY(), true)) return new int[] {target.centerX(), target.centerY()};
+    for (double down : SPOTS)
+      for (double across : SPOTS) {
+        int x = target.left() + (int) ((target.right() - target.left()) * across);
+        int y = target.top() + (int) ((target.bottom() - target.top()) * down);
+        if (spotFree(target, x, y, false)) return new int[] {x, y};
+      }
+    return null;
+  }
+
+  /** 그 자리에 target보다 뒤에 그려진 다른 누르는 요소가 없는가. insideOk면 target 안에 든 단추는 가린 것으로 보지 않는다(묶음 줄). */
+  private boolean spotFree(Node target, int x, int y, boolean insideOk) {
+    return nodes.stream().noneMatch(n -> n.n() > target.n() && n.clickable()
+        && x >= n.left() && x < n.right() && y >= n.top() && y < n.bottom()
+        && !(insideOk && n.left() >= target.left() && n.right() <= target.right()
+            && n.top() >= target.top() && n.bottom() <= target.bottom()));
+  }
+
   private static long distance(Node a, Node b) {
     long dx = a.centerX() - b.centerX(), dy = a.centerY() - b.centerY();
     return dx * dx + dy * dy;

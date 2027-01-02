@@ -42,6 +42,11 @@ public final class PortalProtocol {
     return new Command("tap", ordered("x", x, "y", y));
   }
 
+  /** 앞 앱의 단추 누르기: 작은 영상 창이나 코디 동그라미가 그 자리를 덮고 있으면 휴대폰이 아래 단추를 직접 누른다(앱 0.4.83+, 그 전 앱은 보통 누르기). */
+  static Command tapInApp(int x, int y) {
+    return new Command("tap", ordered("x", x, "y", y, "inApp", true));
+  }
+
   static Command swipe(int startX, int startY, int endX, int endY, int durationMs) {
     return new Command("swipe", ordered("startX", startX, "startY", startY, "endX", endX, "endY", endY, "duration", durationMs));
   }

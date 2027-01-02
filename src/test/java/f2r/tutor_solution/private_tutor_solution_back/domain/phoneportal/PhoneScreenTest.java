@@ -13,6 +13,47 @@ import org.junit.jupiter.api.Test;
 
 class PhoneScreenTest {
 
+  private static PhoneScreen.Node spot(int n, int left, int top, int right, int bottom) {
+    return new PhoneScreen.Node(n, "Button", "단추" + n, "", "", left, top, right, bottom, true, false, false, false);
+  }
+
+  private static PhoneScreen of(PhoneScreen.Node... nodes) {
+    return new PhoneScreen("드라이브", "com.example", false, 720, 1767, List.of(nodes), false);
+  }
+
+  @Test
+  void givenFreeButtonAndRowWithInnerButton_whenChoosingSpot_thenKeepsCenter() {
+    // given
+    var row = spot(1, 0, 100, 700, 200);
+    var screen = of(row, spot(2, 300, 110, 400, 190), spot(3, 0, 200, 700, 300));
+
+    // when / then
+    assertThat(screen.tapPoint(row)).containsExactly(350, 150);
+  }
+
+  @Test
+  void givenFloatingButtonOverCenter_whenChoosingSpot_thenMovesToFreeSpot() {
+    // given: 동그란 추가 단추가 줄의 가운데와 오른쪽을 덮음
+    var row = spot(1, 0, 1300, 700, 1440);
+    var screen = of(row, spot(2, 300, 1280, 700, 1450));
+
+    // when
+    var point = screen.tapPoint(row);
+
+    // then
+    assertThat(point[0]).isBetween(0, 299);
+    assertThat(point[1]).isBetween(1300, 1439);
+  }
+
+  @Test
+  void givenRowUnderBottomMenu_whenChoosingSpot_thenNone() {
+    // given: 목록 줄이 아래 메뉴 밑에 통째로 깔림
+    var row = spot(1, 0, 1500, 700, 1600);
+
+    // when / then
+    assertThat(of(row, spot(2, 0, 1480, 720, 1650)).tapPoint(row)).isNull();
+  }
+
   @Test
   void givenFullTree_whenParsing_thenNumbersVisibleElementsTopToBottom() {
     // given

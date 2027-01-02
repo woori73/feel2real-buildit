@@ -259,6 +259,8 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
       case "take/text":
         return takeText(HandsWire.inputText(params), params.optBoolean("clear", false));
       case "tap":
+        if (params.optBoolean("inApp") && floatingOver(params.getInt("x"), params.getInt("y")))
+          return clickBelow(params.getInt("x"), params.getInt("y"));
         return gesture(line(params.getInt("x"), params.getInt("y"), params.getInt("x"), params.getInt("y")), 60);
       case "swipe":
         return gesture(line(params.getInt("startX"), params.getInt("startY"), params.getInt("endX"), params.getInt("endY")),
@@ -501,6 +503,47 @@ public final class CodiHands extends AccessibilityService implements HandsSocket
     path.moveTo(Math.max(0, x1), Math.max(0, y1));
     path.lineTo(Math.max(0, x2), Math.max(0, y2));
     return path;
+  }
+
+  /** 앞 앱 위에 떠 있는 작은 창(영상 작은 창·코디 동그라미)이 그 자리를 덮고 있는가. */
+  private boolean floatingOver(int x, int y) {
+    AccessibilityNodeInfo root = frontRoot();
+    if (root == null) return false;
+    int[] size = screenSize();
+    try {
+      List<AccessibilityWindowInfo> windows = getWindows();
+      int front = Integer.MAX_VALUE;
+      for (AccessibilityWindowInfo window : windows) if (window.getId() == root.getWindowId()) front = window.getLayer();
+      for (AccessibilityWindowInfo window : windows) {
+        Rect box = new Rect();
+        window.getBoundsInScreen(box);
+        if (window.getId() != root.getWindowId() && window.getLayer() > front
+            && HandsWire.floatsOver(window.getType(), new int[] {box.left, box.top, box.right, box.bottom}, x, y, size[0], size[1]))
+          return true;
+      }
+    } catch (RuntimeException ignored) {
+      // 창 목록을 못 읽으면 덮은 창이 없다고 본다
+    }
+    return false;
+  }
+
+  /** 덮은 창 아래의 단추를 손가락 대신 직접 누른다. 없거나 거절되면 덮은 창을 잘못 누르지 않고 가려졌다고 알린다. */
+  private String clickBelow(int x, int y) {
+    AccessibilityNodeInfo node = clickableAt(frontRoot(), x, y, 0);
+    if (node == null || !node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) throw new IllegalStateException("covered");
+    return "ok";
+  }
+
+  /** 그 자리에서 가장 위에 그려진 누르는 요소. */
+  private static AccessibilityNodeInfo clickableAt(AccessibilityNodeInfo node, int x, int y, int depth) {
+    if (node == null || depth > 60) return null;
+    for (int i = node.getChildCount() - 1; i >= 0; i--) {
+      AccessibilityNodeInfo found = clickableAt(node.getChild(i), x, y, depth + 1);
+      if (found != null) return found;
+    }
+    Rect box = new Rect();
+    node.getBoundsInScreen(box);
+    return node.isVisibleToUser() && node.isEnabled() && node.isClickable() && box.contains(x, y) ? node : null;
   }
 
   private String gesture(Path path, long durationMs) throws Exception {

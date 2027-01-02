@@ -1111,6 +1111,24 @@ class PhoneTaskLoopTest {
   }
 
   @Test
+  void givenButtonUnderAnother_whenDirectTap_thenDoesNotPressAndSaysCovered() {
+    // given: 목록 줄 위에 아래 메뉴가 통째로 겹침
+    var menu = button("공유됨", 290).replace("\"left\":100", "\"left\":0").replace("\"bottom\":390", "\"bottom\":500");
+    var phone = phone(7, state("드라이브", button("폴더", 300), menu));
+    var loop = loop(5, 60);
+
+    // when
+    var read = loop.directStep(7, "gemini", null, null, "screen", "", false);
+    int folder = read.targets().stream().filter(t -> t.label().equals("폴더")).findFirst().orElseThrow().node();
+    var tapped = loop.directStep(7, "gemini", read.screenId(), folder, "tap", "", false);
+
+    // then
+    assertThat(tapped.outcome()).isEqualTo("COVERED");
+    assertThat(tapped.screenId()).isNotNull();
+    assertThat(phone.methods()).doesNotContain("tap");
+  }
+
+  @Test
   void givenExternalAgentSelectsNode_whenDirectStepRuns_thenTapsOnceReturnsFreshScreenAndNeverCallsBrain() {
     // given
     var front = new String[] {state("홈", button("검색", 300))};
