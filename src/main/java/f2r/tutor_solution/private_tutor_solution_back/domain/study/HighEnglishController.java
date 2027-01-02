@@ -31,7 +31,7 @@ public class HighEnglishController {
   public String watch(Model model) {
     return WatchPage.show(model, "수능특강 영어 13강 4번 내신 영상", BASE + "/video.mp4", "/images/high/english-car.webp",
         List.of(new WatchPage.Link("요약본 1쪽 보기", BASE + "/summary.pdf"), new WatchPage.Link("변형문제 견본", "/study/high#questions")),
-        new WatchPage.Link("← 고등 강의", "/#high"), null);
+        new WatchPage.Link("← 고등 강의", StudyRoomController.HIGH.path()), null);
   }
 
   @GetMapping(BASE + "/video.mp4")

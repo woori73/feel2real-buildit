@@ -1,0 +1,27 @@
+/* F2R 홈 첫 화면 「별빛포구」(2027-01-02 원장 지시). 글자는 rem: 휴대폰 글자 크기를 키우면 함께 커진다. */
+.fb{background:#fff;color:#17223a}.fb .fr-shell{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:0 32px;padding-block:18px 48px}
+.fr-shell #harbor-title{grid-column:1/-1;margin:0 0 12px;font-size:1.75rem;font-weight:800;line-height:1.3}
+.fb-map{position:sticky;z-index:3;top:16px;align-self:start;aspect-ratio:1014/642;overflow:hidden;border-radius:14px;background:#8fc9dc url(/images/home/harbor/map.webp) center/cover;box-shadow:0 3px 10px #17223a2e}
+.fb-codi{position:absolute;left:0;top:0;width:17%;aspect-ratio:1;background:url(/images/home/harbor/codi.webp) 0 0/900% 800%;transform-origin:50% 92%;will-change:transform;pointer-events:none}
+.fb-shade{position:absolute;left:0;top:0;width:9.4%;height:4.6%;border-radius:50%;background:#3a2a0a55;filter:blur(2px);pointer-events:none}
+.fb-pin{position:absolute;transform:translate(-50%,-50%);min-height:46px;padding:0 17px;border:0;border-radius:99px;background:#fffef9;color:#17223a;box-shadow:0 2px 7px #17223a55;font:800 1.1rem/1.2 var(--font-round,inherit);white-space:nowrap;cursor:pointer}
+.fb-pin:hover,.fb-pin.is-on{background:#17223a;color:#fff}
+.fb-pin[data-place=ebs]{left:84%;top:50.5%}.fb-pin[data-place=grade1]{left:83%;top:11.5%}.fb-pin[data-place=high]{left:49%;top:90%}
+.fb-pin[data-place=english]{left:16.5%;top:50.5%}.fb-pin[data-place=math]{left:16.5%;top:11.5%}.fb-pin[data-place=test]{left:49.7%;top:15%}
+.fr-shell .fb-group{display:flex;align-items:center;gap:11px;margin:0;padding:14px 0 6px;font-size:1.25rem;font-weight:800;line-height:1.35;scroll-margin-top:16px}.fr-shell .fb-group:first-child{padding-top:0}
+.fb-group i{flex:none;width:38px;height:38px;border-radius:50%;background:url(/images/home/harbor/map.webp) 0 0/480% auto}
+.fb-group[data-place=ebs] i{background-position:90% 68%}.fb-group[data-place=grade1] i{background-position:93% 20%}.fb-group[data-place=high] i{background-position:49% 100%}
+.fb-group[data-place=english] i{background-position:9% 70%}.fb-group[data-place=math] i{background-position:5% 23%}.fb-group[data-place=test] i{background-position:50% 4%}
+.fb-row{display:flex;align-items:center;gap:10px;min-height:60px;padding:6px 0;border-top:1px solid #e1e5ee;color:#17223a;text-decoration:none}
+.fb-row span{flex:1;min-width:0}.fb-row b{display:block;font-size:1.125rem;line-height:1.4;font-weight:800}.fb-row small{display:block;font-size:.9375rem;line-height:1.45;color:#4a5568}
+.fb-row em{font-style:normal;font-weight:700;font-size:.875rem;color:#1c7a50;white-space:nowrap}.fb-row em.is-later{color:#4a5568}
+.fb-row::after{content:"";flex:none;width:9px;height:9px;margin-right:3px;border:solid #8a94a6;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.fb-row:hover b{text-decoration:underline;text-underline-offset:4px}.fb-row.is-on{background:#eef3ff;box-shadow:-18px 0 #eef3ff,18px 0 #eef3ff}
+.fb :focus-visible{outline:3px solid #27459f;outline-offset:3px}
+/* 3D 마을 자리가 빠진 앱 시작 칸 */
+.ft-hero .fr-hero{grid-template-columns:minmax(0,1fr);padding-block:44px}
+/* 별빛포구에서 들어온 쪽의 위 단추 */
+.fb-back{display:inline-flex;align-items:center;min-height:44px;margin-left:auto;padding:0 16px;border-radius:99px;background:#edf1fb;color:#27459f;font:700 1rem/1.2 var(--font-round,inherit);text-decoration:none}
+.fb-ask{background:#fff}.fb-ask .fr-shell{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding-block:28px}.fb-ask p{margin:0;font-size:1.0625rem}
+@media(max-width:1020px){.fb .fr-shell{grid-template-columns:minmax(0,1fr)}.fb-map{top:0;margin-inline:-18px;border-radius:0}.fb-pin{min-height:38px;padding:0 11px;font-size:.90625rem}
+.fr-shell #harbor-title{margin-bottom:8px;font-size:1.5625rem}.fb .fr-shell{padding-block:8px 34px}.fr-shell .fb-group,.fr-shell .fb-group:first-child{padding-top:14px;scroll-margin-top:min(63.4vw,646px)}}

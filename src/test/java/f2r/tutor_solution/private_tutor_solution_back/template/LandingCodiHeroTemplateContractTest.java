@@ -185,7 +185,7 @@ class LandingCodiHeroTemplateContractTest {
     // when
     String price = page.select("#price").text();
     // then
-    assertThat(page.select("main > section").first().id()).isEqualTo("start");
+    assertThat(page.select("main > section").eachAttr("id")).startsWith("harbor", "start");
     assertThat(page.select("#start .fr-act a").eachAttr("href")).containsExactly("/teacher", "/student");
     assertThat(price).contains("학생 앱에서 하루 10번 무료", "10포인트", "50포인트", "100포인트", "1문항 100포인트",
         "40문항 6,000포인트", "80문항 10,000포인트", "1,500포인트", "1년 동안", "한 달 동안");
@@ -193,40 +193,39 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
-  @DisplayName("given 3D 마을 첫 화면(2026-12-28 원장 승인) when 홈을 보면 then 제목·시작 단추가 마을보다 먼저이고, 건물 이름표 다섯과 새 칸이 있으며, 숫자는 첫 화면에 없고 근거 글과 함께 있다")
-  void givenTownHome_whenRead_thenTitleFirstAndNumbersWithEvidence() throws IOException {
+  @DisplayName("given 앱 시작 칸 when 홈을 보면 then 제목이 시작 단추보다 먼저이고, 숫자는 그 칸에 없고 근거 글과 함께 있다")
+  void givenStart_whenRead_thenTitleFirstAndNumbersWithEvidence() throws IOException {
     // given
     var page = Jsoup.parse(read("templates/public/landing_codi.html"));
     // when
     String start = page.select("#start").html();
     // then
     assertThat(start.indexOf("<h1")).isLessThan(start.indexOf("fr-act")).isNotNegative();
-    assertThat(start.indexOf("fr-act")).isLessThan(start.indexOf("ft-town"));
-    assertThat(page.select("#ft-town .ft-label").eachAttr("data-place")).containsExactly("study", "parent", "lecture", "student", "teacher");
     assertThat(page.select("#start").text()).doesNotContain("%", "문항");
     assertThat(page.select("#real").text()).contains("135문항 2분", "2026년 11월 23일", "95.2% · 96.8%").doesNotContain("93~97");
     assertThat(page.select("#real a").eachAttr("href")).containsExactly(
         "https://blog.naver.com/apgujungeduholic/224463820746", "https://blog.naver.com/apgujungeduholic/224472061838");
-    assertThat(page.select("#play, #lecture, #parent, #newstart")).hasSize(4);
+    assertThat(page.select("#play, #parent, #newstart")).hasSize(3);
     assertThat(page.select("#parent a[href=tel:02-6324-1453]")).hasSize(1);
     assertThat(page.select("#price").text()).contains("F2R 재원생은 무료");
   }
 
   @Test
-  @DisplayName("given 고등 강의 칸(2026-12-29 원장) when 홈을 보면 then 메뉴와 마을에서 이어지고, 수능특강 자료 셋이 커리큘럼보다 먼저 나오며, EBS 자료가 아님을 적는다")
+  @DisplayName("given 고등 강의 칸(2026-12-29 원장) when 고3 EBS 쪽을 보면 then 홈 메뉴와 별빛포구에서 이어지고, 수능특강 자료 셋이 커리큘럼보다 먼저 나오며, EBS 자료가 아님을 적는다")
   void givenHighSchoolSection_whenRead_thenMaterialsBeforeCurriculum() throws IOException {
     // given
-    var page = Jsoup.parse(read("templates/public/landing_codi.html"));
+    var page = Jsoup.parse(read("templates/public/study/room.html"));
     // when
     var high = page.select("#high");
     String html = high.html();
     // then
-    assertThat(page.select("nav a[href=#high]")).hasSize(1);
-    assertThat(read("static/js/f2r_home_town.js")).contains("'#high'", "'#high-plan'");
+    var home = Jsoup.parse(read("templates/public/landing_codi.html"));
+    assertThat(home.select("nav a[href=/study/high/ebs]")).hasSize(1);
+    assertThat(home.select("#harbor a[href=/study/high/ebs]")).hasSize(1);
     assertThat(high.select(".fh-set h3").eachText()).containsExactly("해설지", "워크북", "변형문제");
     assertThat(html.indexOf("fh-set")).isLessThan(html.indexOf("id=\"high-plan\"")).isNotNegative();
     assertThat(high.text()).contains("1~3강 무료", "지문 하나에 200포인트", "1강 500포인트", "1문항 100포인트", "EBS가 만들거나 확인한 자료가 아닙니다");
-    assertThat(page.select("#price").text()).contains("1문항 100포인트", "지문 하나에 200포인트", "1강 500포인트");
+    assertThat(home.select("#price").text()).contains("1문항 100포인트", "지문 하나에 200포인트", "1강 500포인트");
     var sample = Jsoup.parse(read("templates/public/study/high.html"));
     assertThat(high.select(".fh-look").eachAttr("href")).allSatisfy(h -> assertThat(sample.select(h.substring(h.indexOf('#')))).hasSize(1));
     assertThat(sample.select("img[src^=/images/high/]").eachAttr("src")).hasSize(9)
@@ -237,7 +236,7 @@ class LandingCodiHeroTemplateContractTest {
   @DisplayName("given 고3 수학 칸(2026-12-29 원장 「시안대로 올리기」) when 고등 강의를 보면 then 영어 자료 뒤, 커리큘럼 앞에 무료로 나오고 목록으로 이어진다")
   void givenHighMath_whenRead_thenFreeBetweenEnglishAndCurriculum() throws IOException {
     // given
-    var high = Jsoup.parse(read("templates/public/landing_codi.html")).select("#high");
+    var high = Jsoup.parse(read("templates/public/study/room.html")).select("#high");
     // when
     String html = high.html();
     var math = high.select("#high-math");
@@ -253,7 +252,7 @@ class LandingCodiHeroTemplateContractTest {
   @DisplayName("given 처음부터 수학 칸(2026-12-30 원장 「시안 자리대로 올리세요」) when 고등 강의를 보면 then 국어 뒤, 고3 수학 앞에 나오고 시작 확인과 커리큘럼으로 이어진다")
   void givenHighZero_whenRead_thenBeforeHighMath() throws IOException {
     // given
-    var high = Jsoup.parse(read("templates/public/landing_codi.html")).select("#high");
+    var high = Jsoup.parse(read("templates/public/study/room.html")).select("#high");
     var list = Jsoup.parse(read("templates/public/study/high_zero.html"));
     // when
     String html = high.html();
@@ -268,26 +267,32 @@ class LandingCodiHeroTemplateContractTest {
   }
 
   @Test
-  @DisplayName("given 홈 when 예비 고1 학교별 칸을 보면 then 주간지 다음에 있고 로그인 없는 자료 화면으로 이어진다")
-  void grade1Schools() throws Exception {
+  @DisplayName("given 별빛포구(2027-01-02 원장 지시) when 첫 칸을 보면 then 교육 콘텐츠만 있고, 고3 EBS와 예비 고1이 맨 앞이며, 건물과 목록이 짝을 이룬다")
+  void givenHarbor_whenRead_thenStudyOnlyAndHigh3First() throws IOException {
     // given
-    var page = Jsoup.parse(read("templates/public/landing_codi.html"));
+    var harbor = Jsoup.parse(read("templates/public/landing_codi.html")).select("#harbor");
     // when
-    var box = page.select("#grade1");
+    var groups = harbor.select(".fb-group").eachText();
+    var links = harbor.select("a.fb-row").eachAttr("href");
     // then
-    assertThat(box.first().previousElementSibling().id()).isEqualTo("weekly");
-    assertThat(box.select("a").eachAttr("href")).containsOnly("/study/high/grade1", "/study/high/grade1#books");
-    assertThat(read("templates/public/study/high_grade1.html")).contains("id=\"books\"");
-    for (String src : box.select("img").eachAttr("src")) {
-      assertThat(getClass().getResource("/static" + src)).as(src).isNotNull();
-    }
+    assertThat(groups).containsExactly("고3 EBS", "예비 고1", "고3 수학·수능", "중등 영어", "중등 수학", "토플·SAT");
+    assertThat(harbor.select(".fb-pin").eachText()).isEqualTo(groups);
+    assertThat(harbor.select(".fb-pin").eachAttr("data-place")).isEqualTo(harbor.select(".fb-group").eachAttr("data-place"));
+    assertThat(harbor.select("a.fb-row").eachAttr("data-place").stream().distinct().toList()).isEqualTo(harbor.select(".fb-group").eachAttr("data-place"));
+    assertThat(links).startsWith("/study/high/ebs", "/study/high/korean", "/study/w/1-1", "/study/high/grade1", "/study/").doesNotHaveDuplicates()
+        .contains("/study/high/math", "/study/high/zero", "/csat/2027-english", "/naesintest", "/learn", "/study/middle/math",
+            "/study/middle/toefl", "/testprep", "/testprep/sat", "/study/high/sat-ap")
+        .doesNotContain("/teacher", "/student");
+    assertThat(harbor.select("a[href=/study/high/korean] em.is-later").text()).isEqualTo("3월부터");
+    assertThat(harbor.text()).doesNotContain("상담", "가격");
+    for (String file : new String[] {"map.webp", "codi.webp"}) assertThat(getClass().getResource("/static/images/home/harbor/" + file)).as(file).isNotNull();
   }
 
   @Test
   @DisplayName("given 고등 강의 when 요약영상 칸을 보면 then 견본 영상·요약본으로 이어지고 값이 가격 칸과 같다")
   void highShortSummary() throws Exception {
     // given
-    var page = Jsoup.parse(read("templates/public/landing_codi.html"));
+    var page = Jsoup.parse(read("templates/public/study/room.html"));
     // when
     var box = page.select("#high #high-short");
     // then
@@ -297,7 +302,7 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(box.select("a.fm-v").eachAttr("href")).containsExactly("/wiki/high-english/13-4",
         "/wiki/high-summary/high-korean-wonga", "/wiki/high-summary/high-math-arithmetic");
     assertThat(box.text()).contains("긴 강의를 볼 시간이 없을 때", "1~3강 무료", "4강부터 1강에 1,000포인트", "회원이면 무료로");
-    assertThat(page.select("#price").text()).contains("내신 영상과 요약본 1~3강 무료, 4강부터 1강 1,000포인트");
+    assertThat(Jsoup.parse(read("templates/public/landing_codi.html")).select("#price").text()).contains("내신 영상과 요약본 1~3강 무료, 4강부터 1강 1,000포인트");
     for (String src : box.select("img").eachAttr("src")) {
       assertThat(getClass().getResource("/static" + src)).as(src).isNotNull();
     }
@@ -307,7 +312,7 @@ class LandingCodiHeroTemplateContractTest {
   @DisplayName("given 고3 국어 칸(2026-12-29 원장 「둘 다 올리기」) when 고등 강의를 보면 then 영어 뒤 수학 앞에 나오고, 정하지 않은 값 없이 견본으로 이어진다")
   void givenHighKorean_whenRead_thenBetweenEnglishAndMathWithSamples() throws IOException {
     // given
-    var high = Jsoup.parse(read("templates/public/landing_codi.html")).select("#high");
+    var high = Jsoup.parse(read("templates/public/study/room.html")).select("#high");
     var sample = Jsoup.parse(read("templates/public/study/high_korean.html"));
     // when
     String html = high.html();
@@ -325,7 +330,7 @@ class LandingCodiHeroTemplateContractTest {
 
   @Test
   void 중학교_교과과정과_토플_칸은_강의_아래에_있고_비법과_공식을_나눈다() throws Exception {
-    String html = read("templates/public/landing_codi.html");
+    String html = read("templates/public/study/room.html");
     var page = Jsoup.parse(html);
     var s = page.select("#middle-ibt");
     assertThat(s).hasSize(1);
@@ -335,12 +340,11 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(s.select(".fi-plan b").eachText()).containsExactly("중1", "중2", "중3");
     assertThat(s.select("a.fr-btn").eachAttr("href")).containsExactly("/testprep");
     assertThat(s.text()).contains("수험자 비법 표시는 공식 규정이 아니라", "ETS가 만들거나 확인한 자료가 아닙니다");
-    assertThat(read("static/js/f2r_home_town.js")).contains("'#middle-ibt'");
   }
 
   @Test
   void 고등학교_교과과정과_SAT_AP_칸은_토플_칸_아래에_있고_상표와_학생부_안내를_적는다() throws Exception {
-    String html = read("templates/public/landing_codi.html");
+    String html = read("templates/public/study/room.html");
     var page = Jsoup.parse(html);
     var s = page.select("#high-sat-ap");
     assertThat(s).hasSize(1);
@@ -348,12 +352,11 @@ class LandingCodiHeroTemplateContractTest {
     assertThat(s.select(".fi-link tbody tr")).hasSize(8);
     assertThat(s.select("a.fr-btn").eachAttr("href")).containsExactly("/testprep/sat");
     assertThat(s.text()).contains("학교생활기록부에 적을 수 없습니다", "College Board의 상표이며");
-    assertThat(read("static/js/f2r_home_town.js")).contains("'#high-sat-ap'");
   }
 
   @Test
   void 토플_칸의_짧은_영상_22편은_서로_다른_유튜브_주소로_새_창에_열린다() throws Exception {
-    var links = Jsoup.parse(read("templates/public/landing_codi.html")).select("#middle-ibt .fi-vid a");
+    var links = Jsoup.parse(read("templates/public/study/room.html")).select("#middle-ibt .fi-vid a");
     assertThat(links.eachAttr("href")).hasSize(22).doesNotHaveDuplicates()
         .allMatch(u -> u.matches("https://youtube\\.com/shorts/[A-Za-z0-9_-]{11}"));
     assertThat(links.eachAttr("rel")).hasSize(22).containsOnly("noopener");

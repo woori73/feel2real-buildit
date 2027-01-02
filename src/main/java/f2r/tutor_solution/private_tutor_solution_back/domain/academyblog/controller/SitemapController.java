@@ -48,6 +48,7 @@ public class SitemapController {
     append(xml, "/csat/2027-english", null);
     append(xml, "/study/", null);
     append(xml, "/study/archive/", null);
+    for (var room : f2r.tutor_solution.private_tutor_solution_back.domain.study.StudyRoomController.ROOMS) append(xml, room.path(), null);
     studyCatalog.canonicalDates().forEach((path, date) -> append(xml, path, date.atStartOfDay()));
     append(xml, "/privacy", null);
     append(xml, "/academy-posts", null);

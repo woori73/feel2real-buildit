@@ -128,6 +128,8 @@ class WikiMemberOnlySecurityIntegrationTest {
     mockMvc.perform(get("/study/high/zero/1/video.mp4")).andExpect(status().isOk());
     mockMvc.perform(get("/study/high/grade1")).andExpect(status().isOk());
     mockMvc.perform(get("/study/high/grade1/trend.pdf")).andExpect(status().isOk());
+    mockMvc.perform(get("/study/high/ebs")).andExpect(status().isOk());
+    mockMvc.perform(get("/study/middle/toefl")).andExpect(status().isOk());
     mockMvc.perform(get("/wiki/high-zero/2").header(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE))
         .andExpect(status().isFound())
         .andExpect(header().string("Location", "/?login=required&returnUrl=%2Fwiki%2Fhigh-zero%2F2"));
@@ -169,7 +171,7 @@ class WikiMemberOnlySecurityIntegrationTest {
     @GetMapping({"/wiki/originals", "/wiki/questions/1", "/wiki/weekly/1-1/question.pdf",
         "/wiki/high-math/trig/question.pdf", "/study/high/math", "/study/high/math/explog/question.pdf",
         "/study/high/zero", "/study/high/zero/1", "/study/high/zero/1/video.mp4", "/wiki/high-zero/2",
-        "/study/high/grade1", "/study/high/grade1/trend.pdf"})
+        "/study/high/grade1", "/study/high/grade1/trend.pdf", "/study/high/ebs", "/study/middle/toefl"})
     public ResponseEntity<String> page() { return ResponseEntity.ok("question"); }
 
     @GetMapping("/api/wiki/home-feed")
