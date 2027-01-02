@@ -101,12 +101,14 @@ class FuturesPaperTest {
     }
 
     @Test
-    void 왕복_비용은_수수료와_들고_날_때_한_틱씩이다() {
-        // given 한 틱 0.05포인트는 12,500원, 왕복 수수료 9,250원
-        long tick=Math.round(.05*FuturesPaperBook.WON);
+    void 실제_호가_거래는_수수료만_빼고_분봉_기록은_한_틱씩_더_뺀다() {
+        // given 779.05에 사서 779.00에 판 계약과 1000에 판 뒤 2포인트 번 계약
+        Map<String,Object> lost=Map.of("side",1,"entry_price",new java.math.BigDecimal("779.05"),"points",new java.math.BigDecimal("-0.05"));
         // when / then
-        assertThat(FuturesPaperBook.won(0.0)).isEqualTo(-(9_250L+2*tick));
-        assertThat(FuturesPaperBook.won(0.1)).isEqualTo(25_000L-34_250L);
+        assertThat(FuturesPaperBook.won(lost,"points")).isEqualTo(-12_500L-7_206L);
+        assertThat(FuturesPaperBook.barWon(lost)).isEqualTo(-12_500L-7_206L-25_000L);
+        assertThat(FuturesPaperBook.won(1000,1,0)).isEqualTo(-9_250L);
+        assertThat(FuturesPaperBook.won(1000,-1,2)).isEqualTo(500_000L-9_241L);
     }
 
     @Test
@@ -119,10 +121,10 @@ class FuturesPaperTest {
         assertThat(t.days()).isEqualTo(1);   // 같은 날짜 세 줄은 하루
         assertThat(t.trades()).isEqualTo(2);
         assertThat(t.wins()).isEqualTo(1);
-        assertThat(t.won()).isEqualTo(215_750L-534_250L);
-        assertThat(t.worstDrop()).isEqualTo(534_250L);
+        assertThat(t.won()).isEqualTo(215_745L-534_259L);
+        assertThat(t.worstDrop()).isEqualTo(534_259L);
         assertThat(t.bookTrades()).isEqualTo(1);
-        assertThat(t.bookWon()).isEqualTo(190_750L);
+        assertThat(t.bookWon()).isEqualTo(215_746L);
     }
     @Test
     void 호가를_못_받은_날도_분봉_손익은_적는다() throws Exception {
@@ -145,7 +147,7 @@ class FuturesPaperTest {
     private static Map<String,Object> row(int side,String points,String book) {
         Map<String,Object> r=new HashMap<>();
         r.put("rule_name","시험");r.put("trade_date",java.sql.Date.valueOf(LocalDate.of(2027,1,4)));r.put("side",side);
-        r.put("points",new java.math.BigDecimal(points));r.put("book_points",book==null?null:new java.math.BigDecimal(book));
+        r.put("entry_price",new java.math.BigDecimal("1000"));r.put("points",new java.math.BigDecimal(points));r.put("book_points",book==null?null:new java.math.BigDecimal(book));
         return r;
     }
 

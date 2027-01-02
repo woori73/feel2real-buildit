@@ -104,7 +104,7 @@ class FuturesHandTest {
     void 지금_손익은_비용을_빼고_보여_주며_규칙_성적과_나란히_둔다() {
         // given 들고 있는 계약 하나, 지금까지 두 번 중 한 번 이익, 견줄 규칙 하나
         mine.add(row(1,"99.00",null,null));
-        when(db.queryForList(contains("points IS NOT NULL"),anyString())).thenReturn(List.of(Map.of("points",new BigDecimal("2.00")),Map.of("points",new BigDecimal("-1.00"))));
+        when(db.queryForList(contains("points IS NOT NULL"),anyString())).thenReturn(List.of(row(1,"100","102","2.00"),row(1,"100","99","-1.00")));
         when(book.rules()).thenReturn(FuturesPaper.rules("""
             {"format":"f2r-paper/1","rules":[{"id":"band-ride","name":"함께 움직임","from":"2027-01-04","type":"BOLL","step":1,"lookback":5,"lean":1.5,"stop":3,"lines":[2,4],"ride":0.6,"side":1,"hold":5},
              {"id":"other","name":"다른 것","from":"2027-01-04","type":"CLOCK","at":"10:00","lookback":5,"side":1,"hold":5}]}""".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
@@ -114,10 +114,10 @@ class FuturesHandTest {
         // then
         assertThat(s.open()).isTrue();
         assertThat(s.trades().getFirst().points()).isEqualTo(1.0);
-        assertThat(s.trades().getFirst().won()).isEqualTo(215_750);
-        assertThat(s.rivals()).containsExactly(new FuturesHand.Rival("함께 움직임",1,215_750,false));
+        assertThat(s.trades().getFirst().won()).isEqualTo(249_080);
+        assertThat(s.rivals()).containsExactly(new FuturesHand.Rival("함께 움직임",1,249_080,false));
         assertThat(s.ride()).isEqualTo(0.6);
-        assertThat(s.total()).isEqualTo(new FuturesHand.Total(2,1,181_500));
+        assertThat(s.total()).isEqualTo(new FuturesHand.Total(2,1,248_146));
     }
 
     @Test
