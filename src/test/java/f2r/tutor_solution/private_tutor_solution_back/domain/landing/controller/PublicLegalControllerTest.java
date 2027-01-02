@@ -146,9 +146,9 @@ class PublicLegalControllerTest {
         .containsExactly("개인정보 처리방침", "이용약관", "환불·청약철회 정책");
     assertThat(doc.select("#business a").eachAttr("href"))
         .contains("mailto:woorinaesin@naver.com", "tel:010-8507-1453",
-            "https://www.ftc.go.kr/bizCommPop.do?wrkr_no=1469901347");
+            "https://www.ftc.go.kr/bizCommPop.do?wrkr_no=3104701309");
     assertThat(doc.select(".footer-biz").text())
-        .contains("F2R Labs", "146-99-01347", "제2026-서울송파-1411호", "송파구 중대로10길 37-25")
+        .contains("F2R Labs", "310-47-01309", "제2026-서울송파-1411호", "송파구 중대로10길 37-25")
         .doesNotContain("압구정에듀홀릭학원", "759-91-01977", "압구정로34길");
   }
 
@@ -273,11 +273,11 @@ class PublicLegalControllerTest {
       var seller = doc.selectFirst("main .policy-seller");
       assertThat(seller).as(path).isNotNull();
       assertThat(seller.text()).as(path)
-          .contains("상호명: F2R Labs", "대표: 박정민", "사업자등록번호: 146-99-01347",
+          .contains("상호명: 에프투알랩스(F2R Labs)", "대표: 박정민", "사업자등록번호: 310-47-01309",
               "통신판매업 신고번호: 제2026-서울송파-1411호", "주소: 서울특별시 송파구 중대로10길 37-25, 4층(가락동)",
               "전화: 010-8507-1453", "이메일: woorinaesin@naver.com");
-      assertThat(seller.select("a").eachAttr("href")).contains("https://www.ftc.go.kr/bizCommPop.do?wrkr_no=1469901347");
-      assertThat(doc.select(".footer-biz").text()).as(path).contains("146-99-01347");
+      assertThat(seller.select("a").eachAttr("href")).contains("https://www.ftc.go.kr/bizCommPop.do?wrkr_no=3104701309");
+      assertThat(doc.select(".footer-biz").text()).as(path).contains("310-47-01309");
       // footer의 「교습소 정보」 칸(교습소 번호 02-6324-1453)은 사업자 정보와 따로 표기된 것이라 제외하고 본다.
       doc.select(".footer-academy").remove();
       assertThat(doc.text()).as(path)
@@ -307,6 +307,6 @@ class PublicLegalControllerTest {
         .andReturn().getResponse().getContentAsString());
     // then
     assertThat(doc.select("a[href^=/]").eachAttr("href")).containsOnly("/codi/in");
-    assertThat(doc.select("main").text()).contains("Anthropic, PBC · 미국", "상호명: F2R Labs");
+    assertThat(doc.select("main").text()).contains("Anthropic, PBC · 미국", "상호명: 에프투알랩스(F2R Labs)");
   }
 }

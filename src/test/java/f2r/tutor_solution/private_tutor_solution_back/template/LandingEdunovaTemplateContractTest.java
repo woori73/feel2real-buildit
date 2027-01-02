@@ -572,9 +572,9 @@ class LandingEdunovaTemplateContractTest {
     String html = render();
     String footer = html.substring(html.indexOf("class=\"public-footer\""));
     // then
-    assertThat(footer).contains("상호명: F2R Labs", "대표: 박정민", "사업자등록번호: 146-99-01347",
+    assertThat(footer).contains("상호명: 에프투알랩스(F2R Labs)", "대표: 박정민", "사업자등록번호: 310-47-01309",
         "통신판매업 신고번호: 제2026-서울송파-1411호", "이메일: woorinaesin@naver.com",
-        "https://www.ftc.go.kr/bizCommPop.do?wrkr_no=1469901347");
+        "https://www.ftc.go.kr/bizCommPop.do?wrkr_no=3104701309");
     assertThat(html).doesNotContain("압구정에듀홀릭학원", "759-91-01977", "7599101977", "압구정로34길");
   }
 
