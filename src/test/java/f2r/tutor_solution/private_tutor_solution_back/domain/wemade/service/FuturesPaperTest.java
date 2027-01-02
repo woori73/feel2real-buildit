@@ -93,6 +93,26 @@ class FuturesPaperTest {
     }
 
     @Test
+    void 기다리는_갭_규칙은_정한_크기의_갭에서만_들어간다() {
+        // given 전일 95, 시가 100(갭 5)이고 세 봉 뒤 시가 아래로 내려왔다. 전일 폭은 20, 그 전날 폭은 200이다
+        String base="\"type\":\"GAPWAIT\",\"range\":3,\"target\":2,\"side\":1,\"stop\":2,\"hold\":3";
+        var b=bars(100,99.8,99.5,99,98,97,96,95);
+        LocalTime t=LocalTime.of(8,45);
+        var earlier=List.of(new FuturesPaper.Minute(t,100,200,0,100),new FuturesPaper.Minute(t.plusMinutes(1),100,100,100,100),
+            new FuturesPaper.Minute(t,90,104,90,95),new FuturesPaper.Minute(t.plusMinutes(1),95,96,84,95));
+        java.util.function.BiFunction<String,List<FuturesPaper.Minute>,Integer> side=(more,before)->
+            FuturesPaper.runAll(rule(base+more),b,List.of(),95.0,before,null).getFirst().side();
+        // when / then 조건이 없으면 예전처럼, 있으면 그 안의 갭만
+        assertThat(side.apply("",List.of())).isEqualTo(-1);
+        assertThat(side.apply(",\"rise\":5",List.of())).isEqualTo(-1);
+        assertThat(side.apply(",\"rise\":6",List.of())).isZero();
+        assertThat(side.apply(",\"lean\":0.3",earlier)).isEqualTo(-1);
+        assertThat(side.apply(",\"lean\":0.2",earlier)).isZero();
+        assertThat(side.apply(",\"lean\":0.3",List.of())).isZero();
+        assertThatThrownBy(()->rule(base+",\"lean\":-1")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void 잘못된_규칙은_받지_않는다() {
         // given / when / then
         assertThatThrownBy(()->rule("\"type\":\"CLOCK\",\"at\":\"08:50\",\"lookback\":5,\"side\":0,\"hold\":5")).isInstanceOf(IllegalArgumentException.class);
