@@ -295,7 +295,7 @@ public class FuturesPage {
 
     /** 규칙별 가상 손익과 최근 기록. */
     private void paper(java.io.PrintWriter out) {
-        out.print("<section><h2>가상 기록</h2><p>실제 주문은 하지 않습니다. 장이 끝나면 고정한 규칙대로 샀다면 얼마였는지 자동으로 적고, 적은 날은 고치지 않습니다. 1계약, 왕복 비용 3만원 기준입니다.</p>");
+        out.print("<section><h2>가상 기록</h2><p>실제 주문은 하지 않습니다. 장이 끝나면 고정한 규칙대로 샀다면 얼마였는지 자동으로 적고, 적은 날은 고치지 않습니다. 1계약, 왕복 비용 34,250원(수수료 9,250원, 들어갈 때와 나올 때 한 틱씩) 기준입니다.</p>");
         try {
             var totals=paper.totals();
             if(totals.isEmpty()){out.print("<b>아직 기록이 없습니다. 다음 거래일 오후 4시 5분 뒤부터 쌓입니다.</b></section>");return;}

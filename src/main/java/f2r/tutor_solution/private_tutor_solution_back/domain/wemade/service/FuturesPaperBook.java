@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 @Component
 class FuturesPaperBook {
     static final String PROJECT="ai-agent-part1", WORK="codi-trading-paper-rules", DIRECTION="codi-trading-direction";
-    static final int WON=250_000, COST=30_000;
+    static final int WON=250_000, COST=34_250; // 수수료 9,250원 + 들어갈 때·나올 때 한 틱(12,500원)씩
     private static final Logger log=LoggerFactory.getLogger(FuturesPaperBook.class);
     private final JdbcTemplate db;
     private final FileStorage storage;
@@ -73,7 +73,7 @@ class FuturesPaperBook {
     }
 
     record Total(String name,LocalDate from,int days,int trades,int wins,long won,long worstDrop,int bookTrades,long bookWon){}
-    /** 규칙별 합계. 거래마다 왕복 비용 3만원을 뺀다. */
+    /** 규칙별 합계. 거래마다 왕복 비용 34,250원을 뺀다. */
     List<Total> totals() {
         return db.query("SELECT DISTINCT rule_id,rule_hash FROM futures_paper_records ORDER BY rule_id,rule_hash",
             (r,n)->List.of(r.getString(1),r.getString(2))).stream().map(k->total(

@@ -114,10 +114,10 @@ class FuturesHandTest {
         // then
         assertThat(s.open()).isTrue();
         assertThat(s.trades().getFirst().points()).isEqualTo(1.0);
-        assertThat(s.trades().getFirst().won()).isEqualTo(220_000);
-        assertThat(s.rivals()).containsExactly(new FuturesHand.Rival("함께 움직임",1,220_000,false));
+        assertThat(s.trades().getFirst().won()).isEqualTo(215_750);
+        assertThat(s.rivals()).containsExactly(new FuturesHand.Rival("함께 움직임",1,215_750,false));
         assertThat(s.ride()).isEqualTo(0.6);
-        assertThat(s.total()).isEqualTo(new FuturesHand.Total(2,1,190_000));
+        assertThat(s.total()).isEqualTo(new FuturesHand.Total(2,1,181_500));
     }
 
     @Test

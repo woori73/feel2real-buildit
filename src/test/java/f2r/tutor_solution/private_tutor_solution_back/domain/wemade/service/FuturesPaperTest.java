@@ -101,6 +101,15 @@ class FuturesPaperTest {
     }
 
     @Test
+    void 왕복_비용은_수수료와_들고_날_때_한_틱씩이다() {
+        // given 한 틱 0.05포인트는 12,500원, 왕복 수수료 9,250원
+        long tick=Math.round(.05*FuturesPaperBook.WON);
+        // when / then
+        assertThat(FuturesPaperBook.won(0.0)).isEqualTo(-(9_250L+2*tick));
+        assertThat(FuturesPaperBook.won(0.1)).isEqualTo(25_000L-34_250L);
+    }
+
+    @Test
     void 합계는_비용을_빼고_신호_없는_날은_거래로_세지_않는다() {
         // given 이익 1P, 손실 2P(호가 없음), 신호 없음
         List<Map<String,Object>> rows=List.of(row(1,"1.00","0.90"),row(-1,"-2.00",null),row(0,"0.00","0.00"));
@@ -110,10 +119,10 @@ class FuturesPaperTest {
         assertThat(t.days()).isEqualTo(1);   // 같은 날짜 세 줄은 하루
         assertThat(t.trades()).isEqualTo(2);
         assertThat(t.wins()).isEqualTo(1);
-        assertThat(t.won()).isEqualTo(220_000L-530_000L);
-        assertThat(t.worstDrop()).isEqualTo(530_000L);
+        assertThat(t.won()).isEqualTo(215_750L-534_250L);
+        assertThat(t.worstDrop()).isEqualTo(534_250L);
         assertThat(t.bookTrades()).isEqualTo(1);
-        assertThat(t.bookWon()).isEqualTo(195_000L);
+        assertThat(t.bookWon()).isEqualTo(190_750L);
     }
     @Test
     void 호가를_못_받은_날도_분봉_손익은_적는다() throws Exception {
