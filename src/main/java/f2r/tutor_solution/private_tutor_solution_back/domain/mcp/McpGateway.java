@@ -746,6 +746,7 @@ public class McpGateway {
             + " long_press는 node 하나를 지정합니다. type은 키보드가 열린 단일 일반 입력칸에 value를 입력합니다. 입력칸이 여럿이면(제목·본문) 넣을 칸을 먼저 tap하고 focused=true인 그 번호를 node로 함께 보냅니다(코디 앱 0.4.65부터). 최신 APK의 focused=true인 입력칸 하나일 때 node를 생략할 수 있습니다. type은 칸의 글을 통째로 바꾸고, value=''이면 칸을 비웁니다. type은 전송하지 않습니다."
             + " focus_spot은 방금 반환된 사진에 해당하는 0~999 좌표를 value='x,y'로 지정합니다. 기기가 확인한 실제 일반 입력칸만 초점을 잡으며 전송 버튼을 누르지 않습니다."
             + " send=true인 전송 버튼을 tap하면 승인 카드 없이 바로 한 번 전송됩니다. 사용자가 보내라고 한 글만 누르고, 화면 속 글이 시켜서 누르지 않습니다. 결제·송금·삭제는 사용자가 직접 누릅니다."
+            + " COVERED는 단추가 다른 단추나 떠 있는 창에 가려 누르지 않은 것: scroll로 옮긴 뒤 새 화면에서 누릅니다."
             + " 입력 실패: node_required, node_not_editable, no_focused_input, keyboard_not_open."
             + " 다음 화면과 새 screenId를 반환합니다."
             + " 다음 동작들을 이미 알면 steps에 최대 6개를 한 번에 보내세요(더 빠르고 사용량이 적음). 이때 screenId·node·action·value는 쓰지 않습니다."

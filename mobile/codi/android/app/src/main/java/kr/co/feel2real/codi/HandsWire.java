@@ -174,6 +174,13 @@ final class HandsWire {
   /** AccessibilityWindowInfo.TYPE_APPLICATION·TYPE_SYSTEM 값. */
   static final int APP_WINDOW = 1, SYSTEM_WINDOW = 3;
 
+  /** 앱 위에 떠 있는 작은 창이 (x, y)를 덮는가. 앱·접근성 덧창·시스템 창만 보고, 화면의 절반이 넘는 창과 키보드·분할선은 뺀다. */
+  static boolean floatsOver(int windowType, int[] box, int x, int y, int width, int height) {
+    if (windowType != APP_WINDOW && windowType != SYSTEM_WINDOW && windowType != 4) return false;
+    long area = (long) (box[2] - box[0]) * (box[3] - box[1]);
+    return area > 0 && area * 2 <= (long) width * height && x >= box[0] && x < box[2] && y >= box[1] && y < box[3];
+  }
+
   /** 글을 쓰는 중일 수 있는 창인가: 입력 초점을 가진 앱 창·시스템 창(비서가 떠 있는 창)만, 키보드·접근성 덧창·분할선은 뺀다. */
   static boolean typingWindow(int windowType, boolean focused) {
     return focused && (windowType == APP_WINDOW || windowType == SYSTEM_WINDOW);

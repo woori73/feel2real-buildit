@@ -227,6 +227,19 @@ public class HandsWireTest {
   }
 
   @Test
+  public void givenFloatingWindows_whenTapping_thenOnlySmallWindowsOverTheSpotCount() {
+    // given 영상 작은 창 / when 덮은 자리와 아닌 자리 / then 덮은 자리만
+    int[] video = {168, 813, 688, 1204};
+    assertTrue(HandsWire.floatsOver(1, video, 400, 1000, 720, 1767));
+    assertTrue(HandsWire.floatsOver(3, video, 400, 1000, 720, 1767));
+    assertFalse(HandsWire.floatsOver(1, video, 100, 1000, 720, 1767));
+    // 키보드(2)·분할선(5)·화면 전체 창은 아님
+    assertFalse(HandsWire.floatsOver(2, video, 400, 1000, 720, 1767));
+    assertFalse(HandsWire.floatsOver(5, video, 400, 1000, 720, 1767));
+    assertFalse(HandsWire.floatsOver(3, new int[] {0, 0, 720, 1767}, 400, 1000, 720, 1767));
+  }
+
+  @Test
   public void givenSplitScreen_whenChoosingTypingWindow_thenOnlyFocusedAppOrAssistantWindow() {
     // given 분할화면 창들 / when 글 쓰는 창 고르기 / then 초점 있는 앱·비서 창만(키보드 2·덧창 4·분할선 5는 아님)
     assertTrue(HandsWire.typingWindow(1, true));
