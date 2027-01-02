@@ -49,6 +49,7 @@ class StudyRoomControllerTest {
       assertThat(page.select("link[rel=canonical]").attr("href")).isEqualTo("https://feel2real.co.kr" + room.path());
       assertThat(page.select("meta[name=description]").attr("content")).isEqualTo(room.about());
       assertThat(page.select("a.fb-back").attr("href")).isEqualTo("/#harbor");
+      assertThat(page.select("main a[href=/codi/consult]").text()).contains("코디로 상담하기");
     }
   }
 

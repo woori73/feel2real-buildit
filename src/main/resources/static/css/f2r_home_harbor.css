@@ -22,5 +22,6 @@
 .ft-hero .fr-hero{grid-template-columns:minmax(0,1fr);padding-block:44px}
 /* 별빛포구에서 들어온 쪽의 위 단추 */
 .fb-back{display:inline-flex;align-items:center;min-height:44px;margin-left:auto;padding:0 16px;border-radius:99px;background:#edf1fb;color:#27459f;font:700 1rem/1.2 var(--font-round,inherit);text-decoration:none}
+.fb-ask{background:#fff}.fb-ask .fr-shell{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding-block:28px}.fb-ask p{margin:0;font-size:1.0625rem}
 @media(max-width:1020px){.fb .fr-shell{grid-template-columns:minmax(0,1fr)}.fb-map{top:0;margin-inline:-18px;border-radius:0}.fb-pin{min-height:38px;padding:0 11px;font-size:.90625rem}
 .fr-shell #harbor-title{margin-bottom:8px;font-size:1.5625rem}.fb .fr-shell{padding-block:8px 34px}.fr-shell .fb-group,.fr-shell .fb-group:first-child{padding-top:14px;scroll-margin-top:min(63.4vw,646px)}}
