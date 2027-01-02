@@ -113,16 +113,16 @@ public class EasyExecutiveService {
           continue;
         }
         if (txn.getDirection() == EasyTxnDirection.INCOME && !txn.isReversal()) {
-          income += txn.getAmount();
+          income += txn.getNetAmount();
         } else if (txn.getDirection() == EasyTxnDirection.EXPENSE && !txn.isReversal()) {
-          expense += txn.getAmount();
+          expense += txn.getNetAmount();
         } else if (txn.isReversal()) {
           if (txn.getAccount() != null && txn.getAccount().getDirection()
               == f2r.tutor_solution.private_tutor_solution_back.domain.easy.entity
                   .EasyAccountDirection.INCOME) {
-            income -= txn.getAmount();
+            income -= txn.getNetAmount();
           } else {
-            expense -= txn.getAmount();
+            expense -= txn.getNetAmount();
           }
         }
       }

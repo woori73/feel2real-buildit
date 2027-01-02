@@ -10,6 +10,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -132,6 +133,24 @@ public class EasyBusiness extends BaseEntity {
     pendingBillingAccountNo = null;
     pendingBillingAccountHolder = null;
     pendingBillingEffectiveAt = null;
+  }
+
+  /** 부가세 구분: EXEMPT(나누지 않음, 기본) | GENERAL(일반과세). */
+  @Column(name = "vat_type", nullable = false, length = 10)
+  private String vatType = "EXEMPT";
+
+  /** 부가세를 나눠 분개하기 시작하는 날. EXEMPT면 비어 있다. */
+  @Column(name = "vat_from")
+  private LocalDate vatFrom;
+
+  public void configureVat(boolean general, LocalDate from) {
+    this.vatType = general ? "GENERAL" : "EXEMPT";
+    this.vatFrom = general ? from : null;
+  }
+
+  /** 이 날짜의 거래에서 부가세를 나누는지. */
+  public boolean vatOn(LocalDate date) {
+    return "GENERAL".equals(vatType) && vatFrom != null && !date.isBefore(vatFrom);
   }
 
   public void configureAutoLedger(boolean enabled) {

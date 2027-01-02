@@ -147,6 +147,19 @@ public class EasyTransaction extends BaseEntity {
   @Column(name = "fixed_expense_id")
   private Long fixedExpenseId;
 
+  /** 장부 분개에서 나눈 부가세. NULL은 나누지 않음(면세 사업체·시작일 전·분개 전). */
+  @Column(name = "ledger_vat")
+  private Long ledgerVat;
+
+  public void setLedgerVat(Long ledgerVat) {
+    this.ledgerVat = ledgerVat;
+  }
+
+  /** 손익에 들어가는 금액 — 나눈 부가세를 뺀다. */
+  public long getNetAmount() {
+    return ledgerVat == null ? amount : amount - ledgerVat;
+  }
+
   public void markScheduled() {
     this.ledgerScheduled = true;
   }

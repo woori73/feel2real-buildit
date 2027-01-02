@@ -244,7 +244,10 @@ public class EasyLedgerService {
     boolean postingChanged = !Objects.equals(txn.getBusiness().getBusinessId(), business.getBusinessId())
         || !occurredOn.equals(txn.getOccurredOn()) || direction != txn.getDirection()
         || amount != txn.getAmount() || !Objects.equals(request.description(), txn.getDescription())
-        || !Objects.equals(sourceKind, txn.getSourceKind());
+        || !Objects.equals(sourceKind, txn.getSourceKind())
+        || (business.vatOn(occurredOn) && (!Objects.equals(request.vatAmount(), txn.getVatAmount())
+            || parseEvidence(request.evidenceType()) != txn.getEvidenceType()
+            || !Objects.equals(request.counterparty(), txn.getCounterparty())));
     txn.update(
         business,
         occurredOn,
