@@ -20,7 +20,11 @@ import org.springframework.stereotype.Component;
 @Component
 class FuturesPaperBook {
     static final String PROJECT="ai-agent-part1", WORK="codi-trading-paper-rules", DIRECTION="codi-trading-direction";
-    static final int WON=250_000, COST=30_000;
+    static final int WON=250_000;
+    /** 편도 수수료율(한국투자증권 온라인 주간 0.00185%). 계좌 수수료율이 다르면 여기만 고친다. */
+    static final double FEE_RATE=0.0000185;
+    /** 분봉 값으로 적은 기록은 호가 차이가 없으므로 들어갈 때와 나올 때 이만큼씩 나쁘게 친다. */
+    static final int SLIP_TICKS=1;
     private static final Logger log=LoggerFactory.getLogger(FuturesPaperBook.class);
     private final JdbcTemplate db;
     private final FileStorage storage;
@@ -73,7 +77,7 @@ class FuturesPaperBook {
     }
 
     record Total(String name,LocalDate from,int days,int trades,int wins,long won,long worstDrop,int bookTrades,long bookWon){}
-    /** 규칙별 합계. 거래마다 왕복 비용 3만원을 뺀다. */
+    /** 규칙별 합계. 분봉 손익은 수수료와 한 틱씩, 실제 호가 손익은 수수료만 뺀다. */
     List<Total> totals() {
         return db.query("SELECT DISTINCT rule_id,rule_hash FROM futures_paper_records ORDER BY rule_id,rule_hash",
             (r,n)->List.of(r.getString(1),r.getString(2))).stream().map(k->total(
@@ -83,10 +87,10 @@ class FuturesPaperBook {
         int trades=0,wins=0,bookTrades=0;long won=0,top=0,drop=0,bookWon=0;
         for(var r:rows) {
             if(((Number)r.get("side")).intValue()==0)continue;
-            long w=won(r.get("points"));
+            long w=barWon(r);
             trades++;if(w>0)wins++;
             won+=w;top=Math.max(top,won);drop=Math.max(drop,top-won);
-            if(r.get("book_points")!=null){bookTrades++;bookWon+=won(r.get("book_points"));}
+            if(r.get("book_points")!=null){bookTrades++;bookWon+=won(r,"book_points");}
         }
         return new Total(String.valueOf(rows.getFirst().get("rule_name")),((java.sql.Date)rows.getFirst().get("trade_date")).toLocalDate(),
             (int)rows.stream().map(r->r.get("trade_date")).distinct().count(),trades,wins,won,drop,bookTrades,bookWon);
@@ -94,7 +98,15 @@ class FuturesPaperBook {
     List<Map<String,Object>> recent() {
         return db.queryForList("SELECT * FROM futures_paper_records ORDER BY trade_date DESC,rule_id,seq LIMIT 60");
     }
-    static long won(Object points){return Math.round(((Number)points).doubleValue()*WON)-COST;}
+    /** 실제 호가나 걸어 둔 값으로 사고판 손익. 들어간 값과 나온 값에 수수료만 뺀다. */
+    static long won(double entry,int side,double points) {
+        return Math.round(points*WON-(entry+entry+side*points)*WON*FEE_RATE);
+    }
+    static long won(Map<String,Object> r,String points) {
+        return won(((Number)r.get("entry_price")).doubleValue(),((Number)r.get("side")).intValue(),((Number)r.get(points)).doubleValue());
+    }
+    /** 1분봉 값으로 적은 손익. */
+    static long barWon(Map<String,Object> r){return won(r,"points")-Math.round(2*SLIP_TICKS*FuturesPaper.TICK*WON);}
     private static String hash(String text) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))).substring(0,16);

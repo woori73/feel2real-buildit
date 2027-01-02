@@ -28,7 +28,7 @@ class FuturesHand {
     private final JdbcTemplate db;
     FuturesHand(KospiFuturesCollector market,FuturesPaperBook book,JdbcTemplate db){this.market=market;this.book=book;this.db=db;}
 
-    /** points·won은 나온 뒤에는 확정 손익, 들고 있을 때는 지금 호가로 나왔을 때의 값(호가를 못 받으면 null). won은 왕복 비용을 뺀 금액이다. */
+    /** points·won은 나온 뒤에는 확정 손익, 들고 있을 때는 지금 호가로 나왔을 때의 값(호가를 못 받으면 null). won은 수수료를 뺀 금액이다. */
     record Trade(int seq,int side,LocalTime entryAt,double entry,LocalTime exitAt,Double exit,String reason,Double points,Long won) {}
     record Rival(String name,int trades,long won,boolean holding) {}
     record Total(int trades,int wins,long won) {}
@@ -104,7 +104,7 @@ class FuturesHand {
                 if(q!=null)points=FuturesPaper.round(side*((side>0?q.bid():q.ask())-number(r,"entry_price")));
             }
             trades.add(new Trade(((Number)r.get("seq")).intValue(),side,time(r,"entry_at"),number(r,"entry_price"),done?time(r,"exit_at"):null,
-                done?number(r,"exit_price"):null,String.valueOf(r.get("reason")),points,points==null?null:FuturesPaperBook.won(points)));
+                done?number(r,"exit_price"):null,String.valueOf(r.get("reason")),points,points==null?null:FuturesPaperBook.won(number(r,"entry_price"),side,points)));
         }
         List<Rival> rivals=new ArrayList<>();
         Double ride=null;
@@ -112,10 +112,10 @@ class FuturesHand {
             if(rule.ride()>0)ride=rule.ride();
             if(!RIVALS.contains(rule.id()))continue;
             var done=rows(day,rule.id());
-            rivals.add(new Rival(rule.name(),done.size(),done.stream().filter(x->x.get("exit_at")!=null).mapToLong(x->FuturesPaperBook.won(x.get("points"))).sum(),
+            rivals.add(new Rival(rule.name(),done.size(),done.stream().filter(x->x.get("exit_at")!=null).mapToLong(x->FuturesPaperBook.won(x,"points")).sum(),
                 done.stream().anyMatch(x->x.get("exit_at")==null)));
         }
-        var all=db.queryForList("SELECT points FROM futures_auto_trades WHERE rule_id=? AND points IS NOT NULL",ID).stream().mapToLong(x->FuturesPaperBook.won(x.get("points"))).toArray();
+        var all=db.queryForList("SELECT side,entry_price,points FROM futures_auto_trades WHERE rule_id=? AND points IS NOT NULL",ID).stream().mapToLong(x->FuturesPaperBook.won(x,"points")).toArray();
         return new State(day,open,trades,rivals,new Total(all.length,(int)java.util.Arrays.stream(all).filter(x->x>0).count(),java.util.Arrays.stream(all).sum()),ride);
     }
     private static double number(Map<String,Object> r,String key){return ((Number)r.get(key)).doubleValue();}
