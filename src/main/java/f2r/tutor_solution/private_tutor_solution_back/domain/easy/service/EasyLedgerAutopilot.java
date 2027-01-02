@@ -290,13 +290,47 @@ public class EasyLedgerAutopilot {
     if (answers.isEmpty() || answers.stream().map(Answer::txnId).distinct().count() != answers.size()) {
       throw new IllegalArgumentException("확인할 거래를 중복 없이 골라 주세요.");
     }
-    for (Answer answer : answers) validate(requirePending(bid, answer.txnId(), false), answer);
+    List<EasyTransaction> found = new ArrayList<>();
+    for (Answer answer : answers) {
+      EasyTransaction txn = target(bid, answer, false);
+      validate(txn, answer);
+      found.add(txn);
+    }
+    requireOriginals(bid, answers, found);
     return answers;
+  }
+
+  /** 「이미 적어 둔 거래」는 확인 질문이 없는(이미 분개된) 거래에도 쓸 수 있다. 다른 답은 확인할 거래에만 쓴다. */
+  private EasyTransaction target(Long bid, Answer answer, boolean lock) {
+    if (!SAME.equals(answer.choice())) return requirePending(bid, answer.txnId(), lock);
+    return (lock ? txns.findLockedByTxnIdAndBusiness_BusinessId(answer.txnId(), bid)
+        : txns.findByTxnIdAndBusiness_BusinessId(answer.txnId(), bid))
+        .orElseThrow(() -> new IllegalArgumentException("확인할 거래를 찾을 수 없습니다."));
+  }
+
+  /** 겹쳤다고 빼는 거래마다 같은 날·같은 방향·같은 금액의 분개된 원래 거래가 한 건씩 남아야 한다. */
+  private void requireOriginals(Long bid, List<Answer> answers, List<EasyTransaction> found) {
+    List<Long> removed = new ArrayList<>();
+    Map<List<Object>, Long> needed = new LinkedHashMap<>();
+    for (int i = 0; i < answers.size(); i++) {
+      if (!SAME.equals(answers.get(i).choice())) continue;
+      EasyTransaction txn = found.get(i);
+      removed.add(txn.getTxnId());
+      if (!DUPLICATE.equals(txn.getLedgerQuestion()))
+        needed.merge(List.of(txn.getOccurredOn(), txn.getDirection(), txn.getAmount()), 1L, Long::sum);
+    }
+    needed.forEach((key, count) -> {
+      if (txns.countPostedSame(bid, (LocalDate) key.get(0), (EasyTxnDirection) key.get(1), (Long) key.get(2),
+          removed, EasyJournalStatus.POSTED) < count) {
+        throw new IllegalArgumentException(key.get(0) + " " + key.get(2)
+            + "원은 장부에 남을 같은 거래가 모자라 뺄 수 없습니다.");
+      }
+    });
   }
 
   public List<String> answerLabels(Long bid, List<Answer> answers) {
     return answers.stream().map(answer -> {
-      EasyTransaction txn = requirePending(bid, answer.txnId(), false);
+      EasyTransaction txn = target(bid, answer, false);
       String label = SAME.equals(answer.choice()) ? "이미 적어 둔 거래" : ruleLabel(answer.choice());
       return txn.getOccurredOn() + " " + maskedLabel(txn) + " " + txn.getAmount() + "원 · " + label
           + (answer.remember() ? " (다음에도 적용)" : "");
@@ -317,10 +351,11 @@ public class EasyLedgerAutopilot {
     lockBusiness(bid);
     List<EasyTransaction> pending = new ArrayList<>();
     for (Answer answer : answers) {
-      EasyTransaction txn = requirePending(bid, answer.txnId(), true);
+      EasyTransaction txn = target(bid, answer, true);
       validate(txn, answer);
       pending.add(txn);
     }
+    requireOriginals(bid, answers, pending);
     for (int i = 0; i < answers.size(); i++) {
       Answer answer = answers.get(i);
       EasyTransaction txn = pending.get(i);
@@ -416,7 +451,7 @@ public class EasyLedgerAutopilot {
       throw new IllegalArgumentException("이미 마감된 기간입니다. 이 거래는 원장 화면에서 먼저 마감 상태를 확인해 주세요.");
     }
     boolean allowed = switch (answer.choice()) {
-      case SAME -> DUPLICATE.equals(txn.getLedgerQuestion());
+      case SAME -> DUPLICATE.equals(txn.getLedgerQuestion()) || (!txn.isReversal() && !excluded(txn));
       case PRIVATE -> txn.getDirection() == EasyTxnDirection.EXPENSE;
       default -> accounts.findByCode(answer.choice()).filter(account -> eligible(txn,account)).isPresent();
     };

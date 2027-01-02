@@ -206,6 +206,7 @@ public class EasyStatusReport {
     Open open = db.queryForObject("select count(*), coalesce(sum(t.amount), 0) from easy_transactions t"
             + " where t.business_id = ? and t.direction = 'INCOME' and t.occurred_on between ? and ?"
             + " and t.original_txn_id is null and coalesce(t.is_expense_reversal, 0) = 0"
+            + " and coalesce(t.tax_class, '') <> 'NOT_INCOME'"
             + " and not exists (select 1 from easy_journal_entries e where e.txn_id = t.txn_id and e.status = 'POSTED')",
         (rs, i) -> new Open(autopilot.count(bid, from, to), rs.getLong(1), rs.getLong(2)), bid, from, to);
     boolean academy = !"PUBLISHING".equals(business.getCode()) && "education".equals(business.getTaxIndustryCode());

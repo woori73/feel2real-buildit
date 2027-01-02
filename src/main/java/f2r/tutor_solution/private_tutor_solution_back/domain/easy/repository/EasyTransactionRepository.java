@@ -60,6 +60,15 @@ public interface EasyTransactionRepository extends JpaRepository<EasyTransaction
       @Param("direction") EasyTxnDirection direction, @Param("amount") long amount, @Param("id") Long txnId, @Param("imported") boolean imported,
       @Param("posted") EasyJournalStatus posted);
 
+  /** 같은 날·방향·금액으로 이미 분개된 거래 수. 지금 빼려는 거래(removed)와 취소 거래는 세지 않는다. */
+  @Query("select count(t) from EasyTransaction t where t.business.businessId = :bid and t.occurredOn = :day"
+      + " and t.direction = :direction and t.amount = :amount and t.txnId not in :removed"
+      + " and t.originalTxnId is null and coalesce(t.expenseReversal, false) = false"
+      + " and exists (select 1 from EasyJournalEntry e where e.txn = t and e.status = :posted)")
+  long countPostedSame(@Param("bid") Long businessId, @Param("day") LocalDate day,
+      @Param("direction") EasyTxnDirection direction, @Param("amount") long amount,
+      @Param("removed") java.util.Collection<Long> removed, @Param("posted") EasyJournalStatus posted);
+
   /** 고정 지출 짝짓기·예정 표시용 — 기간 안 같은 방향 거래. */
   List<EasyTransaction> findByBusiness_BusinessIdAndDirectionAndOccurredOnBetween(
       Long businessId, EasyTxnDirection direction, LocalDate from, LocalDate to);
