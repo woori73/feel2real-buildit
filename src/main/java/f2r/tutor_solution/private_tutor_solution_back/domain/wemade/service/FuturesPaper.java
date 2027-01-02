@@ -31,7 +31,7 @@ final class FuturesPaper {
      * ride를 적으면 돌파 대신, 가격선(lines)이 늘어선 채 모두 그쪽으로 움직이고 그쪽 밴드 선도 함께 움직이며 종가가 밴드 폭의 ride만큼 그쪽 선에 다가선 첫 봉을 신호로 본다.
      * mode가 BOTH이면 밴드에 닿고 안에서 끝난 봉 뒤에 안쪽으로 들어가 반대 끝에서 뒤집고, 밴드 밖에서 끝나면 뚫은 쪽으로 돌려 평균선까지 따라간다.
      * mode가 FADE이면 앞 봉의 밴드 선에 닿는 순간 그 값에 안쪽으로 들어가 반대 선에서 뒤집고, 봉이 밴드 밖에서 끝나면 나온다.
-     * GAPWAIT이면 개장 range분이 전일 종가 쪽으로 움직인 날에만 다음 봉 시가에 그쪽으로 들어간다.
+     * GAPWAIT이면 개장 range분이 전일 종가 쪽으로 움직인 날에만 다음 봉 시가에 그쪽으로 들어간다. rise가 있으면 갭이 전일 종가의 rise% 이상이고, lean이 있으면 갭이 전일 고가와 저가 차이의 lean배보다 작은 날만 본다.
      * side는 1이면 그 방향으로, -1이면 반대로 들어간다. 손절은 포인트(stop) 또는 시가 대비 비율(stopRate)이며 0이면 없다.
      */
     record Rule(String id,String name,LocalDate from,String type,int range,int step,boolean accelerating,int delay,
@@ -72,7 +72,7 @@ final class FuturesPaper {
             if(!rule.id().matches("[a-z0-9-]{1,40}")||!ids.add(rule.id())||rule.name().isBlank()||rule.name().length()>80
                 ||!java.util.Set.of("","EXPIRY","EVE").contains(rule.days())||Math.abs(rule.side())!=1||rule.hold()<1||rule.delay()<0||rule.stop()<0||rule.stopRate()<0
                 ||rule.target()<0||rule.range()<0||!java.util.Set.of("","BOTH","FADE").contains(rule.mode())||rule.wideStep()<0
-                ||rule.swing()&&(!"BOLL".equals(type)||rule.side()!=1||rule.delay()!=0)||("GAPWAIT".equals(type)?rule.range()<2:"GAP".equals(type)?rule.range()<2||rule.rise()<=0
+                ||rule.swing()&&(!"BOLL".equals(type)||rule.side()!=1||rule.delay()!=0)||("GAPWAIT".equals(type)?rule.range()<2||rule.rise()<0||rule.lean()<0:"GAP".equals(type)?rule.range()<2||rule.rise()<=0
                     :clock?rule.lookback()<1||"WINDOW".equals(type)&&rule.range()<1:"BAND".equals(type)?rule.range()<1||rule.rise()<=0||rule.turn()<0
                     :"BOLL".equals(type)?rule.step()<1||rule.lookback()<2||rule.lean()<=0||rule.stop()<=0||rule.rise()<0||!ordered(rule.lines())||rule.ride()<0||rule.ride()>0&&(rule.swing()||rule.lines().size()<2)
                     :"LEAN".equals(type)?rule.lookback()<1||rule.lean()<=0||rule.lean()>1:!"BREAKOUT".equals(type)||rule.range()<1||rule.step()<1))
@@ -97,7 +97,7 @@ final class FuturesPaper {
 
     /** 하루의 모든 거래. 신호가 없으면 side 0 한 줄이다. earlier는 직전 거래일 같은 월물의 1분봉(없으면 빈 목록). */
     static List<Trade> runAll(Rule rule,List<Minute> bars,List<Quote> quotes,Double before,List<Minute> earlier,Guide guide) {
-        if(!"BOLL".equals(rule.type()))return List.of(run(rule,bars,quotes,before));
+        if(!"BOLL".equals(rule.type()))return List.of(run(rule,bars,quotes,before,earlier));
         if(rule.guide()&&guide==null)return List.of(new Trade(0,null,0,null,0,"방향 자료 없음",null,null));
         var out=rule.swing()?swing(rule,bars,quotes,earlier):boll(rule,bars,quotes,earlier,guide);
         return out.isEmpty()?List.of(NONE):out;
@@ -315,8 +315,9 @@ final class FuturesPaper {
     }
 
     /** bars는 개장부터 빠짐없이 이어진 1분봉, before는 전일 같은 월물의 주간 종가(없으면 null). */
-    static Trade run(Rule rule,List<Minute> bars,List<Quote> quotes,Double before) {
-        if("GAP".equals(rule.type())||"GAPWAIT".equals(rule.type()))return gap(rule,bars,quotes,before);
+    static Trade run(Rule rule,List<Minute> bars,List<Quote> quotes,Double before){return run(rule,bars,quotes,before,List.of());}
+    private static Trade run(Rule rule,List<Minute> bars,List<Quote> quotes,Double before,List<Minute> earlier) {
+        if("GAP".equals(rule.type())||"GAPWAIT".equals(rule.type()))return gap(rule,bars,quotes,before,earlier);
         if("BAND".equals(rule.type()))return band(rule,bars,quotes);
         if("LEAN".equals(rule.type()))return lean(rule,bars,quotes);
         if("WINDOW".equals(rule.type()))return window(rule,bars,quotes);
@@ -369,12 +370,12 @@ final class FuturesPaper {
 
     /** 갭 규칙의 첫 신호 봉. far는 그때까지 시가에서 가장 멀리 간 값. 없으면 null. */
     record Signal(int bar,int side,double far) {}
-    static Signal gapSignal(Rule rule,List<Minute> b,double before) {
+    static Signal gapSignal(Rule rule,List<Minute> b,double before,List<Minute> earlier) {
         double open=b.getFirst().open(), far=open;
         if(Math.abs(before-open)<1e-9)return null;
         int s=before>open?1:-1;
         if("GAPWAIT".equals(rule.type())) {
-            if(b.size()<rule.range())return null;
+            if(b.size()<rule.range()||!fits(rule,Math.abs(open-before),before,earlier))return null;
             var early=b.subList(0,rule.range());
             far=s>0?early.stream().mapToDouble(Minute::low).min().orElseThrow():early.stream().mapToDouble(Minute::high).max().orElseThrow();
             return s*(early.getLast().close()-open)>1e-9?new Signal(rule.range()-1,s,far):null;
@@ -389,9 +390,22 @@ final class FuturesPaper {
         return null;
     }
 
-    private static Trade gap(Rule rule,List<Minute> b,List<Quote> q,Double before) {
+    /** 갭 크기가 규칙이 정한 폭 안인지. 전일 봉이 없으면 전일 폭과 견줄 수 없어 들어가지 않는다. */
+    private static boolean fits(Rule rule,double gap,double before,List<Minute> earlier) {
+        if(gap<before*rule.rise()/100)return false;
+        if(rule.lean()==0)return true;
+        double hi=Double.NEGATIVE_INFINITY, lo=Double.POSITIVE_INFINITY;
+        for(int i=earlier.size()-1;i>=0;i--) {
+            var m=earlier.get(i);
+            if(i+1<earlier.size()&&!m.time().isBefore(earlier.get(i+1).time()))break;
+            hi=Math.max(hi,m.high());lo=Math.min(lo,m.low());
+        }
+        return gap<(hi-lo)*rule.lean();
+    }
+
+    private static Trade gap(Rule rule,List<Minute> b,List<Quote> q,Double before,List<Minute> earlier) {
         if(before==null)return new Trade(0,null,0,null,0,"전일 종가 없음",null,null);
-        var x=gapSignal(rule,b,before);
+        var x=gapSignal(rule,b,before,earlier);
         if(x==null)return NONE;
         int start=x.bar()+1+rule.delay();
         if(start+rule.hold()>b.size()||x.side()*(b.get(start).open()-x.far())<=1e-9)return NONE;

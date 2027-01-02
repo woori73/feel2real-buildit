@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class FuturesAuto {
-    static final List<String> RULES=List.of("gap-long","gap-wait");
+    static final List<String> RULES=List.of("gap-long","gap-wait","gap-small");
     private static final ZoneId KST=ZoneId.of("Asia/Seoul");
     private static final Logger log=LoggerFactory.getLogger(FuturesAuto.class);
     private final KospiFuturesCollector market;
@@ -65,18 +65,19 @@ class FuturesAuto {
         List<Day> out=new java.util.ArrayList<>();
         Double before=market.closeBefore(date);
         if(before==null)return out;
+        var earlier=market.minutesBefore(date);
         for(Rule rule:book.rules()) {
             if(!RULES.contains(rule.id())||date.isBefore(rule.from())||!rule.type().startsWith("GAP"))continue;
-            Day day=open(date,rule,before);
+            Day day=open(date,rule,before,earlier);
             if(day!=null)out.add(day);
         }
         return out;
     }
-    private Day open(LocalDate date,Rule rule,double before) {
+    private Day open(LocalDate date,Rule rule,double before,List<FuturesPaper.Minute> earlier) {
         var saved=db.queryForList("SELECT * FROM futures_auto_trades WHERE trade_date=? AND rule_id=?",date,rule.id());
-        if(saved.isEmpty())return new Day(date,rule,before);
+        if(saved.isEmpty())return new Day(date,rule,before,earlier);
         if(((Number)saved.getFirst().get("side")).intValue()==0||saved.getFirst().get("exit_at")!=null)return null;
-        var day=new Day(date,rule,before);
+        var day=new Day(date,rule,before,earlier);
         day.side=((Number)saved.getFirst().get("side")).intValue();
         day.entry=((Number)saved.getFirst().get("entry_price")).doubleValue();
         day.enteredAt=((java.sql.Time)saved.getFirst().get("entry_at")).toLocalTime();
@@ -90,14 +91,15 @@ class FuturesAuto {
         private final LocalDate date;
         private final Rule rule;
         private final double before;
+        private final List<FuturesPaper.Minute> earlier;
         private final String symbol;
         private final LocalTime open;
         private int checked;
         private int side;
         private double entry;
         private LocalTime enteredAt;
-        private Day(LocalDate date,Rule rule,double before) {
-            this.date=date;this.rule=rule;this.before=before;
+        private Day(LocalDate date,Rule rule,double before,List<FuturesPaper.Minute> earlier) {
+            this.date=date;this.rule=rule;this.before=before;this.earlier=earlier;
             symbol=market.code(date);open=KospiFuturesData.session(date).start();
         }
 
@@ -115,7 +117,7 @@ class FuturesAuto {
                 return finish("시세를 받지 못함");
             }
             checked=minutes;
-            var signal=FuturesPaper.gapSignal(rule,bars,before);
+            var signal=FuturesPaper.gapSignal(rule,bars,before,earlier);
             if(signal==null)return minutes<rule.range()||finish("신호 없음");
             // 막 끝난 봉의 신호만 따라간다. 늦게 켜져 지나간 신호는 쫓아가지 않는다.
             long late=Duration.between(open.plusMinutes(signal.bar()+1),now).toSeconds();

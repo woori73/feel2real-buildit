@@ -146,6 +146,24 @@ class FuturesAutoTest {
     }
 
     @Test
+    void 작은_갭_규칙은_전일_폭과_견주어_들어간다() throws Exception {
+        // given 갭 5. 전일 폭 20인 날과 10인 날
+        for(int i=3;i<closes.length;i++)closes[i]=99.5;
+        when(book.rules()).thenReturn(FuturesPaper.rules(("{\"format\":\"f2r-paper/1\",\"rules\":[{\"id\":\"gap-small\",\"name\":\"시험\",\"from\":\"2027-01-04\","
+            +"\"type\":\"GAPWAIT\",\"range\":8,\"rise\":1,\"lean\":0.4,\"target\":2,\"side\":1,\"stop\":2,\"hold\":5}]}").getBytes(StandardCharsets.UTF_8)));
+        quote=new Quote(LocalTime.of(8,53),99.5,99.6);
+        when(market.minutesBefore(DAY)).thenReturn(List.of(new Minute(LocalTime.of(8,45),95,105,85,95)),List.of(new Minute(LocalTime.of(8,45),95,100,90,95)));
+        // when
+        boolean small=auto.open(DAY).getFirst().step(at(8,53,1));
+        boolean big=auto.open(DAY).getFirst().step(at(8,53,1));
+        // then
+        assertThat(small).isTrue();
+        assertThat(writes().get(0)).contains(-1,99.5,"gap-small");
+        assertThat(big).isFalse();
+        assertThat(writes().get(1)).contains("신호 없음");
+    }
+
+    @Test
     void 규칙_시작일_전이나_전일_종가가_없으면_하지_않는다() throws Exception {
         // given / when / then
         assertThat(auto.open(LocalDate.of(2027,1,3))).isEmpty();
