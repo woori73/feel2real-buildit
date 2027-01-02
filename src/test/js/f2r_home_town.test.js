@@ -1,18 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { MENU, QUIZ, UNITS, LINKS, around, mark, stepAt } = require('../../main/resources/static/js/f2r_home_town.js');
-const html = fs.readFileSync('src/main/resources/templates/public/landing_codi.html', 'utf8');
-
-test('Given 건물 다섯 채, When 메뉴를 보면, Then 이름표마다 메뉴가 있고 화면 안 주소는 실제로 있는 칸이다', () => {
-  // given
-  const places = [...html.matchAll(/data-place="(\w+)"/g)].map((m) => m[1]);
-  // when
-  const inPage = Object.values(MENU).flatMap((m) => m[2]).map((l) => l[1]).filter((h) => h.startsWith('#'));
-  // then
-  assert.deepEqual(places.sort(), Object.keys(MENU).sort());
-  for (const h of inPage) assert.ok(html.includes(`id="${h.slice(1)}"`), h);
-});
+const { QUIZ, UNITS, LINKS, around, mark, stepAt } = require('../../main/resources/static/js/f2r_home_town.js');
 
 test('Given 과목 문제, When 답을 고르면, Then 맞으면 풀이를 보여 주고 틀리면 답을 알려 주지 않는다', () => {
   for (const q of QUIZ) {
@@ -49,6 +38,6 @@ test('Given 3D를 못 쓰는 기기, When 홈을 그리면, Then 멈춘 그림 �
   // given
   const dir = 'src/main/resources/static/';
   // when / then
-  for (const f of ['images/home/town/map.webp', 'images/home/town/town.webp', 'vendor/three-r170/three.module.min.js', 'vendor/three-r170/LICENSE']) assert.ok(fs.existsSync(dir + f), f);
-  for (const f of ['town', 'toys', 'codi', 'moves']) assert.doesNotMatch(fs.readFileSync(`${dir}js/home_town/${f}.js`, 'utf8'), /https?:\/\//);
+  for (const f of ['vendor/three-r170/three.module.min.js', 'vendor/three-r170/LICENSE']) assert.ok(fs.existsSync(dir + f), f);
+  for (const f of ['toys', 'codi', 'moves']) assert.doesNotMatch(fs.readFileSync(`${dir}js/home_town/${f}.js`, 'utf8'), /https?:\/\//);
 });

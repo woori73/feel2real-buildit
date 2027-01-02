@@ -46,8 +46,8 @@ class SitemapControllerTest {
     // 2026-12-02: 학교별 시험범위(/naesintest + 학교 4곳 + 예비고1)·/testprep·/csat/2027-english 8개 추가
     // 2026-12-29: 로그인 없이 보는 SAT·AP 정보 화면(/testprep/sat) 추가, 「처음부터」(/testprep/sat/start) 추가
     assertThat(urls).contains("https://feel2real.co.kr/testprep/sat", "https://feel2real.co.kr/testprep/sat/start");
-    assertThat(urls).hasSize(22 + study.canonicalDates().size()).doesNotHaveDuplicates()
-        .contains("https://feel2real.co.kr/learn", "https://feel2real.co.kr/study/", "https://feel2real.co.kr/codi/consult")
+    assertThat(urls).hasSize(26 + study.canonicalDates().size()).doesNotHaveDuplicates()
+        .contains("https://feel2real.co.kr/learn", "https://feel2real.co.kr/study/", "https://feel2real.co.kr/study/high/ebs", "https://feel2real.co.kr/study/middle/math", "https://feel2real.co.kr/codi/consult")
         .doesNotContain("https://feel2real.co.kr/exam", "https://feel2real.co.kr/wiki");
     assertThat(urls).contains("https://feel2real.co.kr/naesintest", "https://feel2real.co.kr/naesintest/school/apgujeong-m2",
         "https://feel2real.co.kr/naesintest/school/deokmyeong-m2", "https://feel2real.co.kr/naesintest/pre-high");

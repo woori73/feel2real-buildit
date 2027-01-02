@@ -7,8 +7,8 @@ test('홈에서 주간지로 바로 들어간다', () => {
   // given
   const home = read('landing_codi.html');
   // when
-  const order = ['id="start"', 'id="coordinator"', 'id="weekly"', 'id="students"', 'id="price"', 'id="intro"'].map((s) => home.indexOf(s));
-  // then: 앱 시작이 첫 화면, 주간지는 그 아래(2026-12-27 원장 결정)
+  const order = ['id="harbor"', 'href="/study/w/1-1"', 'id="start"', 'id="coordinator"', 'id="price"', 'id="intro"'].map((s) => home.indexOf(s));
+  // then: 별빛포구가 첫 화면이고 주간지는 그 안에 있다. 앱 시작은 바로 아래(2027-01-02 원장 지시)
   assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])));
   assert.match(home, /href="\/study\/w\/1-1"/);
   assert.match(home, /<nav[\s\S]*?href="\/study\/"[\s\S]*?<\/nav>/);
@@ -32,9 +32,9 @@ test('주간지 링크를 보내면 표지 그림이 뜬다', () => {
   assert.ok(fs.statSync('src/main/resources/static/images/weekly/share.jpg').size > 10000);
 });
 
-test('무료라는 것과 샘플을 세 화면에 적는다', () => {
+test('무료라는 것과 샘플을 주간지 두 화면에 적는다', () => {
   // given
-  const pages = ['landing_codi.html', 'study/index.html', 'study/weekly_index.html'].map(read);
+  const pages = ['study/index.html', 'study/weekly_index.html'].map(read);
   // when / then
   for (const p of pages) {
     assert.match(p, />무료<\/span>/);

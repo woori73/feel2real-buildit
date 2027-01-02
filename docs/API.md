@@ -265,7 +265,8 @@
 
 ## 학교·학원 공개 학습관과 Google 가입 (2026-11-24 검토본)
 
-- 공개 GET `/study/high`는 고3 영어 해설지·워크북·변형문제 견본 한 화면이다(`#guide`, `#workbook`, `#questions`). 지문은 직접 쓴 글만 싣고, 값은 홈 `#high`·`#price` 칸과 같게 적는다.
+- 공개 GET `/study/high/ebs`(고3 EBS 자료·고등 커리큘럼), `/study/middle/math`(중등 수학 단원 지도와 무료 강의), `/study/middle/toefl`(중학생 토플), `/study/high/sat-ap`(고등학교 단원과 SAT·AP)는 홈 첫 화면 「별빛포구」에서 들어가는 쪽이다. 글은 `public/study/room.html` 한 파일에 있고 주소마다 칸 하나만 그린다(`StudyRoomController`). 예전 홈 주소(`/#high`, `/#lecture`, `/#middle-ibt`, `/#high-sat-ap`, `/#weekly`, `/#grade1` 등)는 `js/f2r_home_harbor.js`가 옮겨 간 쪽으로 보낸다.
+- 공개 GET `/study/high`는 고3 영어 해설지·워크북·변형문제 견본 한 화면이다(`#guide`, `#workbook`, `#questions`). 지문은 직접 쓴 글만 싣고, 값은 `/study/high/ebs`와 홈 `#price` 칸과 같게 적는다.
 - 회원 GET `/wiki/high-english/13-4`는 2027학년도 수능특강 영어 13강 4번 지문의 내신 영상을 보는 화면이다. 영상은 `…/video.mp4`(Range 지원), 요약본 1쪽은 `…/summary.pdf`. 지문 전체가 나오므로 저장소에 넣지 않고 서버 폴더(`app.study-clips.dir`, 기본 `~/study-clips`)에 둔다. 앞서 알린 `/study/high/english/video`·`…/summary.pdf`는 이 화면으로 보낸다.
 - 회원 GET `/wiki/high-summary/{name}`은 수능특강 국어·수학 내신 영상을 보는 화면이고, 영상은 `…/{name}/video.mp4`(Range 지원), 요약본 1쪽은 `…/{name}.pdf`다. `name`은 `high-korean-wonga`(문학 「원가」·「진중음」) 또는 `high-math-arithmetic`(수학Ⅰ 등차수열), 그 밖에는 404. 파일은 영어 견본과 같은 서버 폴더에 둔다.
 - `POST /mcp/csat-bank/clips/{이름}.mp4|.pdf`(`X-Csat-Bank-Ticket`, ADMIN): 회원만 보는 영상·요약본 하나를 위 폴더에 넣는다. 본문은 파일 원본(20 MiB까지), 이름은 영문 소문자·숫자·`-`. 같은 이름은 새 파일로 바뀌고, 내용이 mp4·pdf가 아니면 400.
@@ -3730,6 +3731,7 @@ rg -n 'fetch\(|axios|\.href|form|action=|/api/' src/main/resources/templates src
 - 목적: 공개 Academy/블로그 글의 검색엔진 접근성 제공
 - 인증/권한: public
 - 2026-12-02 SEO·AEO·GEO 점검 반영: sitemap에 `/naesintest`·학교별 `/naesintest/school/{slug}`(NaesinTestPageController.SCHOOLS)·`/naesintest/pre-high`·`/testprep`·`/csat/2027-english` 추가. robots.txt는 관리·로그인 경로 Disallow + AI 크롤러 Allow 명시. `GET /llms.txt`는 `seo/llms.txt`(교습소 기본 정보·주요 페이지·학교별 시험 범위)를 `text/plain;charset=UTF-8`로 반환. 학교별 페이지·`/naesintest`에 OG 태그와 JSON-LD(BreadcrumbList·Course·FAQPage / 화면 FAQ와 같은 FAQPage). 응답 `Content-Language`는 고정 `ko-KR`, 텍스트 응답 gzip.
+- 2027-01-02: 홈(`landing_codi.html`) 첫 화면을 「별빛포구」(`js/f2r_home_harbor.js`, `css/f2r_home_harbor.css`, `images/home/harbor`)로 바꿨다. 목록이나 건물을 누르면 코디가 걸어간 뒤 그 쪽이 열린다. 교육 콘텐츠만 넣고 앱 시작·상담·가격은 아래에 그대로 둔다. 3D 마을(`home_town/town.js`)은 뺐다.
 - 2026-12-28: 홈(`landing_codi.html`) 첫 화면에 3D 마을(`js/f2r_home_town.js`·`js/home_town/*`, three r170 `vendor/three-r170`), 과목 별 모으기(`#play`), 중등 수학 단원 지도(`#lecture`), 학부모(`#parent`) 추가. 새 endpoint 없음. 3D를 못 쓰거나 데이터 절약을 켠 기기는 멈춘 그림(`images/home/town`)으로 보인다.
 - 2026-12-03: 홈(`landing.html`·`landing_codi.html`) EducationalOrganization JSON-LD에 `sameAs`(네이버 플레이스) 추가, llms.txt 기본 정보에 네이버 플레이스 줄 추가. 구글 비즈니스 프로필은 인증 완료 후 추가.
 - 검색 제외(`X-Robots-Tag: noindex, nofollow`, `PrivatePageRobotsHeaderWriter`): 관리자·대시보드·내 정보 등과 `/old-home`, `/wemade/login`(2026-11-09). 같은 날 `/api/**` 전체(JSON·내부 미리보기가 공개 페이지와 중복 색인되던 문제)와 `/signin/**`(비밀번호 재설정)도 추가. 이어서 원장님 개별 페이지 `/chart/educators/**`와 사용설명서 `/manual/**`도 검색 제외(대표님 결정). `/chart` 목록과 `/wiki` 랜딩은 ADMIN만 접근한다. `/exam`은 홈 서비스 도입 문의로 보낸다. `GET /api/academies/{handle}/midterm-campaign/wiki-sources/{sourceId}/preview` 응답도 같은 헤더를 붙인다(캠페인 화면용 미리보기의 단독 색인 방지). 2026-11-09부터 이 미리보기(학교 프린트 본문)는 **로그인 회원만** 볼 수 있다 — 비로그인 401(`SecurityConfig`), 캠페인 화면은 iframe 대신 로그인 안내 카드를 그린다. 목록 `GET …/wiki-sources`는 그대로 공개.

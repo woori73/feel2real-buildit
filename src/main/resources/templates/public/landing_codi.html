@@ -6,7 +6,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <title>F2R | 예비 고1 주간지 · 문제 풀기 · 인강, 학원 AI 코디</title>
-  <meta name="description" content="예비 고1 주간지(국어·영어·수학·통합사회·통합과학)와 문항별 인강, 과목별 문제 풀기를 무료로. 원장님·선생님께는 채점·시험지·출결을 돕는 F2R AI 코디. 압구정 F2R 영어 교습소(압구정중·신구중 영어 내신) 02-6324-1453.">
+  <meta name="description" content="예비 고1 주간지(국어·영어·수학·통합사회·통합과학)와 문항별 인강, 영어 문제 풀기를 무료로. 원장님·선생님께는 채점·시험지·출결을 돕는 F2R AI 코디. 압구정 F2R 영어 교습소(압구정중·신구중 영어 내신) 02-6324-1453.">
   <th:block th:replace="~{fragments/_seo :: seo (
     keywords='예비 고1 주간지, 고1 통합사회, 고1 통합과학, 공통수학1, 인강, 무료 문제, F2R AI 코디, 학원 AI 코디, 학원 업무 AI, 학원 출결 채점 AI, 학원 운영 대시보드, F2R 영어 교습소, 압구정중 영어 내신, 신구중 영어 내신, 압구정 영어 교습소, 신사동 영어, 영어 기말고사, 디지털 모의고사, Feel2Real',
     canonical='https://feel2real.co.kr/',
@@ -64,7 +64,8 @@
   <link rel="preload" href="/fonts/nanum-square-round/NanumSquareRoundEB.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/f2r_home.css?v=20261205-r2">
   <link rel="stylesheet" href="/css/f2r_home_front.css?v=20270101a">
-  <link rel="stylesheet" href="/css/f2r_home_town.css?v=20261228c">
+  <link rel="stylesheet" href="/css/f2r_home_town.css?v=20270102">
+  <link rel="stylesheet" href="/css/f2r_home_harbor.css?v=20270102">
   <script defer src="/js/studio_entry_link.js?v=20261023-1"></script>
   <script defer src="/js/f2r_home.js"></script>
   <script defer src="/js/f2r_home_codi_app.js?v=20261203-3"></script>
@@ -74,7 +75,8 @@
   <script defer src="/js/f2r_home_orbit.js?v=20261228"></script>
   <script defer src="/js/f2r_home_world.js?v=20261225"></script>
   <script defer src="/js/f2r_home_open.js?v=20261228b"></script>
-  <script defer src="/js/f2r_home_town.js?v=20261229ab"></script>
+  <script defer src="/js/f2r_home_town.js?v=20270102"></script>
+  <script defer src="/js/f2r_home_harbor.js?v=20270102"></script>
   <script defer src="/js/f2r_home_sound.js?v=20261205-1"></script>
 </head>
 <body data-track-page="home" data-public-home data-no-assistant-welcome>
@@ -90,14 +92,50 @@
     <div class="f2r-shell f2r-nav">
       <a class="fr-brand" href="/" aria-label="Feel to Real (F2R) 홈"><img src="/img/F2R_logo_pure.svg" alt="" width="92" height="36"><span>Feel to Real (F2R)</span></a>
       <nav aria-label="주요 메뉴">
-        <a href="/study/">학습 자료</a><a href="#lecture">중등 강의</a><a href="#high">고등 강의</a><a href="#parent">학부모</a><a href="#coordinator">원장님·선생님</a><a href="#price">가격</a><a href="#codi">코디</a><a class="fr-get" href="#start">앱 시작하기</a>
+        <a href="/study/">학습 자료</a><a href="/study/middle/math">중등 강의</a><a href="/study/high/ebs">고등 강의</a><a href="#parent">학부모</a><a href="#coordinator">원장님·선생님</a><a href="#price">가격</a><a href="#codi">코디</a><a class="fr-get" href="#start">앱 시작하기</a>
       </nav>
       <th:block th:replace="~{fragments/_account_menu :: accountMenuControls('/learn', '학생 풀이')}"></th:block>
     </div>
   </header>
   <main id="main">
-    <!-- 2026-12-27 원장 결정: 첫 화면은 앱(원장님·선생님, 학생). 주간지와 자료는 아래로, 코디 소개는 접은 칸에.
-         2026-12-28 원장 승인: 차원연산2-2의 3D 마을 시안을 옮김. 제목·시작 단추가 먼저, 마을은 그 옆(휴대폰은 아래). 동작은 f2r_home_town.js. -->
+    <!-- 2027-01-02 원장 지시: 첫 화면은 별빛포구. 교육 콘텐츠만 넣고, 고3 EBS와 예비 고1을 맨 앞에 둔다.
+         목록이나 건물을 누르면 코디가 걸어간 뒤 그 쪽이 열린다(f2r_home_harbor.js). 스크립트가 없어도 목록은 그대로 눌린다. -->
+    <section class="fb" id="harbor" aria-labelledby="harbor-title"><div class="fr-shell">
+      <h2 id="harbor-title">어디로 갈까요?</h2>
+      <div class="fb-map" id="fb-map"><div class="fb-shade" aria-hidden="true"></div><div class="fb-codi" aria-hidden="true"></div>
+        <button type="button" class="fb-pin" data-place="ebs">고3 EBS</button>
+        <button type="button" class="fb-pin" data-place="grade1">예비 고1</button>
+        <button type="button" class="fb-pin" data-place="high">고3 수학·수능</button>
+        <button type="button" class="fb-pin" data-place="english">중등 영어</button>
+        <button type="button" class="fb-pin" data-place="math">중등 수학</button>
+        <button type="button" class="fb-pin" data-place="test">토플·SAT</button>
+      </div>
+      <div class="fb-list">
+        <h3 class="fb-group" data-place="ebs"><i aria-hidden="true"></i>고3 EBS</h3>
+        <a class="fb-row" data-place="ebs" href="/study/high/ebs"><span><b>EBS 영어</b><small>해설지, 워크북, 변형문제</small></span><em>1~3강 해설지 무료</em></a>
+        <a class="fb-row" data-place="ebs" href="/study/high/korean"><span><b>EBS 국어</b><small>변형문제와 해설지</small></span><em class="is-later">3월부터</em></a>
+        <h3 class="fb-group" data-place="grade1"><i aria-hidden="true"></i>예비 고1</h3>
+        <a class="fb-row" data-place="grade1" href="/study/w/1-1"><span><b>예비 고1 주간지</b><small>다섯 과목, 하루 8쪽</small></span><em>1호 무료</em></a>
+        <a class="fb-row" data-place="grade1" href="/study/high/grade1"><span><b>학교별 내신</b><small>강남권 22개교 출제 경향과 문제</small></span><em>무료</em></a>
+        <a class="fb-row" data-place="grade1" href="/study/"><span><b>주간지 2호 · 3호</b><small>공개 학습 자료에서 이어 봅니다</small></span></a>
+        <h3 class="fb-group" data-place="high"><i aria-hidden="true"></i>고3 수학·수능</h3>
+        <a class="fb-row" data-place="high" href="/study/high/math"><span><b>수학 대단원 마무리</b><small>단원마다 20문항</small></span><em>무료</em></a>
+        <a class="fb-row" data-place="high" href="/study/high/zero"><span><b>처음부터 수학</b><small>중학교 계산부터 60회</small></span><em>1단계 무료</em></a>
+        <a class="fb-row" data-place="high" href="/csat/2027-english"><span><b>수능 영어 해설</b><small>2027 수능, 문항마다 풀이</small></span></a>
+        <h3 class="fb-group" data-place="english"><i aria-hidden="true"></i>중등 영어</h3>
+        <a class="fb-row" data-place="english" href="/naesintest"><span><b>학교별 영어 모의고사</b><small>실제 시험처럼 풀고 바로 채점합니다</small></span></a>
+        <a class="fb-row" data-place="english" href="/learn"><span><b>영어 문제 풀기</b><small>학교와 학년을 골라 풉니다</small></span></a>
+        <h3 class="fb-group" data-place="math"><i aria-hidden="true"></i>중등 수학</h3>
+        <a class="fb-row" data-place="math" href="/study/middle/math"><span><b>중등 수학 강의</b><small>단원을 누르면 무료 강의가 나옵니다</small></span></a>
+        <h3 class="fb-group" data-place="test"><i aria-hidden="true"></i>토플·SAT</h3>
+        <a class="fb-row" data-place="test" href="/study/middle/toefl"><span><b>중학생 토플</b><small>학교 단원과 이어지는 1분 영상</small></span></a>
+        <a class="fb-row" data-place="test" href="/testprep"><span><b>TOEFL · TOEIC 문제</b><small>실제 시험처럼 풀어 봅니다</small></span></a>
+        <a class="fb-row" data-place="test" href="/testprep/sat"><span><b>SAT · AP 문제</b><small>틀린 보기마다 이유를 봅니다</small></span></a>
+        <a class="fb-row" data-place="test" href="/study/high/sat-ap"><span><b>고등학교 단원과 SAT · AP</b><small>학교에서 배운 것과 새로 배울 것</small></span></a>
+      </div>
+    </div></section>
+
+    <!-- 2026-12-27 원장 결정의 앱 시작 칸. 2027-01-02부터 별빛포구 바로 아래에 둔다(3D 마을은 별빛포구로 바꿈). -->
     <section class="ft-hero" id="start" aria-labelledby="hero-title"><div class="fr-shell fr-hero">
       <div class="fr-copy">
         <div class="fr-say">
@@ -109,102 +147,7 @@
           <p class="fr-note">구글, 카카오, 네이버로 로그인합니다. 휴대폰 홈 화면에 두고 앱처럼 쓰시면 됩니다.</p>
         </div>
       </div>
-      <div class="ft-stage">
-        <div class="ft-town" id="ft-town" role="group" aria-label="F2R 마을 메뉴">
-          <button type="button" class="ft-label" data-place="study" aria-expanded="false">학습 자료</button><button type="button" class="ft-label" data-place="parent" aria-expanded="false">학부모</button><button type="button" class="ft-label" data-place="lecture" aria-expanded="false">중등·고등 강의</button><button type="button" class="ft-label" data-place="student" aria-expanded="false">학생</button><button type="button" class="ft-label" data-place="teacher" aria-expanded="false">원장님·선생님</button>
-        </div>
-        <p class="ft-hint" id="ft-hint" hidden>건물이나 코디를 눌러 보세요</p>
-        <button type="button" class="ft-flat" id="ft-flat" hidden>지도로 보기</button>
-        <aside class="ft-menu" id="ft-menu" hidden aria-live="polite"></aside>
-      </div>
     </div></section>
-
-    <!-- 2026-12-29 원장: 고등 강의 칸. 가장 먼저 팔릴 고3 EBS 수능특강 자료를 앞에, 커리큘럼은 그 아래. -->
-    <section class="fh" id="high" aria-labelledby="high-title">
-      <div class="fr-shell">
-        <p class="fh-kind">고등 강의</p>
-        <h2 id="high-title">2028학년도 고3 EBS<br>수능특강 영어 자료</h2>
-        <p class="fh-sub">새 교재가 나오면 1강부터 차례로 올립니다. 가입해 두면 학생 앱 자료실에서 바로 받습니다.</p>
-        <ul class="fh-set">
-          <li>
-            <a class="fh-page" href="/study/high#guide" tabindex="-1" aria-hidden="true"><img src="/images/high/guide-1.webp" alt="" width="1000" height="1414" loading="lazy"></a>
-            <h3>해설지</h3><p class="fh-cost is-free">1~3강 무료</p>
-            <p>4강부터 지문 하나에 200포인트. 문장별 해석과 구문, 시험에 나올 곳, 확인 문제</p>
-            <a class="fh-look" href="/study/high#guide">견본 보기</a>
-          </li>
-          <li>
-            <a class="fh-page" href="/study/high#workbook" tabindex="-1" aria-hidden="true"><img src="/images/high/workbook-1.webp" alt="" width="1000" height="1414" loading="lazy"></a>
-            <h3>워크북</h3><p class="fh-cost">1강 500포인트</p>
-            <p>지문마다 3쪽. 어휘 쓰기, 끊어 읽기, 어법 고르기, 배열 영작</p>
-            <a class="fh-look" href="/study/high#workbook">견본 보기</a>
-          </li>
-          <li>
-            <a class="fh-page" href="/study/high#questions" tabindex="-1" aria-hidden="true"><img src="/images/high/questions-1.webp" alt="" width="1000" height="1414" loading="lazy"></a>
-            <h3>변형문제</h3><p class="fh-cost">1문항 100포인트</p>
-            <p>1강 20문항이면 2,000포인트. 객관식 15문항과 서술형 5문항, 정답과 해설까지</p>
-            <a class="fh-look" href="/study/high#questions">견본 보기</a>
-          </li>
-        </ul>
-        <div class="fh-join"><a class="fr-btn is-main" href="/student">가입하고 1강부터 받기</a><p>1~3강 해설지는 포인트 없이 받습니다. 1포인트는 1원입니다.</p></div>
-
-        <!-- 2026-12-30 원장: 긴 강의를 볼 시간이 없는 학생용. 값은 1~3강 무료, 그 뒤 강당 1,000포인트. -->
-        <div class="fm" id="high-short">
-          <div class="fm-copy">
-            <h3>수능특강 내신 영상과 요약본</h3><p class="fh-cost is-free">1~3강 무료</p>
-            <p>긴 강의를 볼 시간이 없을 때. 지문 하나에서 시험에 나올 곳만 2분 영상과 요약본 1쪽으로 봅니다. 4강부터 1강에 1,000포인트.</p>
-            <p class="fm-list">빈칸 → 어법 → 어휘 → 순서·삽입 → 서술형</p>
-            <div class="fm-act" style="display:grid;grid-template-columns:repeat(3,1fr)"><a class="fr-btn is-main" style="padding:0 6px" href="/wiki/high-english/13-4">영어 영상</a><a class="fr-btn is-main" style="padding:0 6px" href="/wiki/high-summary/high-korean-wonga">국어 영상</a><a class="fr-btn is-main" style="padding:0 6px" href="/wiki/high-summary/high-math-arithmetic">수학 영상</a><a class="fr-btn" style="padding:0 6px" href="/wiki/high-english/13-4/summary.pdf">영어 요약본</a><a class="fr-btn" style="padding:0 6px" href="/wiki/high-summary/high-korean-wonga.pdf">국어 요약본</a><a class="fr-btn" style="padding:0 6px" href="/wiki/high-summary/high-math-arithmetic.pdf">수학 요약본</a></div>
-            <p class="fr-small">2027학년도 수능특강으로 만든 견본입니다. 영어 13강 4번, 문학 「원가」·「진중음」, 수학Ⅰ 등차수열. 회원이면 무료로 봅니다.</p>
-          </div>
-          <div class="fm-vs" style="grid-template-columns:repeat(3,1fr);gap:10px"><a class="fm-v" href="/wiki/high-english/13-4" aria-label="수능특강 영어 13강 4번 내신 영상 보기"><img src="/images/high/english-car.webp" alt="" width="540" height="960" loading="lazy"></a><a class="fm-v" href="/wiki/high-summary/high-korean-wonga" aria-label="수능특강 문학 원가·진중음 내신 영상 보기"><img src="/images/high/korean-wonga.webp" alt="" width="540" height="960" loading="lazy"></a><a class="fm-v" href="/wiki/high-summary/high-math-arithmetic" aria-label="수능특강 수학Ⅰ 등차수열 내신 영상 보기"><img src="/images/high/math-arithmetic.webp" alt="" width="540" height="960" loading="lazy"></a></div>
-        </div>
-
-        <!-- 2026-12-29 원장 「둘 다 올리기」. 국어 값은 아직 정하지 않아 적지 않는다. -->
-        <div class="fm" id="high-korean">
-          <div class="fm-copy">
-            <h3>고3 EBS 국어</h3><p class="fh-cost">3월부터</p>
-            <p>수능특강 강별 변형문제와 해설지. 내신형과 수능형을 한 묶음으로 풀고, 해설지에서 작품·지문 읽는 법부터 선지 하나하나까지 봅니다.</p>
-            <p class="fm-list">문학 · 독서 · 화법과 언어</p>
-            <div class="fm-act"><a class="fr-btn is-main" href="/study/high/korean">국어 견본 보기</a></div>
-            <p class="fr-small">견본은 로그인 없이 봅니다.</p>
-          </div>
-          <a class="fm-fan" href="/study/high/korean" tabindex="-1" aria-hidden="true"><img src="/images/high/korean-lit-1.webp" alt="" width="1400" height="1981" loading="lazy"><img src="/images/high/korean-lit-3.webp" alt="" width="1000" height="1416" loading="lazy"></a>
-        </div>
-
-        <div class="fm" id="high-zero">
-          <div class="fm-copy">
-            <h3>처음부터 수학</h3><p class="fh-cost is-free">1단계 무료</p>
-            <p>중학교 계산에서 시작해 고3 기본 문제를 혼자 풀 때까지. 하루 20분, 한 회에 한 가지씩 60회.</p>
-            <p class="fm-list">시작 확인 → 짧은 영상 → 학습지 2쪽 → 끝 확인 3문항</p>
-            <div class="fm-act"><a class="fr-btn is-main" href="/study/high/zero#start">시작 확인 풀어 보기</a><a class="fr-btn" href="/study/high/zero#plan">커리큘럼 보기</a></div>
-            <p class="fr-small">못 푼 번호가 내가 볼 회입니다. 1회는 로그인 없이 봅니다.</p>
-          </div>
-          <div class="fm-vs"><a class="fm-v" href="/study/high/zero/1" aria-label="처음부터 수학 1회 영상 보기"><img src="/images/high/zero-v1.webp" alt="" width="540" height="960" loading="lazy"></a><img src="/images/high/zero-s1.webp" alt="1회 학습지 첫 쪽" width="1000" height="1415" loading="lazy"></div>
-        </div>
-
-        <div class="fm" id="high-math">
-          <div class="fm-copy">
-            <h3>고3 수학 대단원 마무리</h3><p class="fh-cost is-free">무료</p>
-            <p>단원마다 기본 10문항, 심화 10문항. 대수 세 단원과 극한·연속은 2분 30초 전략 영상으로 첫 줄을 정하는 신호를 먼저 보고 풉니다.</p>
-            <p class="fm-list">대수 · 미적분Ⅰ · 확률과 통계</p>
-            <div class="fm-act"><a class="fr-btn is-main" href="/study/high/math#first">첫 단원 바로 보기</a><a class="fr-btn" href="/study/high/math">모든 단원 보기</a><a class="fr-btn" href="/study/high/math/explog/video">전략 영상 보기</a></div>
-            <p class="fr-small">첫 단원은 로그인 없이, 나머지는 로그인하면 받습니다.</p>
-          </div>
-          <div class="fm-vs"><a class="fm-v" href="/study/high/math/explog/video" aria-label="지수함수와 로그함수 전략 영상 보기"><img src="/images/high/math-v-explog.webp" alt="" width="540" height="960" loading="lazy"></a><img src="/images/high/math-q1.webp" alt="문제지 첫 쪽" width="1000" height="1516" loading="lazy"></div>
-        </div>
-        <h3 class="fh-plan-title" id="high-plan">고등 커리큘럼</h3>
-        <div class="fh-tab" tabindex="0" role="region" aria-labelledby="high-plan"><table>
-          <thead><tr><th scope="col">시기</th><th scope="col">고3</th><th scope="col">고1 · 고2</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">1~2월</th><td><b>EBS 수능특강 영어</b> 강별 해설지, 워크북, 변형문제<br>수학 대단원 마무리: 대수 → 미적분Ⅰ → 확률과 통계</td><td><b>예비 고1 주간지</b> 국어, 영어, 수학, 통합사회, 통합과학</td></tr>
-            <tr><th scope="row">3~6월</th><td><b>EBS 수능특강 국어, 통합사회, 통합과학, 수학</b><br>내신 문제와 수능형 문제를 한 묶음으로</td><td><b>학교 내신 영어</b> 교과서, 모의고사, 부교재<br>우리 학교 출제 방식에 맞춘 예상문제</td></tr>
-            <tr><th scope="row">7~8월</th><td><b>EBS 수능완성</b> 강별 변형문제와 해설지</td><td>1학기 약한 단원 다시 보기, 2학기 내신 준비</td></tr>
-            <tr><th scope="row">9~11월</th><td><b>모의평가 해설과 마지막 점검</b><br>수능 2027년 11월 18일</td><td><b>2학기 중간·기말</b> 우리 학교 예상문제</td></tr>
-          </tbody>
-        </table></div>
-        <p class="fr-small">F2R이 직접 만드는 자료이며 EBS가 만들거나 확인한 자료가 아닙니다. 수능특강 교재는 따로 준비해 주세요. EBS 교재가 나오는 날에 따라 시기가 바뀔 수 있습니다.</p>
-      </div>
-    </section>
 
     <section class="fr-day" id="day" aria-labelledby="day-title">
       <div class="fr-shell">
@@ -282,168 +225,11 @@
 
     <section class="ft-play" id="play" aria-labelledby="play-title">
       <div class="fr-shell">
-        <div class="ft-top"><div><h2 id="play-title">과목마다 별이 하나씩 있습니다</h2><p>한 문제를 맞히면 별 하나, 다섯 개를 모으면 코디 마을에 별이 뜹니다.</p></div><div class="ft-stars" id="ft-stars" role="status"></div></div>
+        <div class="ft-top"><div><h2 id="play-title">과목마다 별이 하나씩 있습니다</h2><p>한 문제를 맞히면 별 하나, 다섯 개를 모두 모아 보세요.</p></div><div class="ft-stars" id="ft-stars" role="status"></div></div>
         <div class="ft-cards" id="ft-cards"></div>
-        <div class="ft-all" id="ft-all" hidden>별 다섯 개를 모두 모았습니다. <a class="fr-btn is-main" href="#start">별이 뜬 마을 보기</a></div>
+        <div class="ft-all" id="ft-all" hidden>별 다섯 개를 모두 모았습니다. <a class="fr-btn is-main" href="/learn">다른 문제 풀어 보기</a></div>
         <p class="ft-go"><a href="/learn">과목별 문제 더 풀어 보기</a></p>
       </div>
-    </section>
-
-    <section class="fr-shell fr-hero fr-weekly" id="weekly" aria-labelledby="weekly-title">
-      <div class="fr-copy">
-        <div class="fr-say">
-          <h2 id="weekly-title">이번 주 공부,<br>여기서 바로</h2>
-          <p class="fr-issue">예비 고1 주간지 1호 <span class="f2r-weekly-free">무료</span></p>
-          <p class="fr-sub">국어 · 영어 · 수학 · 통합사회 · 통합과학, 하루 8쪽<br>샘플은 바로 보고, 로그인하면 전체를 무료로 받습니다.</p>
-        </div>
-        <div class="fr-do">
-          <p class="fr-act"><a class="fr-btn is-main" href="/study/w/1-1">샘플 바로 보기</a><a class="fr-btn" href="/wiki/weekly/1-1/question.pdf">전체 무료로 받기</a></p>
-          <p class="fr-go"><a href="/study/w/1-2">2호 보기</a><a href="/study/w/1-3">3호 보기</a></p>
-        </div>
-      </div>
-      <a class="fr-fan" href="/study/w/1-1" tabindex="-1" aria-hidden="true"><img src="/images/home/weekly-p9.webp" alt="" width="524" height="741"><img src="/images/home/weekly-p6.webp" alt="" width="524" height="741"><img src="/images/home/weekly-p1.webp" alt="" width="524" height="741"></a>
-    </section>
-
-    <!-- 2026-12-31 원장 지시: 강남권 고1 출제 경향과 별책 부록을 홈페이지에 올린다. -->
-    <section class="fr-shell fr-hero fr-weekly" id="grade1" aria-labelledby="grade1-title">
-      <div class="fr-copy">
-        <div class="fr-say">
-          <h2 id="grade1-title">예비 고1,<br>학교마다 다르게 냅니다</h2>
-          <p class="fr-issue">강남권 22개교 2026년 출제 경향 <span class="f2r-weekly-free">무료</span></p>
-          <p class="fr-sub">국어 · 영어 · 수학 · 통합사회 · 통합과학<br>경향에 맞춰 새로 만든 별책 부록까지 로그인 없이 봅니다.</p>
-        </div>
-        <div class="fr-do">
-          <p class="fr-act"><a class="fr-btn is-main" href="/study/high/grade1">출제 경향 보기</a><a class="fr-btn" href="/study/high/grade1#books">별책 부록 풀어 보기</a></p>
-        </div>
-      </div>
-      <a class="fr-fan" href="/study/high/grade1#books" tabindex="-1" aria-hidden="true"><img src="/images/high/grade1-3.webp" alt="" width="524" height="741" loading="lazy"><img src="/images/high/grade1-2.webp" alt="" width="524" height="741" loading="lazy"><img src="/images/high/grade1-1.webp" alt="" width="524" height="741" loading="lazy"></a>
-    </section>
-
-    <section class="fr-board" id="board" aria-labelledby="board-title">
-      <div class="fr-shell">
-        <img src="/images/home/board.webp" alt="조립제법을 풀어 가는 인강 화면" width="840" height="1020" loading="lazy">
-        <div>
-          <h2 id="board-title">막힌 문항만<br>영상으로 봅니다</h2>
-          <p>문항 옆 QR을 찍으면 그 문항의 풀이가 움직이는 화면으로 나옵니다. 한 문항에 20초 안팎입니다.</p>
-          <a class="fr-btn" href="/study/w/1-1-en1">인강 보기</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="ft-lecture" id="lecture" aria-labelledby="lecture-title">
-      <div class="fr-shell">
-        <div class="ft-head"><h2 id="lecture-title">막힌 단원, 어디서부터 볼까요?</h2><canvas class="ft-deco" data-t="play" aria-hidden="true"></canvas></div>
-        <p>중등 수학 단원을 누르면 먼저 볼 단원과 다음에 이어지는 단원에 불이 켜집니다. 강의는 유튜브에서 무료로 봅니다. <a href="https://www.youtube.com/playlist?list=PLMzmJektNgUI" target="_blank" rel="noopener">강의 모두 보기</a></p>
-        <div class="ft-map" id="ft-map"></div>
-        <div class="ft-unit" id="ft-unit" aria-live="polite"></div>
-      </div>
-    </section>
-
-    <!-- 2026-12-29 원장 지시: 중학교 교과과정과 iBT 토플 준비. 시험 구성·접수 안내는 로그인 뒤 보는 /testprep/ibt-info 에 있어 여기에는 되풀이하지 않는다. -->
-    <section class="fi" id="middle-ibt" aria-labelledby="middle-ibt-title">
-      <div class="fr-shell">
-        <p class="fi-kind">중학생 토플</p>
-        <h2 id="middle-ibt-title">중학교 교과과정과<br>iBT 토플 준비</h2>
-        <p class="fi-sub">학교에서 우리말로 배운 내용이 토플 글과 강의의 배경지식이 됩니다. 시험 기간에 배운 단원의 영어 낱말을 다섯 개씩만 함께 외워 보세요.</p>
-
-        <h3 id="middle-ibt-link">교과서와 이어지는 토플 소재</h3>
-        <table class="fi-link" aria-labelledby="middle-ibt-link">
-          <thead><tr><th scope="col">학교에서 배운 단원</th><th scope="col">토플에서 만나는 소재</th><th scope="col">함께 외울 낱말</th></tr></thead>
-          <tbody>
-            <tr><th scope="row"><span>과학</span>빛과 파동</th><td>박쥐가 메아리로 길을 찾는 방법, 무지개</td><td lang="en">wave, reflect, echo</td></tr>
-            <tr><th scope="row"><span>과학</span>생물과 생태계</th><td>동물의 겨울잠, 개구리가 줄어드는 까닭</td><td lang="en">habitat, species</td></tr>
-            <tr><th scope="row"><span>과학</span>지구의 구조, 물의 순환</th><td>빙하, 온천, 깎이는 해안</td><td lang="en">glacier, erosion</td></tr>
-            <tr><th scope="row"><span>과학</span>열과 밀도, 태양계</th><td>호수의 위아래 물이 뒤섞이는 까닭, 유성우와 일식</td><td lang="en">density, surface, orbit</td></tr>
-            <tr><th scope="row"><span>사회</span>희소성과 선택</th><td>함께 쓰는 자원이 망가지는 까닭(공유지의 비극)</td><td lang="en">resource, shared, overuse</td></tr>
-            <tr><th scope="row"><span>사회</span>기후와 지형, 도시와 산업</th><td>고대의 농업, 환경 보존, 자동화와 일자리</td><td lang="en">climate, irrigation, automation</td></tr>
-            <tr><th scope="row"><span>역사</span>실크로드와 동서 교류</th><td>상인들이 묵던 숙소, 성씨의 시작</td><td lang="en">trade, merchant, route</td></tr>
-            <tr><th scope="row"><span>국어·도덕</span>설명문, 건의하는 글, 토론</th><td>학술 글의 흐름, 이메일 쓰기, 토론 글쓰기</td><td lang="en">claim, reason, evidence</td></tr>
-            <tr><th scope="row"><span>예술·기술가정</span>악보, 전통 공연, 소비 생활</th><td>유럽 악보의 탄생, 그림자극, 영수증 읽기</td><td lang="en">notation, performance, receipt</td></tr>
-          </tbody>
-        </table>
-
-        <h3>영역별 점수 전략</h3>
-        <div class="fi-way">
-          <div><h4>읽기</h4><ul><li>첫 묶음을 정확하게 풉니다. 결과에 따라 다음 묶음의 난이도가 달라집니다.</li><li>빈칸 철자는 품사, 꼬리(-s, -ed), 남은 칸 수 순서로 봅니다.</li><li>글에서 근거 문장을 짚은 뒤 답을 고릅니다.</li></ul></div>
-          <div><h4>듣기</h4><ul><li>첫 낱말로 무엇을 묻는지 잡습니다.</li><li>대화는 목적·문제·해결, 안내 방송은 대상·바뀐 것·할 일로 메모합니다.</li><li>지나간 문제로 돌아갈 수 없으니 다음 문제에 집중합니다.</li></ul></div>
-          <div><h4>쓰기</h4><ul><li>문장 배열은 주어와 동사부터 놓습니다.</li><li>이메일 7분은 <em>수험자 비법</em> 계획 1분, 쓰기 5분, 검토 1분으로 나눕니다.</li><li>토론 글은 입장, 이유, 사례, 다른 의견과의 차이를 100단어 이상으로 씁니다.</li></ul></div>
-          <div><h4>말하기</h4><ul><li>따라 말하기는 덩어리로 끊습니다. <em>수험자 비법</em> 한 문장에 8~12초</li><li>인터뷰는 답, 이유, 경험, 마무리의 네 문장 틀로 말합니다.</li><li>준비 시간이 없으니 경험 세 가지를 미리 준비합니다. <em>수험자 비법</em> 질문 하나에 45초쯤</li></ul></div>
-        </div>
-
-        <h3>학년별 학습 플랜</h3>
-        <ol class="fi-plan">
-          <li><b>중1</b><div><h4>기초 다지기</h4><p>교과 연계 단어장을 시작하고, 쉬운 영어 책으로 듣기와 받아쓰기를 합니다.</p></div></li>
-          <li><b>중2</b><div><h4>유형 익히기</h4><p>모의고사를 한 달에 한 번 봅니다. 첫 목표는 3.5점입니다.</p></div></li>
-          <li><b>중3</b><div><h4>실전</h4><p>모의고사를 2주에 한 번 보고, 4점에서 4.5점 이상을 목표로 응시합니다.</p></div></li>
-        </ol>
-        <p class="fi-day"><b>하루 한 시간</b> 단어 15분, 읽기나 듣기 20분, 쓰기 15분, 말하기 10분. 틀린 문제는 해설로 다시 봅니다.</p>
-
-        <h3 id="middle-ibt-video">짧은 영상 22편</h3>
-        <div class="fi-vid" aria-labelledby="middle-ibt-video" role="group">
-          <div><h4>먼저 보기</h4><ul><li><a href="https://youtube.com/shorts/pk-KZI1DRHM" target="_blank" rel="noopener">바뀐 토플 iBT 1분 요약</a></li><li><a href="https://youtube.com/shorts/uZixcyhn9cQ" target="_blank" rel="noopener">토플 읽기·듣기, 첫 묶음이 중요한 까닭</a></li><li><a href="https://youtube.com/shorts/xjPVLnfLkhw" target="_blank" rel="noopener">중학생 토플 목표 점수는 몇 점?</a></li></ul></div>
-          <div><h4>학교 공부와 이어 보기</h4><ul><li><a href="https://youtube.com/shorts/hJPegCkVVWY" target="_blank" rel="noopener">중학교 과학이 토플 배경지식</a></li><li><a href="https://youtube.com/shorts/iAqYilge20M" target="_blank" rel="noopener">호수의 물은 왜 뒤집힐까</a></li><li><a href="https://youtube.com/shorts/g_0XkHfWNe0" target="_blank" rel="noopener">사회·역사 시간이 토플 공부가 된다</a></li><li><a href="https://youtube.com/shorts/x2kzxxzExfE" target="_blank" rel="noopener">국어·음악·미술도 토플 공부</a></li></ul></div>
-          <div><h4>읽기와 낱말</h4><ul><li><a href="https://youtube.com/shorts/x3bcv2IIhjk" target="_blank" rel="noopener">토플 빈칸 철자 푸는 법</a></li><li><a href="https://youtube.com/shorts/dKCp7iPPI-0" target="_blank" rel="noopener">토플 생활 글, 여기부터 본다</a></li><li><a href="https://youtube.com/shorts/XYRVlwPzw3U" target="_blank" rel="noopener">토플 학술 글, 첫 문장을 잡아라</a></li><li><a href="https://youtube.com/shorts/9-HKUgv_kss" target="_blank" rel="noopener">토플 단어장 만드는 세 단계</a></li></ul></div>
-          <div><h4>듣기와 말하기</h4><ul><li><a href="https://youtube.com/shorts/nNQlptzQ9_k" target="_blank" rel="noopener">토플 듣기, 첫 낱말을 잡아라</a></li><li><a href="https://youtube.com/shorts/1mj-V-yB7RE" target="_blank" rel="noopener">토플 듣기 메모, 다 적지 마세요</a></li><li><a href="https://youtube.com/shorts/fzcleUQs0r4" target="_blank" rel="noopener">토플 말하기 인터뷰 네 문장 틀</a></li><li><a href="https://youtube.com/shorts/mRFYSXgLxvA" target="_blank" rel="noopener">토플 따라 말하기 요령</a></li></ul></div>
-          <div><h4>쓰기</h4><ul><li><a href="https://youtube.com/shorts/CP_gkS12cMw" target="_blank" rel="noopener">토플 문장 배열 푸는 순서</a></li><li><a href="https://youtube.com/shorts/uqKwZ0nLpOI" target="_blank" rel="noopener">토플 이메일 7분 쓰는 법</a></li><li><a href="https://youtube.com/shorts/LJT5cj9IqHM" target="_blank" rel="noopener">토플 토론 글, 네 가지만 쓰세요</a></li></ul></div>
-          <div><h4>계획과 시험 날</h4><ul><li><a href="https://youtube.com/shorts/3UP9hlwGTaE" target="_blank" rel="noopener">중1·중2·중3 토플 학습 플랜</a></li><li><a href="https://youtube.com/shorts/B2Iu2FiorjY" target="_blank" rel="noopener">토플 12주 계획</a></li><li><a href="https://youtube.com/shorts/2jnLhA2StKI" target="_blank" rel="noopener">중학생 토플 접수, 신분증부터 확인</a></li><li><a href="https://youtube.com/shorts/6AywnOfhRFw" target="_blank" rel="noopener">토플 시험 당일 체크리스트</a></li></ul></div>
-        </div>
-        <p class="fr-small">누르면 유튜브에서 열립니다. 한 편에 1분 안팎입니다.</p>
-
-        <p class="fr-act"><a class="fr-btn is-main" href="/testprep">토플 문제 풀어 보기</a></p>
-        <p class="fr-small">2026년 12월 ETS 안내를 기준으로 정리했습니다. <em>수험자 비법</em> 표시는 공식 규정이 아니라 응시 후기에서 모은 내용입니다. F2R이 직접 만든 자료이며 ETS가 만들거나 확인한 자료가 아닙니다. 목표 점수는 지원하는 학교의 안내를 확인하세요.</p>
-      </div>
-    </section>
-
-    <!-- 2026-12-29 원장 전달 대본 4장: 고등학교 교과과정과 SAT·AP 준비 -->
-    <section class="fi fi-high" id="high-sat-ap" aria-labelledby="high-sat-ap-title">
-      <div class="fr-shell">
-        <p class="fi-kind">고등학생 SAT · AP</p>
-        <h2 id="high-sat-ap-title">고등학교 교과과정과<br>SAT·AP 준비</h2>
-        <p class="fi-sub">학교에서 배우는 단원이 SAT와 AP의 바탕이 됩니다. 바로 쓰는 것과 새로 배울 것을 나누어 보세요.</p>
-
-        <h3 id="high-sat-ap-link">학교 단원과 이어지는 SAT·AP</h3>
-        <table class="fi-link" aria-labelledby="high-sat-ap-link">
-          <thead><tr><th scope="col">학교 과목과 단원</th><th scope="col">SAT에서</th><th scope="col">AP에서</th><th scope="col">함께 외울 낱말</th></tr></thead>
-          <tbody>
-            <tr><th scope="row"><span>공통수학1</span>다항식, 방정식과 부등식</th><td><i>SAT</i>같은 식 찾기, 이차방정식</td><td class="is-none"><i>AP</i><span aria-hidden="true">–</span></td><td lang="en">factor, solution, maximum</td></tr>
-            <tr><th scope="row"><span>공통수학2</span>도형의 방정식, 함수</th><td><i>SAT</i>직선과 원, 그래프 읽기</td><td class="is-none"><i>AP</i><span aria-hidden="true">–</span></td><td lang="en">slope, radius, function</td></tr>
-            <tr><th scope="row"><span>대수</span>지수함수, 삼각함수</th><td><i>SAT</i>일정한 비율의 변화, 삼각비</td><td><i>AP</i>Calculus의 바탕</td><td lang="en">exponential, sine, cosine</td></tr>
-            <tr><th scope="row"><span>확률과 통계</span>확률, 통계</th><td><i>SAT</i>조건부확률, 표본과 오차 범위</td><td><i>AP</i>Statistics</td><td lang="en">probability, sample, estimate</td></tr>
-            <tr><th scope="row"><span>미적분Ⅰ·Ⅱ</span>극한, 미분, 적분</th><td><i>SAT</i>나오지 않음</td><td><i>AP</i>Calculus AB·BC</td><td lang="en">limit, derivative, integral</td></tr>
-            <tr><th scope="row"><span>영어</span>주제, 빈칸, 어법, 연결어</th><td><i>SAT</i>읽기·쓰기</td><td><i>AP</i>English Language</td><td lang="en">claim, evidence, infer</td></tr>
-            <tr><th scope="row"><span>통합사회·경제</span>시장과 가격</th><td class="is-none"><i>SAT</i><span aria-hidden="true">–</span></td><td><i>AP</i>Microeconomics, Macroeconomics</td><td lang="en">supply, demand, shift</td></tr>
-            <tr><th scope="row"><span>물리학·화학·생명과학</span>배우는 과목</th><td class="is-none"><i>SAT</i><span aria-hidden="true">–</span></td><td><i>AP</i>Physics 1, Chemistry, Biology</td><td lang="en">force, reaction, cell</td></tr>
-          </tbody>
-        </table>
-
-        <h3>배운 단원을 세 칸으로 나누기</h3>
-        <div class="fi-way">
-          <div><h4>바로 쓰는 것</h4><p>다항식, 이차방정식, 직선과 원, 함수, 조건부확률. 학교에서 배운 그대로 풉니다.</p></div>
-          <div><h4>영어로 바꿀 것</h4><p>maximum, slope, radius처럼 묻는 말의 뜻을 익힙니다. 단원이 끝날 때마다 같은 내용을 영어로 열두 문제만 풀어 보세요.</p></div>
-          <div><h4>새로 배울 것</h4><p>SAT의 두 글 비교와 문장 부호, AP Calculus의 미분방정식. 학교 책 차례와 AP 단원표를 나란히 놓고 없는 단원부터 표시합니다.</p></div>
-        </div>
-
-        <h3>배운 과목에 맞춘 순서</h3>
-        <ol class="fi-plan">
-          <li><b>1</b><div><h4>공통수학을 배울 때</h4><p>단원마다 SAT 문제를 영어로 풀고, 영어 단어와 문장 구조를 다집니다.</p></div></li>
-          <li><b>2</b><div><h4>대수, 확률과 통계를 배울 때</h4><p>SAT 실전 시험을 끝까지 풀고, 틀린 영역 두 개를 골라 채웁니다.</p></div></li>
-          <li><b>3</b><div><h4>전공과 이어지는 과목을 들을 때</h4><p>그 과목의 AP를 하나 정합니다. 처음이라면 한두 과목을 권합니다.</p></div></li>
-        </ol>
-        <p class="fi-day"><b>먼저 확인하세요</b> 공인어학시험이나 인증시험 점수는 학교생활기록부에 적을 수 없습니다. 점수를 쓸 수 있는 곳은 지원할 대학의 모집요강에서 확인하세요.</p>
-
-        <p class="fr-act"><a class="fr-btn is-main" href="/testprep/sat">SAT·AP 문제 풀어 보기</a></p>
-        <p class="fr-small">2026년 12월 College Board와 교육부 자료를 기준으로 정리했습니다. 세 칸 나누기와 열두 문제는 F2R의 공부 조언입니다. SAT와 AP는 College Board의 상표이며, F2R이 직접 만든 이 자료는 College Board가 만들거나 확인한 자료가 아닙니다.</p>
-      </div>
-    </section>
-
-    <section class="fr-shell fr-list" id="students" aria-labelledby="students-title">
-      <h2 id="students-title">더 풀어 보기</h2>
-      <a href="/learn"><strong>과목별 문제</strong><span>단원을 골라 풀고 바로 채점</span></a>
-      <a href="/naesintest"><strong>학교별 영어 모의고사</strong><span>내신 디지털 시험</span></a>
-      <a href="/csat/2027-english"><strong>2027 수능 영어 해설</strong><span>문항마다 풀이 보기</span></a>
-      <a href="/testprep/sat"><strong>SAT · AP</strong><span>실제 시험처럼 풀고, 틀린 보기마다 이유 확인</span></a>
-      <a href="/testprep"><strong>TOEFL · TOEIC</strong><span>토플 말하기·쓰기는 AI가 예상 점수와 고칠 곳까지</span></a>
-      <a href="/study/"><strong>공개 학습 자료</strong><span>과목별 정리와 읽을거리</span></a>
     </section>
 
     <section class="fr-price-box" id="price" aria-labelledby="price-title">

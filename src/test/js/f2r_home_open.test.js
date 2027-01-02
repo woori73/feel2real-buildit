@@ -26,7 +26,7 @@ test('Given 새 홈, When 예전 주소와 연결을 보면, Then 모두 남아 
   // given
   const html = fs.readFileSync('src/main/resources/templates/public/landing_codi.html', 'utf8');
   // when / then
-  for (const id of ['how', 'tech', 'proof', 'students', 'contact', 'coordinator', 'intro', 'codi-app', 'gather', 'weekly', 'study-entry']) {
+  for (const id of ['how', 'tech', 'proof', 'contact', 'coordinator', 'intro', 'codi-app', 'gather', 'harbor', 'study-entry']) {
     assert.equal(html.split(`id="${id}"`).length, 2, id);
   }
   for (const href of ['/learn', '/naesintest', '/testprep', '/csat/2027-english', '/study/', '/study/w/1-1', '/admissions/articles', '/faq', '/policies/terms', '/codi/consult', 'tel:02-6324-1453']) {
