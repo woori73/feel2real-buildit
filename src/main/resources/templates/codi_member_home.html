@@ -12,10 +12,10 @@
   <link rel="manifest" href="/manifest-member.json">
   <link rel="apple-touch-icon" href="/img/pwa/codi-180.png">
   <link rel="stylesheet" href="/css/codi_member.css?v=9">
-  <link rel="stylesheet" href="/css/codi_member_home.css?v=13">
+  <link rel="stylesheet" href="/css/codi_member_home.css?v=14">
   <script defer src="/js/codi_member.js?v=10"></script>
   <script defer src="/js/codi_filing.js?v=3"></script>
-  <script defer src="/js/codi_member_home.js?v=13"></script>
+  <script defer src="/js/codi_member_home.js?v=14"></script>
   <script defer src="/js/case_predict.js?v=2"></script>
   <script defer src="/js/codi_rate.js?v=3"></script>
   <link rel="stylesheet" href="/css/codi_season.css?v=1">
@@ -45,6 +45,10 @@
         <a target="_blank" rel="noopener" href="https://cafe.naver.com/newhopero"><i class="c6"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h2a2.500 2.500 0 0 1 0 5h-2M8 3v3M12 3v3"/></svg></i>카페</a>
       </nav>
       <a class="cmh-big cmh-rate" href="#rate"><i class="c2"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19L19 5"/><circle cx="7.500" cy="7.500" r="2.500"/><circle cx="16.500" cy="16.500" r="2.500"/></svg></i><span><b>감면율 예측</b><small>내 빚이 얼마나 줄어들까?</small></span><em>보기</em></a>
+      <div class="cmh-list">
+        <a class="cmh-row" href="#support"><i class="c2"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 6l3.500 12L12 8l3.500 10L19 6M4 12h16"/></svg></i><span><b>대출·지원사업</b><small th:text="${nextSupport == null ? '2027년 공고를 모았어요' : nextSupport.name + ' ' + nextSupport.badge(today)}"></small></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a>
+        <a class="cmh-row" href="#tax"><i class="c4"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg></i><span><b>세금 날짜</b><small id="taxNext">다음 신고일 보기</small></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></a>
+      </div>
       <h2>많이 묻는 질문</h2>
       <!-- 정해 둔 답이다. AI에게 묻지 않으므로 무료 횟수와 토큰을 쓰지 않는다(원장 지시 2026-12-27). 제도가 바뀌면 여기 글과 날짜를 함께 고친다. -->
       <div class="cmh-list">
@@ -52,7 +56,7 @@
           <div>
             <p>대출 가운데 <b>하나라도 90일(3개월) 이상</b> 밀렸으면 부실차주입니다. 그보다 짧으면 부실우려차주를 확인해 보세요.</p>
             <ul><li><b>부실차주</b>: 새출발기금(캠코)에 신청하고, 원금도 줄 수 있어요.</li><li><b>부실우려차주</b>: 신용회복위원회에 신청하고, 이자를 낮춰요. 원금은 줄지 않아요.</li></ul>
-            <p>2020년 4월부터 2025년 6월 사이에 사업을 했어야 해요. 2027년부터는 2026년 6월까지로 넓어지고, 최소 6개월은 영업했어야 해요. 쉬거나 폐업한 개인사업자도 됩니다. 업종과 빚 금액에 따라 안 되는 경우도 있어요.</p>
+            <p>2020년 4월부터 2026년 6월 사이에 사업을 했고, 지금까지 영업한 날을 더해 6개월이 넘어야 해요. 쉬거나 폐업한 개인사업자도 됩니다. 업종과 빚 금액에 따라 안 되는 경우도 있어요.</p>
             <p class="cmh-src">새출발기금·신용회복위원회 안내, 2026년 12월 확인</p>
             <a class="cmh-go" href="#debt">내 연체 확인하기</a></div></details>
         <details class="cmh-faq" id="faqChange"><summary class="cmh-row"><span><b>신청하면 뭐가 달라져요?</b></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
@@ -137,7 +141,7 @@
         <select id="fundLate"><option value="">고르세요</option><option value="90">90일(3개월) 이상</option><option value="some">90일보다 짧아요</option><option value="none">밀린 것이 없어요</option></select>
         <label for="fundBiz">사업을 한 기간</label>
         <select id="fundBiz"><option value="">고르세요</option><option value="yes">네 (쉬거나 폐업했어도)</option><option value="no">아니요</option></select>
-        <p class="codi-member-note">신청하는 날에 따라 기준이 달라요.<br>12월 31일까지: 2020년 4월~2025년 6월에 사업. 6개월 조건 없음<br>1월 1일부터: 2020년 4월~2026년 6월에 사업, 신청일까지 6개월 이상 영업</p>
+        <p class="codi-member-note">2020년 4월~2026년 6월에 사업을 했고, 신청하는 날까지 6개월 이상 영업했어야 해요.</p>
         <p id="fundSaid" class="cmh-said" role="status"></p>
       </div>
       <h2>미리 준비하세요</h2>
@@ -146,6 +150,45 @@
       <button type="button" id="fundOpen" class="cmh-go">신청 화면 열기</button>
       <p id="fundNote" class="cmh-said" role="status"></p>
       <button type="button" id="fundAsk" class="cmh-text">막히면 코디에게 물어보기 (질문 1번 사용)</button>
+    </section>
+
+    <!-- 대출·지원사업과 세금 날짜(원장 지시 2027-01-02). 내용은 SmallBizSupport2027.java와 easy/tax-rules/tax-calendar.json의 shop에서 고친다. -->
+    <section data-view="support" hidden>
+      <h1>2027년 대출·지원사업</h1>
+      <p class="cmh-warn">정책자금 대출은 <b>세금이 밀렸거나, 연체·채무조정 기록이 올라 있거나, 쉬거나 폐업한 상태</b>면 받기 어려워요. 채무조정을 6번 넘게 밀리지 않고 갚았다면 「재도전 특별자금」을 보세요. 희망리턴패키지는 폐업했거나 폐업할 예정이어도 돼요.</p>
+      <h2>지원사업</h2>
+      <div class="cmh-list"><details class="cmh-faq" th:each="i : ${supports}" th:insert="~{:: support(${i})}"></details></div>
+      <h2>대출</h2>
+      <p class="cmh-lead">갚아야 하는 돈이에요.</p>
+      <div class="cmh-list"><details class="cmh-faq" th:each="i : ${loans}" th:insert="~{:: support(${i})}"></details></div>
+      <p class="codi-member-note">중소벤처기업부 공고(2026년 12월 29일)를 정리했어요. 시기는 바뀔 수 있으니 신청 전에 사업마다 나오는 공고를 확인하세요. <a target="_blank" rel="noopener" th:href="${supportNotice}">지원사업 공고</a> · <a target="_blank" rel="noopener" th:href="${loanNotice}">대출 공고</a></p>
+      <th:block th:if="${false}"><th:block th:fragment="support(i)">
+        <summary class="cmh-row"><span><b th:text="${i.name}"></b><small th:text="${i.gist}"></small><em class="cmh-tag" th:text="${i.badge(today)}"></em></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
+        <div>
+          <p><b>대상</b><br><span th:text="${i.who}"></span></p>
+          <p><b>지원</b><br><span th:text="${i.gives}"></span></p>
+          <p><b>문의</b> <a class="cmh-tel" th:href="|tel:${i.call}|" th:text="${i.call}"></a></p>
+          <button type="button" class="cmh-go" data-support-ask th:attr="data-name=${i.name}">내가 받을 수 있는지 물어보기</button>
+          <a class="cmh-go cmh-soft" target="_blank" rel="noopener" th:href="${i.apply}" th:text="|${i.applyName} 열기|"></a>
+        </div>
+      </th:block></th:block>
+    </section>
+
+    <section data-view="tax" hidden>
+      <h1>세금 날짜</h1>
+      <form id="taxForm" class="cmh-card">
+        <fieldset><legend>내 가게는</legend><div class="cmh-chips">
+          <label><input type="radio" name="type" value="general"><span>일반과세</span></label><label><input type="radio" name="type" value="simple"><span>간이과세</span></label><label><input type="radio" name="type" value="exempt"><span>면세</span></label>
+        </div></fieldset>
+        <fieldset><legend>직원이나 알바가</legend><div class="cmh-chips"><label><input type="checkbox" name="staff" value="yes"><span>있어요</span></label></div></fieldset>
+        <p class="codi-member-note">과세 유형은 사업자등록증에 적혀 있어요. 고른 것은 이 휴대폰에만 남아요.</p>
+      </form>
+      <ul class="cmh-list cmh-dates" id="taxList">
+        <li th:each="t : ${taxDates}" th:attr="data-who=${t.who}"><b class="cmh-date" th:text="${t.day}"></b><span><b th:text="${t.title}"></b><em class="cmh-tag" th:text="${t.who == 'general' ? '일반과세' : t.who == 'simple' ? '간이과세' : t.who == 'exempt' ? '면세' : t.who == 'staff' ? '직원 있음' : '모두'}"></em><small th:text="${t.note}"></small></span></li>
+      </ul>
+      <h2>폐업했다면</h2>
+      <div class="cmh-card"><ul class="cmh-ready"><li>부가세: 폐업한 달의 다음 달 25일까지 신고해요. 12월에 폐업했으면 1월 25일이에요.</li><li>종합소득세: 폐업한 다음 해 5월에 신고해요.</li></ul></div>
+      <p class="codi-member-note">국세청 안내와 세법을 2027년 1월에 확인했어요. 쉬는 날과 겹치면 다음 날로 적었어요. 헷갈리면 국세상담센터 126에 물어보세요.</p>
     </section>
 
     <!-- 감면율 예측(원장 승인 2026-12-28): AI를 부르지 않는다. 적은 내용은 이 휴대폰에만 두고, 「내 결과 남기기」를 누를 때만 이름 없이 보낸다. -->

@@ -175,4 +175,18 @@ class EasyTaxCalendarTest {
     assertThat(calendar.isHoliday(christmas)).isTrue();
     assertThat(calendar.isHoliday(saturday)).isFalse();
   }
+
+  @Test
+  void givenToday_whenShopDatesRead_thenEachRuleShowsItsNextDayMovedOffHolidays() {
+    // given
+    var calendar = new EasyTaxCalendar();
+    // when
+    var january = calendar.shop(LocalDate.of(2027, 1, 2));
+    var after = calendar.shop(LocalDate.of(2027, 1, 26));
+    // then: 1월 10일과 4월 25일은 일요일이라 다음 날이고, 지난 신고는 다음 해 것이 나온다
+    assertThat(january).extracting(EasyTaxCalendar.ShopDate::date).isSorted().contains(LocalDate.of(2027, 1, 11),
+        LocalDate.of(2027, 1, 25), LocalDate.of(2027, 2, 10), LocalDate.of(2027, 4, 26), LocalDate.of(2027, 5, 31));
+    assertThat(after).hasSameSizeAs(january).allMatch(d -> !d.date().isBefore(LocalDate.of(2027, 1, 26)));
+    assertThat(january).allMatch(d -> java.util.Set.of("general", "simple", "exempt", "staff", "all").contains(d.who()));
+  }
 }

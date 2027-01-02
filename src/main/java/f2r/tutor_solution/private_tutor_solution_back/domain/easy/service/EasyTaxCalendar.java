@@ -45,7 +45,18 @@ public class EasyTaxCalendar {
   private final Set<Integer> holidayYears = new HashSet<>();
   private final List<Rule> monthly = new ArrayList<>();
   private final List<Rule> yearly = new ArrayList<>();
+  private final List<ShopRule> shop = new ArrayList<>();
   private final String rollForwardBasis;
+
+  /** @param month 비어 있으면 매달. @param who general 일반과세, simple 간이과세, exempt 면세, staff 직원 있음, all 모두. */
+  record ShopRule(Integer month, String day, String who, String title, String note) {}
+
+  /** 일반 가게(회원 앱)의 세금 날짜 하나. */
+  public record ShopDate(LocalDate date, String who, String title, String note) {
+    public String day() {
+      return date.getMonthValue() + "월 " + date.getDayOfMonth() + "일";
+    }
+  }
 
   public EasyTaxCalendar() {
     this(readRules());
@@ -63,6 +74,10 @@ public class EasyTaxCalendar {
     }
     for (JsonNode r : root.path("yearly")) {
       yearly.add(rule(r, r.path("month").asInt()));
+    }
+    for (JsonNode r : root.path("shop")) {
+      shop.add(new ShopRule(r.hasNonNull("month") ? r.path("month").asInt() : null, r.path("day").asText(),
+          r.path("who").asText(), r.path("title").asText(), r.path("note").asText()));
     }
     rollForwardBasis = root.path("rollForwardBasis").asText();
   }
@@ -99,6 +114,18 @@ public class EasyTaxCalendar {
     }
     notes.add("정부가 나중에 지정하는 임시공휴일은 반영되지 않을 수 있습니다.");
     return new EasyTaxCalendarResponse(from, to, List.copyOf(items), List.copyOf(notes));
+  }
+
+  /** 오늘부터 돌아오는 세금 날짜를 항목마다 하나씩, 가까운 순서로. 기한이 쉬는 날이면 다음 날이다. */
+  public List<ShopDate> shop(LocalDate today) {
+    return shop.stream().map(r -> {
+      YearMonth month = YearMonth.from(today).minusMonths(1);
+      for (;; month = month.plusMonths(1)) {
+        if (r.month() != null && r.month() != month.getMonthValue()) continue;
+        LocalDate due = rollForward(month.atDay(Integer.parseInt(r.day())));
+        if (!due.isBefore(today)) return new ShopDate(due, r.who(), r.title(), r.note());
+      }
+    }).sorted(Comparator.comparing(ShopDate::date)).toList();
   }
 
   LocalDate rollForward(LocalDate date) {
