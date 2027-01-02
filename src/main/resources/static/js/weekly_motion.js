@@ -11,14 +11,48 @@
       .replace(/\[/g, '<span class="gp">[').replace(/\]/g, "]</span>");
   }
 
+  /** 포물선 y=a(x-p)²+q: 「a p q 왼쪽끝 오른쪽끝 // 범위 0 3 // 직선 2 1 [0 3] // x축 // 상자 2 4 // 점 1 4 이름 // !점 3 8 이름」. 「범위」 밖은 흐리게 그리고, 직선 뒤에 두 수를 더 적으면 그 사이만 그린다. */
+  function parabola(body) {
+    const [head, ...rest] = body.split(" // "), [a, p, q, left, right] = head.trim().split(" ").map(Number);
+    const c = { a, p, q, left, right, dots: [], lines: [] };
+    for (const part of rest) {
+      const hot = part[0] === "!", [kind, x, y, ...name] = part.slice(hot ? 1 : 0).trim().split(" ");
+      if (kind === "점") c.dots.push({ hot, x: Number(x), y: Number(y), label: name.join(" ") });
+      else if (kind === "범위") c.range = [Number(x), Number(y)];
+      else if (kind === "직선") c.lines.push([Number(x), Number(y), Number(name[0] || left), Number(name[1] || right)]);
+      else if (kind === "상자") c.box = [Number(x), Number(y)];
+      else if (kind === "x축") c.axis = true;
+    }
+    return c;
+  }
+
+  function parabolaSvg(c) {
+    const f = (x) => c.a * (x - c.p) ** 2 + c.q, ends = [c.left, c.right];
+    const ys = [f(c.left), f(c.right), ...(c.p > c.left && c.p < c.right ? [c.q] : []), ...c.dots.map((d) => d.y), ...(c.axis ? [0] : []), ...c.lines.flatMap(([m, n, from, to]) => [m * from + n, m * to + n])];
+    const lo = Math.min(...ys), hi = Math.max(...ys);
+    const X = (x) => (20 + (x - c.left) / (c.right - c.left) * 260).toFixed(1), Y = (y) => (176 - (y - lo) / (hi - lo) * 142).toFixed(1);
+    const path = (from, to) => `M${Array.from({ length: 41 }, (_, i) => from + (to - from) * i / 40).map((x) => `${X(x)} ${Y(f(x))}`).join("L")}`;
+    const off = (d) => d.y - f(d.x), top = (d) => (Math.abs(off(d)) > 0.1 ? off(d) > 0 : (c.a > 0) !== (d.x === c.p));
+    return `<div class="cd gr cv"><svg viewBox="0 0 300 236">${c.axis ? `<path class="ax" d="M8 ${Y(0)}H292"/><text x="290" y="${Number(Y(0)) + 18}" text-anchor="end">x축</text>` : ""}`
+      + (c.range ? `<path class="dim" d="${path(c.left, c.right)}"/>${c.range.filter((x) => x !== c.right).map((x) => `<path class="ax" stroke-dasharray="4 4" d="M${X(x)} 20V206"/><text x="${X(x)}" y="226" text-anchor="middle">${String(x).replace("-", "−")}</text>`).join("")}` : "")
+      + (c.box ? `<path class="bx" d="M${X(c.box[0])} ${Y(0)}V${Y(f(c.box[0]))}H${X(c.box[1])}V${Y(0)}Z"/>` : "")
+      + `<path class="ln" pathLength="1" d="${path(...(c.range || ends))}"/>`
+      + c.lines.map(([m, n, from, to]) => `<path class="ln two" pathLength="1" d="M${[from, to].map((x) => `${X(x)} ${Y(m * x + n)}`).join("L")}"/>`).join("")
+      + c.dots.map((d) => {
+        const at = Number(X(d.x)), side = at < 50 ? "start" : at > 250 ? "end" : "middle";
+        return `<g class="pt${d.hot ? " hot" : ""}"><circle cx="${X(d.x)}" cy="${Y(d.y)}" r="${d.hot ? 7 : 5}"/><text x="${side === "start" ? at - 8 : side === "end" ? at + 8 : at}" y="${(Number(Y(d.y)) + (top(d) ? -14 : 28)).toFixed(1)}" text-anchor="${side}">${esc(d.label)}</text></g>`;
+      }).join("") + "</svg></div>";
+  }
+
   /** 장면 한 줄 → {title, type, raw, cards}. h가 붙으면 우리가 만든 수식 html이다. 형식은 docs/codi/WEEKLY_QR.md. */
   function scene(line) {
-    const m = /^(?:(.+?) :: )?(h?)([sefvxokrtbplwg]): ?(.*)$/.exec(line || "");
+    const m = /^(?:(.+?) :: )?(h?)([sefvxokrtbplwgq]): ?(.*)$/.exec(line || "");
     if (!m) return null;
     const [, title, h, type, body] = m, sc = { title, type, raw: Boolean(h) };
     const pair = (part) => part.split(" | ").map((t) => t.replace(/ \|$/, "").trim());
     if (type === "s" || type === "e") sc.cards = body.split(" ;; ").map((t) => ({ text: t }));
     else if (type === "t") sc.cards = pair(body).map((row) => ({ row: row.split(" ") }));
+    else if (type === "q") sc.cards = [parabola(body)];
     else sc.cards = body.split(" // ").map((part) => {
       if (type === "f") return { text: part };
       if (type === "x" && part.startsWith("> ")) return { note: part.slice(2) };
@@ -74,6 +108,7 @@
       case "p": return each((c) => `<div class="cd dots ${/중성자|전자/.test(c.head) ? "blue" : /헬륨/.test(c.head) ? "gold" : ""}"><b>${esc(c.head)} ${c.value}개</b><p>${"<i></i>".repeat(c.value)}</p></div>`);
       case "w": return each((c) => `<div class="cd wv"><b>${esc(c.head)}</b><svg viewBox="0 0 400 60" preserveAspectRatio="none"><path class="mid" d="M0 30H400"/><path class="go" d="${wave(c.value * 6)}"/></svg></div>`);
       case "l": return each((c) => `<div class="cd sp"><b>${esc(c.head)}</b><p class="${c.sky ? "sky" : ""}">${c.lines.map((l) => `<i class="${l.hot ? "hot" : ""}" style="left:${l.at}%"></i>`).join("")}</p></div>`);
+      case "q": return parabolaSvg(sc.cards[0]);
       case "g": {
         const xs = sc.cards.map((c) => c.x), ys = sc.cards.map((c) => c.y), lo = Math.min(...ys), x0 = Math.min(...xs);
         const X = (v) => 30 + (v - x0) / (Math.max(...xs) - x0) * 240, Y = (v) => 120 - (v - lo) / (Math.max(...ys) - lo) * 80;

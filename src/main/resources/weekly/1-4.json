@@ -1,0 +1,4216 @@
+{
+ "title": "F2R 주간지 예비 고1 시즌 1 · 4호",
+ "period": "1월 25일 ~ 1월 30일",
+ "samples": 10,
+ "pages": {
+  "ko1": {
+   "day": "월요일",
+   "subject": "국어",
+   "title": "독서 · 기술 지문 ① 일이 일어나는 차례를 밝히는 글",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>①</span>. 영수증과 볼펜이 차례로 나와 두 기술을 견주는 글로 보고 <span class=cn>①</span>을 고릅니다. 볼펜을 새로 시작하는 이야기로 여기면 「같은 원리로 설명」한다는 <span class=cn>④</span>를 지나칩니다.</p><p><b class=x>여기서 어긋납니다</b> 두 물건이 언제 생겨 어떻게 바뀌었는지는 나오지 않습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 문단을 줄이면 재료 → 글씨가 나타나는 차례 → 약한 점 → 다른 쓰임입니다.</p><p>2) 셋째, 넷째 문단은 모두 「만나면 색, 떨어지면 무색」으로 설명합니다.</p><p>3) 원리 하나로 이어지는 글이므로 <span class=cn>④</span>입니다.</p><p><b class=o>기억할 한 줄</b> 문단마다 되풀이되는 말이 있으면 그것이 글의 뼈대입니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "문단마다 한마디로",
+       "kind": "",
+       "show": "f: 재료는 종이에 있다 // 글씨가 나타나는 차례 // 약한 점 // 지우는 볼펜"
+      },
+      {
+       "at": 4.63,
+       "html": "① 두 기술의 역사?",
+       "kind": "",
+       "show": "x: x ① 두 기술이 발전해 온 과정을 시대 순서로 견주고 있다. // > 언제 생겨 어떻게 바뀌었는지는 나오지 않는다."
+      },
+      {
+       "at": 9.77,
+       "html": "되풀이되는 말을 찾는다",
+       "kind": "",
+       "show": "v: 만나면 | *색이 나타난다* // 떨어지면 | *색을 잃는다*"
+      },
+      {
+       "at": 14.47,
+       "html": "약한 점도 같은 원리",
+       "kind": "key",
+       "show": "f: 열을 받는다 // 기름이 스며든다 // 모두 같은 원리로 설명한다"
+      },
+      {
+       "at": 20.36,
+       "html": "정답 ④",
+       "kind": "ans",
+       "show": "x: o ④ 한 기술의 원리를 차례로 밝힌 뒤 약한 점과 다른 쓰임을 같은 원리로 설명하고 있다. // > 원리 하나로 이어지는 글이다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>②</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>⑤</span>. 글씨가 사라졌으니 염료도 없어졌다고 여겨 <span class=cn>⑤</span>를 고릅니다. 「녹는다」는 말이 글에 있어 <span class=cn>②</span>는 맞다고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> 마지막 문단에 염료가 없어진 것은 아니라고 했습니다. 색만 보이지 않게 됩니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 첫 문단에서 이 기계에는 잉크가 없다고 했습니다.</p><p>2) 녹는 것은 종이에 발린 염료와 현색제 알갱이입니다.</p><p>3) 잉크를 녹여 옮긴다는 <span class=cn>②</span>가 어긋납니다.</p><p><b class=o>기억할 한 줄</b> 「녹다, 바뀌다」 같은 말에는 무엇이 그러한지 주어를 적습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "일치하지 않는 것",
+       "kind": "",
+       "show": "f: 선지의 말 // 근거가 된 문장 // 견주기"
+      },
+      {
+       "at": 5.25,
+       "html": "⑤ 염료는 남아 있나",
+       "kind": "",
+       "show": "x: o ⑤ 볼펜으로 쓴 글씨를 문질러 지워도 염료는 종이에 남아 있다. // > 색만 보이지 않게 된다."
+      },
+      {
+       "at": 10.14,
+       "html": "② 무엇이 녹는가",
+       "kind": "",
+       "show": "s: 기계에는 대개 *잉크가 없다*."
+      },
+      {
+       "at": 16.15,
+       "html": "녹는 것은 종이의 알갱이",
+       "kind": "key",
+       "show": "v: x 잉크 | 기계에 없다 // o 염료 | *종이에 발려 있다*"
+      },
+      {
+       "at": 21.66,
+       "html": "정답 ②",
+       "kind": "ans",
+       "show": "x: c ② 영수증 기계는 잉크를 녹여 종이에 점으로 옮긴다. // > 기계에는 잉크가 없다."
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax\"><p class=t>3. 정답 <span class=cn>⑤</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. 영수증에서 열을 받으면 둘이 만난다는 설명을 볼펜에도 그대로 옮겨 <span class=cn>③</span>을 고릅니다. 둘 다 「만남」으로 보면 방향이 반대라는 <span class=cn>⑤</span>를 버리게 됩니다.</p><p><b class=x>여기서 어긋납니다</b> 볼펜 잉크는 열을 받으면 염료와 현색제가 떨어져 색을 잃습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) (가)는 긁을 때 생긴 마찰열로 두 물질이 만나 검어진 것입니다.</p><p>2) (나)는 주전자의 열로 두 물질이 떨어져 색이 사라진 것입니다.</p><p>3) 열이 한 일은 같지만 하나는 색이 생기고 하나는 사라졌으므로 <span class=cn>⑤</span>입니다.</p><p><b class=o>기억할 한 줄</b> 사례마다 「열 → 만남/떨어짐 → 색」을 한 줄로 적습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "사례마다 한 줄로",
+       "kind": "",
+       "show": "f: 열 // 만남 또는 떨어짐 // 색"
+      },
+      {
+       "at": 5.13,
+       "html": "(가) 손톱으로 긁은 영수증",
+       "kind": "",
+       "show": "f: 마찰로 열이 난다 // 두 물질이 *만난다* // 검은 줄이 생긴다"
+      },
+      {
+       "at": 9.86,
+       "html": "(나) 뜨거운 주전자 밑 쪽지",
+       "kind": "",
+       "show": "f: 주전자의 열 // 두 물질이 *떨어진다* // 글씨가 사라진다"
+      },
+      {
+       "at": 14.78,
+       "html": "③ 만나서 색을 잃었다?",
+       "kind": "",
+       "show": "x: x ③ (나)에서는 열을 받은 염료와 현색제가 만나 색을 잃었다. // > 볼펜 잉크는 떨어져서 색을 잃는다."
+      },
+      {
+       "at": 19.38,
+       "html": "같은 열, 반대 방향",
+       "kind": "key",
+       "show": "v: (가) 영수증 | 색이 *생긴다* // (나) 볼펜 | 색이 *사라진다*"
+      },
+      {
+       "at": 24.7,
+       "html": "정답 ⑤",
+       "kind": "ans",
+       "show": "x: o ⑤ (가)와 (나)에서는 모두 열이 색을 바꾸었지만 바뀐 방향은 서로 반대이다. // > 하나는 색이 생기고 하나는 사라졌다."
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=ax><p class=t>4. 서술형</p><p><b class=o>모범 답</b> 기름이 종이에 스며들면 만났던 염료와 현색제가 다시 떨어져 색을 잃기 때문이다.</p><p><b class=x>확인할 것</b> ‘염료와 현색제가 떨어진다’와 ‘색을 잃는다’는 뜻이 모두 있어야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "근거가 되는 문장",
+       "kind": "",
+       "show": "s: 손에 묻은 *기름* 같은 물질이 스며들면 … *떨어져* 색을 잃는다."
+      },
+      {
+       "at": 3.76,
+       "html": "일이 일어나는 차례",
+       "kind": "",
+       "show": "f: 기름이 스며든다 // 염료와 현색제가 떨어진다 // 색을 잃는다"
+      },
+      {
+       "at": 8.06,
+       "html": "두 물질의 이름을 넣는다",
+       "kind": "key",
+       "show": "v: 만나 있을 때 | 검은 글씨 // 떨어졌을 때 | *보이지 않는다*"
+      },
+      {
+       "at": 13.15,
+       "html": "떨어진다 + 색을 잃는다",
+       "kind": "ans",
+       "show": "v: o 정답 | 염료와 현색제가 떨어져 색을 잃는다 // x 감점 | 기름이 묻어 지워진다"
+      }
+     ]
+    }
+   ]
+  },
+  "en1": {
+   "day": "월요일",
+   "subject": "영어",
+   "title": "어법과 독해 · 원급, 비교급, 최상급",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax ena\"><p class=t>1. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>②</span>. stays open 뒤에서 「늦게」라는 부사가 필요하니 lately여야 한다고 보아 <span class=cn>②</span>를 고릅니다. very는 「아주」라는 뜻이라 faster 앞에서도 자연스럽게 느껴져 <span class=cn>④</span>를 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> late는 그대로 부사로도 쓰입니다. lately는 「요즘」이라는 다른 말입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=cn>④</span>의 뒤에 비교급 faster가 있습니다.</p><p>2) very는 원급을 꾸밉니다. 비교급은 much, far, even 등이 꾸밉니다.</p><p>3) very를 much나 far로 고칩니다. <span class=cn>①</span>의 much more popular와 같은 꼴입니다.</p><p><b class=o>기억할 한 줄</b> -er이나 more 앞에 very가 있으면 바로 고칩니다.</p><p class=sh>글을 문장마다</p><p class=se>The smallest library in my city is <span class=cn>①</span><u>much</u> more popular than the main one.</p><p>우리 도시에서 가장 작은 도서관은 중심 도서관보다 훨씬 더 인기가 있다.</p><p class=se>It has fewer than five hundred books, but it stays open as <span class=cn>②</span><u>late</u> as midnight.</p><p>그곳에는 책이 오백 권도 되지 않지만, 밤 열두 시까지 문을 연다.</p><p class=se>Its chairs are not as comfortable as <span class=cn>③</span><u>those</u> of the main library, and its lights are weaker.</p><p>의자는 중심 도서관의 의자만큼 편하지 않고 불빛도 더 약하다.</p><p class=se>Still, visitors say that they read <span class=cn>④</span><s>very</s> <b class=o>much</b> faster there.</p><p>그래도 찾아온 사람들은 그곳에서 훨씬 더 빨리 읽는다고 말한다.</p><p class=se>Standing on one of the <span class=cn>⑤</span><u>noisiest</u> streets in town, it gives them nothing to look at but the page.</p><p>시내에서 가장 시끄러운 거리의 한 곳에 서 있는 그곳에는 책장 말고는 볼 것이 없다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "비교급 앞의 자리",
+       "kind": "",
+       "show": "v: much, far, even | *비교급*을 꾸민다 // very | *원급*을 꾸민다"
+      },
+      {
+       "at": 5.22,
+       "html": "② late는 부사로도 쓴다",
+       "kind": "",
+       "show": "s: it stays open as {late} as *midnight*"
+      },
+      {
+       "at": 11.32,
+       "html": "③ those",
+       "kind": "",
+       "show": "s: as comfortable as {those} of the main library"
+      },
+      {
+       "at": 15.69,
+       "html": "④ 뒤에 faster가 있다",
+       "kind": "key",
+       "show": "s: they read {very} *faster* there"
+      },
+      {
+       "at": 21.77,
+       "html": "정답 ④ very → much",
+       "kind": "ans",
+       "show": "s: they read <very|much> faster there"
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax ena\"><p class=t>2. 정답 <span class=cn>⑤</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. 가벼운 문이라고 했으니 힘도 덜 들 것이라고 여겨 <span class=cn>③</span>을 고릅니다. 가벼우면 쉽게 열린다는 생각이 그대로 남아 <span class=cn>⑤</span>도 맞다고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> 바로 앞에 but if its hinge is bent가 있습니다. 경첩이 구부러졌으니 가벼워도 힘이 더 듭니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 글의 생각은 무게보다 잘 매달렸는지가 중요하다는 것입니다.</p><p>2) 나무 문에는 두 손이, 쇠문에는 손가락 하나가 든다고 했습니다.</p><p>3) 나무 문이 더 열기 어려우므로 easier를 harder로 고칩니다.</p><p><b class=o>기억할 한 줄</b> 「not A but B」가 나오면 마지막 문장은 B에 맞추어 읽습니다.</p><p class=sh>글을 문장마다</p><p class=se>We expect a heavier door to be harder to open.</p><p>우리는 더 무거운 문이 더 열기 어려울 것이라고 생각한다.</p><p class=se>That is not always so.</p><p>늘 그런 것은 아니다.</p><p class=se>The door of a large bank may weigh as much as ten cars, yet one person can <span class=cn>①</span><u>move</u> it with a hand.</p><p>큰 은행의 문은 자동차 열 대만큼 무게가 나갈 수 있지만, 한 사람이 한 손으로 움직일 수 있다.</p><p class=se>Its hinges carry the weight, and its parts hardly rub against each other.</p><p>경첩이 무게를 떠받치고, 부품들은 서로 거의 비벼지지 않는다.</p><p class=se>A cheap wooden door is far <span class=cn>②</span><u>lighter</u>, but if its hinge is bent, it needs <span class=cn>③</span><u>more</u> force.</p><p>값싼 나무 문은 훨씬 더 가볍지만 경첩이 구부러지면 더 큰 힘이 든다.</p><p class=se>What matters is not how much a door weighs but how <span class=cn>④</span><u>well</u> it hangs.</p><p>중요한 것은 문의 무게가 얼마인가가 아니라 얼마나 잘 매달려 있는가이다.</p><p class=se>If a badly hung wooden door takes two hands to open and a well hung steel one takes a finger, the wooden door is <span class=cn>⑤</span><s>easier</s> <b class=o>harder</b> to open.</p><p>잘못 매단 나무 문을 여는 데는 두 손이 들고 잘 매단 쇠문을 여는 데는 손가락 하나가 든다면, 더 열기 어려운 것은 나무 문이다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "글의 생각을 찾는다",
+       "kind": "",
+       "show": "v: 무게 | 중요하지 않다 // 매달린 정도 | *how well it hangs*"
+      },
+      {
+       "at": 5.4,
+       "html": "③ 경첩이 휘었다면",
+       "kind": "",
+       "show": "s: if its hinge is *bent*, it needs {more} force"
+      },
+      {
+       "at": 9.65,
+       "html": "마지막 문장을 견준다",
+       "kind": "",
+       "show": "v: 나무 문 | *두 손*이 든다 // 쇠문 | 손가락 *하나*면 된다"
+      },
+      {
+       "at": 14.3,
+       "html": "어느 문이 열기 어려운가",
+       "kind": "key",
+       "show": "f: 두 손이 든다 // 힘이 더 든다 // 열기 더 어렵다"
+      },
+      {
+       "at": 18.29,
+       "html": "정답 ⑤ easier → harder",
+       "kind": "ans",
+       "show": "s: the wooden door is <easier|harder> to open"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax ena\"><p class=t>3. 정답 <span class=cn>②</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. 세 번째 빵을 놓은 (B) 뒤에 Within a month라는 결과가 바로 온다고 여겨 <span class=cn>③</span>을 고릅니다. 큰 빵이 안 팔린 이야기 (A)는 처음 글의 되풀이로 보아 뒤로 미룹니다.</p><p><b class=x>여기서 어긋납니다</b> (C)의 that middle loaf는 가운데에 놓인 빵입니다. 가운데라는 말은 (A)에 처음 나옵니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) (B)의 She는 빵집 주인입니다. 베개보다 큰 빵이 나옵니다.</p><p>2) (A)의 that big은 그 빵의 크기를 받습니다. 예전의 큰 빵이 가운데가 됩니다.</p><p>3) (C)에서 그 가운데 빵이 잘 팔립니다. (B)-(A)-(C)인 <span class=cn>②</span>입니다.</p><p><b class=o>기억할 한 줄</b> that이 붙은 명사는 바로 앞에서 처음 나온 곳을 찾습니다.</p><p class=sh>글을 문장마다</p><p class=se>A baker sold one kind of bread in two sizes, small and large.</p><p>어느 빵집 주인이 한 가지 빵을 작은 것과 큰 것 두 크기로 팔았다.</p><p class=se>Nearly everyone bought the small one.</p><p>거의 모두가 작은 것을 샀다.</p><p class=se>She could have lowered the price of the large loaf.</p><p>주인은 큰 빵의 값을 내릴 수도 있었다.</p><p class=se>Instead, she put a third one on the shelf, and it was larger than a pillow.</p><p>그 대신 선반에 세 번째 빵을 놓았는데, 그것은 베개보다 컸다.</p><p class=se>Few people wanted a loaf that big.</p><p>그렇게 큰 빵을 원하는 사람은 거의 없었다.</p><p class=se>But now the old large loaf stood in the middle, and it looked just right.</p><p>그러나 이제 예전의 큰 빵이 가운데에 서게 되었고, 꼭 알맞아 보였다.</p><p class=se>Within a month, that middle loaf was selling better than the small one.</p><p>한 달이 지나기 전에 그 가운데 빵이 작은 빵보다 더 잘 팔렸다.</p><p class=se>Its size and its price had not changed; only its neighbors had.</p><p>크기도 값도 바뀌지 않았고, 바뀐 것은 이웃뿐이었다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "주어진 글",
+       "kind": "",
+       "show": "v: 작은 빵 | 거의 모두가 산다 // 큰 빵 | *팔리지 않는다*"
+      },
+      {
+       "at": 4.96,
+       "html": "(B) 세 번째 빵",
+       "kind": "",
+       "show": "s: she put a *third one* on the shelf … larger than a *pillow*"
+      },
+      {
+       "at": 9.47,
+       "html": "(A) 그렇게 큰 빵",
+       "kind": "",
+       "show": "s: Few people wanted a loaf *that big*. … the old large loaf stood in the *middle*"
+      },
+      {
+       "at": 16.4,
+       "html": "(C) that middle loaf",
+       "kind": "key",
+       "show": "f: 셋째 빵을 놓는다 // 예전 빵이 가운데가 된다 // 그 가운데 빵이 팔린다"
+      },
+      {
+       "at": 22.08,
+       "html": "정답 ②",
+       "kind": "ans",
+       "show": "o: B | 셋째 빵을 놓는다 // A | 가운데가 된다 // C | 가운데 빵이 잘 팔린다"
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=\"ax ena\"><p class=t>4. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>②</span>. 첫 모둠이 처음 나온 바로 뒤에 둘째 모둠을 이어 견주면 된다고 여겨 <span class=cn>②</span>를 고릅니다. <span class=cn>④</span>의 뒤에 있는 Its members는 처음 모둠의 이야기로 보고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=cn>②</span>에 넣으면 They did so가 둘째 모둠을 가리키게 됩니다. 무조건 외우라는 말을 들은 쪽은 첫째 모둠입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=cn>③</span>까지는 첫째 모둠이 외우고 잊은 이야기입니다.</p><p>2) <span class=cn>④</span>의 뒤에서는 처음에는 느렸지만 한 달 뒤에도 거의 다 기억합니다. 다른 모둠의 이야기입니다.</p><p>3) Its가 The second group을 받으므로 <span class=cn>④</span>입니다.</p><p><b class=o>기억할 한 줄</b> 넣을 자리의 앞뒤에서 they, its가 누구인지 적어 봅니다.</p><p class=sh>글을 문장마다</p><p class=se>A teacher gave two groups of students the same list of ten rules for the science room.</p><p>한 선생님이 두 모둠의 학생에게 과학실 규칙 열 가지가 적힌 같은 목록을 주었다.</p><p class=se>The first group was simply told to learn them by heart.</p><p>첫째 모둠은 그저 외우라는 말을 들었다.</p><p class=se>They did so, and their scores on the next day’s test were excellent.</p><p>그들은 그렇게 했고, 다음 날 시험 점수는 아주 좋았다.</p><p class=se>A month later, though, most of them could remember only three or four.</p><p>그러나 한 달 뒤에 그들 대부분은 서너 가지만 기억할 수 있었다.</p><p class=se>The second group, however, had been told the reason for each rule.</p><p>그런데 둘째 모둠은 규칙마다 그 까닭을 들었다.</p><p class=se>Its members had learned more slowly at first, but a month later they still knew almost all ten.</p><p>그 모둠의 학생들은 처음에는 더 느리게 배웠지만, 한 달 뒤에도 열 가지를 거의 모두 알고 있었다.</p><p class=se>A rule with a reason, it seems, has something to hold on to.</p><p>까닭이 있는 규칙에는 붙잡을 것이 있는 듯하다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "주어진 문장",
+       "kind": "",
+       "show": "s: The *second group*, however, had been told the *reason*"
+      },
+      {
+       "at": 3.86,
+       "html": "③까지는 첫째 모둠",
+       "kind": "",
+       "show": "f: 그냥 외운다 // 시험은 잘 본다 // 한 달 뒤 거의 잊는다"
+      },
+      {
+       "at": 7.77,
+       "html": "②에 넣으면",
+       "kind": "",
+       "show": "x: x They did so = 둘째 모둠 // > 무조건 외우라는 말을 들은 쪽은 첫째 모둠이다."
+      },
+      {
+       "at": 12.65,
+       "html": "④ 뒤의 Its",
+       "kind": "key",
+       "show": "s: {Its} members had learned more slowly … *still knew almost all ten*"
+      },
+      {
+       "at": 18.43,
+       "html": "정답 ④",
+       "kind": "ans",
+       "show": "v: 첫째 모둠 | 까닭 없이 외웠다 // 둘째 모둠 | *까닭을 들었다*"
+      }
+     ]
+    }
+   ]
+  },
+  "ma1": {
+   "day": "월요일",
+   "subject": "수학",
+   "title": "이차함수의 그래프와 이차방정식",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=nb><span class=m>1, 4</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>−1, −4</span></span>. <span class=nb><span class=m>(<i>x</i> − 1)(<i>x</i> − 4) = 0</span>에서</span> 괄호 안의 수를 부호까지 그대로 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 괄호가 <span class=nb><span class=m>0</span>이</span> 되는 <span class=nb><span class=m><i>x</i></span>를</span> 찾아야 합니다. <span class=nb><span class=m><i>x</i> − 1 = 0</span>이면</span> <span class=nb><span class=m><i>x</i> = 1</span>입니</span>다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>y</i> = 0</span>을</span> 넣으면 <span class=nb><span class=m><i>x</i><sup>2</sup> − 5<i>x</i> + 4 = 0</span>입니</span>다.</p><p>2) <span class=nb><span class=m>(<i>x</i> − 1)(<i>x</i> − 4) = 0</span>이므</span>로 <span class=nb><span class=m><i>x</i> = 1, 4</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 구한 수를 식에 넣어 <span class=nb><span class=m>0</span>이</span> 되는지 봅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "x축 위에서는 y = 0",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>x</i><sup>2</sup> − 5<i>x</i> + 4 = 0</span></span>"
+      },
+      {
+       "at": 4.54,
+       "html": "인수분해한다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>(<i>x</i> − 1)(<i>x</i> − 4) = 0</span></span>"
+      },
+      {
+       "at": 9.19,
+       "html": "부호까지 그대로 적으면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>−1, −4</span></span> // > 괄호가 <span class=nb><span class=m>0</span>이</span> 되는 <span class=nb><span class=m><i>x</i></span>가</span> 아니다"
+      },
+      {
+       "at": 13.58,
+       "html": "괄호가 0이 되는 x",
+       "kind": "key",
+       "show": "q: 1 2.5 -2.25 0 5 // x축 // !점 1 0 1 // !점 4 0 4"
+      },
+      {
+       "at": 19.81,
+       "html": "정답 <span class=nb><span class=m>1, 4</span></span>",
+       "kind": "ans",
+       "show": "he: *<span class=nb><span class=m><i>x</i> = 1, 4</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=nb><span class=m>8</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>64</span></span>. <span class=nb><span class=m><i>k</i><sup>2</sup> = 64</span>까지</span> 구하고 멈추기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 구하는 것은 <span class=nb><span class=m><i>k</i><sup>2</sup></span>이</span> 아니라 <span class=nb><span class=m><i>k</i></span>입니</span>다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>D</i> = <i>k</i><sup>2</sup> − 4 × 16 = 0</span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>k</i><sup>2</sup> = 64</span>이고</span> <span class=nb><span class=m><i>k</i> &gt; 0</span>이므</span>로 <span class=nb><span class=m><i>k</i> = 8</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 마지막 줄의 글자가 물음의 글자와 같은지 봅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "접한다 = 한 점에서 만난다",
+       "kind": "",
+       "show": "q: 1 -4 0 -8 0 // x축 // !점 -4 0 한 점"
+      },
+      {
+       "at": 4.67,
+       "html": "판별식이 0",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>D</i> = 0</span></span> ;; *<span class=nb><span class=m><i>k</i><sup>2</sup> − 4 × 16 = 0</span></span>*"
+      },
+      {
+       "at": 8.98,
+       "html": "k²에서 멈추면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>64</span></span> // > 구하는 것은 <span class=nb><span class=m><i>k</i></span>이다</span>"
+      },
+      {
+       "at": 12.62,
+       "html": "양수 k",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m><i>k</i><sup>2</sup> = 64</span></span> ;; <span class=nb><span class=m><i>k</i> = ±8</span></span> ;; *<span class=nb><span class=m><i>k</i> &gt; 0</span></span>*"
+      },
+      {
+       "at": 18.22,
+       "html": "정답 <span class=nb><span class=m>8</span></span>",
+       "kind": "ans",
+       "show": "he: *<span class=nb><span class=m><i>k</i> = 8</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax\"><p class=t>3. 정답 <span class=nb><span class=m><i>k</i> &gt; −4</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m><i>k</i> &lt; 4</span></span>. <span class=nb><span class=m><i>a</i> = −1</span>을</span> 보지 않고 <span class=nb><span class=m>16 − 4<i>k</i> &gt; 0</span>으로</span> 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=nb><span class=m>−4<i>ac</i> = −4 × (−1) × <i>k</i> = 4<i>k</i></span>입니</span>다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>D</i> = 4<sup>2</sup> − 4 × (−1) × <i>k</i> = 16 + 4<i>k</i></span>입니</span>다.</p><p>2) <span class=nb><span class=m>16 + 4<i>k</i> &gt; 0</span>이므</span>로 <span class=nb><span class=m><i>k</i> &gt; −4</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> <span class=nb><span class=m><i>x</i><sup>2</sup></span></span> 앞의 부호를 먼저 적고 판별식에 넣습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "두 점에서 만난다",
+       "kind": "",
+       "show": "he: 서로 다른 두 점 ;; *<span class=nb><span class=m><i>D</i> &gt; 0</span></span>*"
+      },
+      {
+       "at": 4.2,
+       "html": "a의 부호를 먼저",
+       "kind": "key",
+       "show": "hr: <span class=nb><span class=m><i>a</i></span></span> | *<span class=nb><span class=m>−1</span></span>* // <span class=nb><span class=m><i>b</i></span></span> | <span class=nb><span class=m>4</span></span> // <span class=nb><span class=m><i>c</i></span></span> | <span class=nb><span class=m><i>k</i></span></span>"
+      },
+      {
+       "at": 9.45,
+       "html": "판별식에 넣는다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>4<sup>2</sup> − 4 × (−1) × <i>k</i></span></span> ;; *<span class=nb><span class=m>16 + 4<i>k</i></span></span>*"
+      },
+      {
+       "at": 13.19,
+       "html": "부호를 놓치면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m><i>k</i> &lt; 4</span></span> // > <span class=nb><span class=m><i>a</i> = −1</span>을</span> 보지 않았다"
+      },
+      {
+       "at": 16.82,
+       "html": "정답 <span class=nb><span class=m><i>k</i> &gt; −4</span></span>",
+       "kind": "ans",
+       "show": "he: <span class=nb><span class=m>16 + 4<i>k</i> &gt; 0</span></span> ;; *<span class=nb><span class=m><i>k</i> &gt; −4</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=\"ax\"><p class=t>4. 정답 <span class=nb><span class=m>−13</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>−7</span></span>. 두 근의 합 <span class=nb><span class=m>3</span>을</span> 그대로 <span class=nb><span class=m><i>a</i></span>로</span> 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 두 근의 합은 <span class=nb><span class=m>−<i>a</i></span>입니</span>다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>x</i><sup>2</sup> + <i>ax</i> + <i>b</i> = (<i>x</i> + 2)(<i>x</i> − 5)</span>입니</span>다.</p><p>2) 펴면 <span class=nb><span class=m><i>x</i><sup>2</sup> − 3<i>x</i> − 10</span>이므</span>로 <span class=nb><span class=m><i>a</i> = −3, <i>b</i> = −10</span>입니</span>다.</p><p>3) <span class=nb><span class=m><i>a</i> + <i>b</i> = −13</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 교점을 알면 <span class=nb><span class=m>(<i>x</i> − α)(<i>x</i> − β)</span>로</span> 적고 폅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "교점을 알면 곱으로 적는다",
+       "kind": "",
+       "show": "q: 1 1.5 -12.25 -4 7 // x축 // !점 -2 0 −2 // !점 5 0 5"
+      },
+      {
+       "at": 4.87,
+       "html": "괄호 두 개",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>(<i>x</i> + 2)(<i>x</i> − 5)</span></span>"
+      },
+      {
+       "at": 8.98,
+       "html": "펴서 견준다",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m><i>x</i><sup>2</sup> − 3<i>x</i> − 10</span></span> ;; *<span class=nb><span class=m><i>a</i> = −3, <i>b</i> = −10</span></span>*"
+      },
+      {
+       "at": 14.39,
+       "html": "합을 그대로 a로 적으면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m><i>a</i> = 3</span></span> // > 두 근의 합은 <span class=nb><span class=m>−<i>a</i></span>이다</span>"
+      },
+      {
+       "at": 18.66,
+       "html": "정답 <span class=nb><span class=m>−13</span></span>",
+       "kind": "ans",
+       "show": "he: <span class=nb><span class=m>−3 − 10</span></span> ;; *<span class=nb><span class=m>−13</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=\"ax\"><p class=t>5. 정답 <span class=nb><span class=m>−8</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>−<span class=fr><span>1</span><span>2</span></span></span></span>. <span class=nb><span class=m>(α−β)<sup>2</sup> = 6</span>으로</span> 놓기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 거리가 <span class=nb><span class=m>6</span>이면</span> <span class=nb><span class=m>(α−β)<sup>2</sup> = 36</span>입니</span>다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 두 교점의 <span class=nb><span class=m><i>x</i></span>좌표</span>를 <span class=nb><span class=m>α, β</span>라</span> 하면 <span class=nb><span class=m>α+β=2, αβ=<i>k</i></span>입니</span>다.</p><p>2) <span class=nb><span class=m>(α−β)<sup>2</sup> = 2<sup>2</sup> − 4<i>k</i> = 36</span>입니</span>다.</p><p>3) <span class=nb><span class=m><i>k</i> = −8</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 거리를 제곱했으면 수도 제곱합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "두 점 사이의 거리",
+       "kind": "",
+       "show": "q: 1 1 -9 -3 5 // x축 // !점 -2 0 α // !점 4 0 β"
+      },
+      {
+       "at": 5.68,
+       "html": "합과 곱을 적는다",
+       "kind": "",
+       "show": "hr: <span class=nb><span class=m>α+β</span></span> | <span class=nb><span class=m>2</span></span> // <span class=nb><span class=m>αβ</span></span> | <span class=nb><span class=m><i>k</i></span></span>"
+      },
+      {
+       "at": 9.23,
+       "html": "거리를 제곱하면 수도 제곱",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m>(α−β)<sup>2</sup> = 6<sup>2</sup></span></span> ;; *<span class=nb><span class=m>36</span></span>*"
+      },
+      {
+       "at": 14.01,
+       "html": "6을 그대로 두면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>(α−β)<sup>2</sup> = 6</span></span> // > 한쪽만 제곱했다"
+      },
+      {
+       "at": 17.61,
+       "html": "합과 곱으로 바꾼다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>(α+β)<sup>2</sup> − 4αβ</span></span> ;; <span class=nb><span class=m>4 − 4<i>k</i> = 36</span></span>"
+      },
+      {
+       "at": 21.59,
+       "html": "정답 <span class=nb><span class=m>−8</span></span>",
+       "kind": "ans",
+       "show": "he: *<span class=nb><span class=m><i>k</i> = −8</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "6",
+     "label": "6번",
+     "html": "<div class=\"ax\"><p class=t>6. 정답 <span class=nb><span class=m>4</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>3</span></span>. <span class=nb><span class=m><i>k</i>(<i>k</i> − 1) = 6</span>으로</span> <span class=nb><span class=m><span class=fr><span>1</span><span>2</span></span></span>을</span> 빠뜨리기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 삼각형의 넓이는 밑변과 높이의 곱의 반입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m>(<i>x</i> − 1)(<i>x</i> − <i>k</i>) = 0</span>이므</span>로 <span class=nb><span class=m><span class=rt><i>AB</i></span> = <i>k</i> − 1</span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>C</i>(0, <i>k</i>)</span>이므</span>로 높이는 <span class=nb><span class=m><i>k</i></span>입니</span>다.</p><p>3) <span class=nb><span class=m><span class=fr><span>1</span><span>2</span></span><i>k</i>(<i>k</i> − 1) = 6</span>에서</span> <span class=nb><span class=m><i>k</i><sup>2</sup> − <i>k</i> − 12 = 0</span></span>, <span class=nb><span class=m>(<i>k</i> − 4)(<i>k</i> + 3) = 0</span>입니</span>다. <span class=nb><span class=m><i>k</i> &gt; 1</span>이므</span>로 <span class=nb><span class=m><i>k</i> = 4</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 세 점의 좌표부터 적고 그림에 밑변과 높이를 표시합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "세 점을 적는다",
+       "kind": "",
+       "show": "q: 1 2.5 -2.25 -0.6 5 // x축 // 점 1 0 A // 점 4 0 B // !점 0 4 C"
+      },
+      {
+       "at": 4.2,
+       "html": "엑스축과 만나는 점",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>(<i>x</i> − 1)(<i>x</i> − <i>k</i>) = 0</span></span> ;; *<span class=nb><span class=m><i>x</i> = 1, <i>k</i></span></span>*"
+      },
+      {
+       "at": 6.82,
+       "html": "밑변과 높이",
+       "kind": "",
+       "show": "hr: 밑변 | <span class=nb><span class=m><i>k</i> − 1</span></span> // 높이 | *<span class=nb><span class=m><i>k</i></span></span>*"
+      },
+      {
+       "at": 11.76,
+       "html": "삼각형은 반",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m><span class=fr><span>1</span><span>2</span></span><i>k</i>(<i>k</i> − 1) = 6</span></span>"
+      },
+      {
+       "at": 16.5,
+       "html": "식을 푼다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>k</i><sup>2</sup> − <i>k</i> − 12 = 0</span></span> ;; *<span class=nb><span class=m>(<i>k</i> − 4)(<i>k</i> + 3) = 0</span></span>*"
+      },
+      {
+       "at": 20.78,
+       "html": "정답 <span class=nb><span class=m>4</span></span>",
+       "kind": "ans",
+       "show": "he: <span class=nb><span class=m><i>k</i> &gt; 1</span></span> ;; *<span class=nb><span class=m><i>k</i> = 4</span></span>*"
+      }
+     ]
+    }
+   ]
+  },
+  "so1": {
+   "day": "월요일",
+   "subject": "통합사회",
+   "title": "문화권의 뜻과 문화권을 나누는 것",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>①</span>. 지도에서 나라마다 색이 다른 것을 떠올려 <span class=cn>①</span>을 고릅니다. 요즘은 산과 사막도 쉽게 넘으니 경계가 될 수 없다고 여겨 <span class=cn>③</span>을 버립니다.</p><p><b class=x>여기서 어긋납니다</b> 여러 나라가 한 문화권을 이루기도 하고, 한 나라 안에 여러 문화권이 있기도 합니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 산맥과 사막은 오랫동안 사람의 오고 감을 막았습니다.</p><p>2) 그래서 그 양쪽의 문화가 달라져 경계가 되기도 합니다. <span class=cn>③</span>이 맞습니다.</p><p>3) 경계에는 두 문화가 섞인 점이 지대가 나타나고, 범위는 시간에 따라 바뀝니다.</p><p><b class=o>기억할 한 줄</b> 「언제나, 만, 않는다」가 있으면 그렇지 않은 예를 하나 찾습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "강한 말에 표시한다",
+       "kind": "",
+       "show": "s: *언제나* 같다 ;; 영향은 *받지 않는다* ;; *바뀌지 않는다*"
+      },
+      {
+       "at": 5.45,
+       "html": "① 국경과 언제나 같다?",
+       "kind": "",
+       "show": "x: x ① 문화권의 경계는 나라의 국경과 언제나 같다. // > 여러 나라가 한 문화권을 이루기도 한다."
+      },
+      {
+       "at": 10.01,
+       "html": "④ 범위는 바뀌지 않는다?",
+       "kind": "",
+       "show": "x: x ④ 한번 정해진 문화권의 범위는 시간이 지나도 바뀌지 않는다. // > 문화권의 범위는 시간에 따라 달라진다."
+      },
+      {
+       "at": 14.36,
+       "html": "산맥과 사막",
+       "kind": "key",
+       "show": "f: 오고 가기 어렵다 // 양쪽 문화가 달라진다 // 문화권의 경계"
+      },
+      {
+       "at": 19.99,
+       "html": "정답 ③",
+       "kind": "ans",
+       "show": "x: o ③ 높은 산맥이나 넓은 사막은 문화권의 경계가 되기도 한다. // > 그 양쪽의 문화가 달라진다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>②</span>. 산업과 먹는 것은 따로 정해진다고 여겨 ㄷ을 빼고 <span class=cn>②</span>를 고르기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 쌀은 벼농사에서, 고기와 젖은 가축에서 나옵니다. 표의 산업과 음식이 서로 이어집니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) ‘가’는 비가 가장 많습니다. 벼는 물이 많이 드는 곡식이므로 ㄱ은 틀립니다.</p><p>2) 비가 많은 곳은 벼농사, 적은 곳은 목축을 하므로 ㄴ이 맞습니다.</p><p>3) 기르는 것이 달라 먹는 것도 다르므로 ㄷ이 맞습니다. 답은 <span class=cn>④</span>입니다.</p><p><b class=o>기억할 한 줄</b> 표의 칸을 왼쪽에서 오른쪽으로 화살표로 이어 봅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "표를 먼저 읽는다",
+       "kind": "",
+       "show": "b: *가 | 2000 | 2,000 mm // 나 | 250 | 250 mm // 다 | 700 | 700 mm"
+      },
+      {
+       "at": 4.99,
+       "html": "ㄱ 가는 비가 적다?",
+       "kind": "",
+       "show": "x: x ㄱ. ‘가’는 비가 적어서 물이 적게 드는 곡식을 기른다. // > 비가 가장 많은 곳이고, 벼는 물이 많이 든다."
+      },
+      {
+       "at": 10.14,
+       "html": "ㄴ 비와 산업",
+       "kind": "",
+       "show": "x: o ㄴ. 비의 양은 세 지역의 산업이 다른 까닭의 하나로 볼 수 있다. // > 비가 많은 곳은 벼농사, 적은 곳은 목축을 한다."
+      },
+      {
+       "at": 14.0,
+       "html": "ㄷ 산업과 음식",
+       "kind": "key",
+       "show": "r: 벼농사 | 쌀 // 양과 염소 | 고기와 젖 // 밀농사 | 빵"
+      },
+      {
+       "at": 18.78,
+       "html": "정답 ④",
+       "kind": "ans",
+       "show": "k: x ㄱ // o ㄴ // o ㄷ"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3·4번",
+     "html": "<div class=ax><p class=t>3. <b class=o>○</b></p><p>이슬람교는 돼지고기를, 힌두교는 소고기를 꺼립니다.</p><p class=t>4. <b class=x>✕</b></p><p>종교와 역사, 산업이 다르면 문화도 달라집니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "3. 종교와 음식",
+       "kind": "",
+       "show": "s: 3. 종교에 따라 먹지 않는 음식이 정해지기도 한다."
+      },
+      {
+       "at": 3.96,
+       "html": "이슬람교와 힌두교",
+       "kind": "",
+       "show": "x: o 3. 종교에 따라 먹지 않는 음식이 정해지기도 한다. // > 이슬람교는 돼지고기를, 힌두교는 소고기를 꺼립니다."
+      },
+      {
+       "at": 8.48,
+       "html": "4. 기후가 비슷하면",
+       "kind": "",
+       "show": "s: 4. 기후가 비슷한 두 지역의 문화는 반드시 똑같다."
+      },
+      {
+       "at": 12.39,
+       "html": "다른 까닭도 있다",
+       "kind": "key",
+       "show": "f: 기후는 비슷하다 // 종교, 역사, 산업이 다르다 // 문화가 달라진다"
+      },
+      {
+       "at": 17.98,
+       "html": "3번 ○, 4번 ✕",
+       "kind": "ans",
+       "show": "x: x 4. 기후가 비슷한 두 지역의 문화는 반드시 똑같다. // > 종교와 역사, 산업이 다르면 문화도 달라집니다."
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=ax><p class=t>5. 서술형</p><p><b class=o>모범 답</b> 비가 적어 농사짓기 어렵고 풀도 넉넉하지 않으므로, 가축에게 먹일 풀과 물을 찾아 옮겨 다녀야 했기 때문이다.</p><p><b class=x>확인할 것</b> 비가 적다는 것과 풀을 찾아 옮겨 다닌다는 것이 이어져야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "건조한 곳의 비",
+       "kind": "",
+       "show": "f: 비가 적다 // 농사짓기 어렵다"
+      },
+      {
+       "at": 4.16,
+       "html": "풀도 넉넉하지 않다",
+       "kind": "",
+       "show": "f: 비가 적다 // 풀이 적다 // 한곳에 오래 머물 수 없다"
+      },
+      {
+       "at": 8.27,
+       "html": "풀을 찾아 옮겨 다닌다",
+       "kind": "key",
+       "show": "v: 한곳에 머문다 | 먹일 풀이 떨어진다 // 옮겨 다닌다 | *풀과 물을 얻는다*"
+      },
+      {
+       "at": 13.21,
+       "html": "비가 적다 + 풀을 찾는다",
+       "kind": "ans",
+       "show": "v: o 정답 | 비가 적다 → 풀을 찾아 옮겨 다닌다 // x 감점 | 가축을 좋아한다"
+      }
+     ]
+    }
+   ]
+  },
+  "sc1": {
+   "day": "월요일",
+   "subject": "통합과학",
+   "title": "물질의 전기적 성질",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>⑤</span>. 감전을 막는다는 말이 맞으니 까닭도 맞다고 여겨 <span class=cn>⑤</span>를 고릅니다. 같은 일을 말한 <span class=cn>④</span>는 전류가 새는 것이 물 같은 이야기라고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> 고무에는 자유 전자가 거의 없습니다. 그래서 전류가 흐르지 않아 감전을 막습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 구리는 자유 전자가 많은 도체라 전류가 지나는 길이 됩니다.</p><p>2) 고무는 부도체라 전류가 겉으로 흐르지 못하게 합니다.</p><p>3) <span class=cn>④</span>가 맞습니다. <span class=cn>⑤</span>는 결과는 맞지만 까닭이 거꾸로입니다.</p><p><b class=o>기억할 한 줄</b> 「~해서 ~한다」는 선지는 까닭과 결과를 따로 확인합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "전선의 속과 겉",
+       "kind": "",
+       "show": "v: 속 구리 | *도체* · 전류가 지난다 // 겉 고무 | *부도체* · 전류를 막는다"
+      },
+      {
+       "at": 4.65,
+       "html": "① 구리의 자유 전자",
+       "kind": "",
+       "show": "x: x ① 구리에는 자유 전자가 거의 없다. // > 구리는 자유 전자가 많은 도체이다."
+      },
+      {
+       "at": 8.47,
+       "html": "⑤ 까닭을 확인한다",
+       "kind": "",
+       "show": "x: x ⑤ 고무에 자유 전자가 많아 감전을 막을 수 있다. // > 고무에는 자유 전자가 거의 없다."
+      },
+      {
+       "at": 13.24,
+       "html": "고무가 하는 일",
+       "kind": "key",
+       "show": "f: 자유 전자가 거의 없다 // 전류가 흐르지 못한다 // 밖으로 새지 않는다"
+      },
+      {
+       "at": 19.03,
+       "html": "정답 ④",
+       "kind": "ans",
+       "show": "x: o ④ 고무로 감싸면 전류가 밖으로 새는 것을 막을 수 있다. // > 고무는 부도체이다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>⑤</span>. A도 어딘가에는 쓰인다고 생각해 전선이라는 말만 보고 ㄷ까지 넣어 <span class=cn>⑤</span>를 고르기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 전선의 속에는 전류가 잘 흘러야 합니다. 전류가 거의 흐르지 않는 A는 맞지 않습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 전류가 가장 큰 B는 구리이고 자유 전자가 많습니다. ㄱ이 맞습니다.</p><p>2) 중간인 C는 규소이고 반도체 칩의 재료입니다. ㄴ이 맞습니다.</p><p>3) A는 유리이므로 ㄷ은 틀립니다. 답은 <span class=cn>③</span>입니다.</p><p><b class=o>기억할 한 줄</b> 전류가 큰 차례대로 도체, 반도체, 부도체라고 먼저 적습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "전류가 큰 차례로",
+       "kind": "",
+       "show": "f: B 매우 큼 · *도체* // C 중간 · *반도체* // A 거의 0 · 부도체"
+      },
+      {
+       "at": 5.16,
+       "html": "ㄱ B는 구리",
+       "kind": "",
+       "show": "x: o ㄱ. B는 자유 전자가 가장 많은 물질이다. // > 전류가 가장 큰 구리이다."
+      },
+      {
+       "at": 9.18,
+       "html": "ㄴ C는 규소",
+       "kind": "",
+       "show": "x: o ㄴ. C는 반도체 칩의 재료로 쓰인다. // > 규소는 반도체 칩의 재료이다."
+      },
+      {
+       "at": 13.97,
+       "html": "ㄷ A를 전선의 속에?",
+       "kind": "key",
+       "show": "x: x ㄷ. A는 전류가 잘 흘러야 하는 전선의 속에 쓰기 알맞다. // > A는 전류가 거의 흐르지 않는 유리이다."
+      },
+      {
+       "at": 19.34,
+       "html": "정답 ③",
+       "kind": "ans",
+       "show": "k: o ㄱ // o ㄴ // x ㄷ"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3·4번",
+     "html": "<div class=ax><p class=t>3. <b class=o>○</b></p><p>자유 전자가 한쪽으로 옮겨 가며 전하를 나릅니다.</p><p class=t>4. <b class=x>✕</b></p><p>전자는 있지만 원자에 묶여 있어 자유롭게 움직이지 못합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "3. 금속에 전압을 걸면",
+       "kind": "",
+       "show": "s: 3. 금속에 전압을 걸면 자유 전자가 움직여 전류가 흐른다."
+      },
+      {
+       "at": 3.87,
+       "html": "자유 전자가 움직인다",
+       "kind": "",
+       "show": "x: o 3. 금속에 전압을 걸면 자유 전자가 움직여 전류가 흐른다. // > 자유 전자가 한쪽으로 옮겨 가며 전하를 나릅니다."
+      },
+      {
+       "at": 8.46,
+       "html": "4. 부도체의 전자",
+       "kind": "",
+       "show": "s: 4. 부도체에는 전자가 하나도 없다."
+      },
+      {
+       "at": 12.03,
+       "html": "묶여 있을 뿐이다",
+       "kind": "key",
+       "show": "v: 도체 | 전자가 *자유롭게* 움직인다 // 부도체 | 전자가 원자에 *묶여 있다*"
+      },
+      {
+       "at": 17.5,
+       "html": "3번 ○, 4번 ✕",
+       "kind": "ans",
+       "show": "x: x 4. 부도체에는 전자가 하나도 없다. // > 전자는 있지만 원자에 묶여 있어 자유롭게 움직이지 못합니다."
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=ax><p class=t>5. 서술형</p><p><b class=o>모범 답</b> 고무는 자유 전자가 거의 없는 부도체라 전류가 잘 흐르지 않아 감전 위험을 줄여 주기 때문이다.</p><p><b class=x>확인할 것</b> 자유 전자가 거의 없다는 것과 전류가 잘 흐르지 않는다는 것이 이어져야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "고무는 어떤 물질인가",
+       "kind": "",
+       "show": "f: 고무 // 자유 전자가 거의 없다 // 부도체"
+      },
+      {
+       "at": 3.86,
+       "html": "전류는 어떻게 되나",
+       "kind": "",
+       "show": "f: 전하를 나를 것이 없다 // 전류가 잘 흐르지 않는다"
+      },
+      {
+       "at": 7.96,
+       "html": "몸을 지켜 준다",
+       "kind": "key",
+       "show": "f: 전기가 흐르는 줄 // 절연 장갑 // 손으로 전류가 오지 않는다"
+      },
+      {
+       "at": 13.46,
+       "html": "자유 전자 → 전류 → 감전",
+       "kind": "ans",
+       "show": "v: o 정답 | 자유 전자가 거의 없어 전류가 잘 흐르지 않는다 // x 감점 | 고무는 두껍다"
+      }
+     ]
+    }
+   ]
+  },
+  "ko2": {
+   "day": "화요일",
+   "subject": "국어",
+   "title": "문학 · 시의 표현법",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>②</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. 칠월이라는 때가 나오고 포도가 익어 가므로 계절이 흐른다고 보아 <span class=cn>③</span>을 고릅니다. (가)의 네 연은 소재가 털, 눈, 입술, 수염으로 달라 <span class=cn>②</span>를 지나칩니다.</p><p><b class=x>여기서 어긋납니다</b> (나)의 때는 칠월 그대로입니다. 봄에서 여름으로 바뀌는 모습은 없습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) (가)의 연은 모두 「고양이의 ~에 / 봄의 ~이 ~다(라)」의 꼴입니다.</p><p>2) 짜임이 되풀이되어 운율이 생기므로 <span class=cn>②</span>입니다.</p><p>3) 말을 건네는 상대 ‘아이야’는 (나)에 나오므로 <span class=cn>①</span>은 거꾸로입니다.</p><p><b class=o>기억할 한 줄</b> 소재가 달라도 문장의 꼴이 같은지 봅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "연마다 같은 꼴을 찾는다",
+       "kind": "",
+       "show": "s: 고양이의 *~에* / 봄의 *~이* ~다"
+      },
+      {
+       "at": 4.49,
+       "html": "소재만 바뀐다",
+       "kind": "",
+       "show": "r: 털 | 봄의 향기 // 눈 | 봄의 불길 // 입술 | 봄 졸음 // 수염 | 봄의 생기"
+      },
+      {
+       "at": 9.13,
+       "html": "③ 계절이 바뀐다?",
+       "kind": "",
+       "show": "x: x ③ (나)는 계절이 바뀌는 차례에 따라 내용을 펼친다. // > (나)의 때는 칠월 그대로이다."
+      },
+      {
+       "at": 13.83,
+       "html": "① 말을 건네는 상대",
+       "kind": "",
+       "show": "v: (가) | 상대가 없다 // (나) | *아이야*"
+      },
+      {
+       "at": 19.23,
+       "html": "되풀이하면 운율이 생긴다",
+       "kind": "key",
+       "show": "f: 같은 짜임 // 네 번 되풀이 // 운율"
+      },
+      {
+       "at": 23.66,
+       "html": "정답 ②",
+       "kind": "ans",
+       "show": "x: o ② (가)는 비슷한 짜임의 연을 되풀이하여 운율을 만든다. // > 고양이의 ~에 / 봄의 ~이"
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. ‘가슴을 열고’를 경치가 넓다는 말로만 읽어 <span class=cn>③</span>을 고릅니다. ‘주저리주저리’는 말을 늘어놓는 소리와 비슷해 <span class=cn>④</span>를 맞다고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> 가슴은 사람이나 동물의 것입니다. 바다에 가슴이 있다고 했으므로 사람처럼 나타낸 말입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) ‘주저리주저리’의 뒤에 ‘열리고’가 있습니다.</p><p>2) 전설이 포도송이처럼 많이 달린 모습을 나타냅니다. 소리가 아니라 모양입니다.</p><p>3) 소리를 흉내 냈다는 <span class=cn>④</span>가 틀립니다.</p><p><b class=o>기억할 한 줄</b> 되풀이되는 말은 바로 뒤의 움직임과 이어 읽습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "표현의 이름부터",
+       "kind": "",
+       "show": "r: 직유 | *같이, 처럼* // 의인 | 사람처럼 나타냄 // 심상 | 눈앞에 그려지는 모습"
+      },
+      {
+       "at": 4.78,
+       "html": "③ 바다의 가슴",
+       "kind": "",
+       "show": "x: o ③ ‘바다가 가슴을 열고’는 바다를 사람처럼 나타낸 표현이다. // > 가슴은 사람이나 동물의 것이다."
+      },
+      {
+       "at": 9.82,
+       "html": "④ 바로 뒤의 말을 본다",
+       "kind": "",
+       "show": "s: 이 마을 전설이 주저리주저리 *열리고*"
+      },
+      {
+       "at": 13.22,
+       "html": "소리가 아니라 모양",
+       "kind": "key",
+       "show": "v: x 소리 | 사람들의 말이 아니다 // o 모양 | *포도송이처럼* 열린다"
+      },
+      {
+       "at": 18.15,
+       "html": "정답 ④",
+       "kind": "ans",
+       "show": "x: c ④ ‘주저리주저리’는 마을 사람들이 떠드는 소리를 흉내 낸 말이다. // > 소리가 아니라 모양이다."
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax\"><p class=t>3. 정답 <span class=cn>①</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>②</span>. 손님은 반가운 사람이니 밝은 모습이어야 한다고 여겨 <span class=cn>②</span>를 고릅니다. ‘먼 데’라는 말에서 멀어서 오지 못한다고 읽으면 <span class=cn>①</span>을 맞다고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> ‘고달픈’은 지치고 힘들다는 뜻입니다. 나라를 잃은 때를 지나온 사람으로 볼 수 있습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) &lt;보기&gt;의 화자는 반가운 이가 돌아올 날을 믿습니다.</p><p>2) 하늘이 꿈꾸며 포도알에 들어와 박힌다는 말에는 바라는 마음이 담겨 있습니다.</p><p>3) 체념이라고 한 <span class=cn>①</span>이 반대입니다.</p><p><b class=o>기억할 한 줄</b> &lt;보기&gt;에서 마음을 나타내는 말에 밑줄을 긋고 선지와 방향이 같은지 봅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "보기에서 마음을 찾는다",
+       "kind": "",
+       "show": "s: 반가운 이가 돌아올 날을 *믿고* *정성껏 준비하는* 마음"
+      },
+      {
+       "at": 5.65,
+       "html": "② 고달픈 몸",
+       "kind": "",
+       "show": "x: o ② ‘고달픈 몸’에서 손님이 힘든 때를 지나온 사람임을 짐작할 수 있군. // > 나라를 잃은 때를 지나온 사람이다."
+      },
+      {
+       "at": 9.25,
+       "html": "④ 은쟁반과 모시 수건",
+       "kind": "",
+       "show": "x: o ④ ‘은쟁반’과 ‘하이얀 모시 수건’에서 맞이하는 이의 정성이 느껴지는군. // > 손님을 맞으려고 깨끗이 준비한다."
+      },
+      {
+       "at": 13.17,
+       "html": "① 꿈꾸는 하늘",
+       "kind": "key",
+       "show": "v: 보기의 마음 | *믿음* // ①의 말 | *체념*"
+      },
+      {
+       "at": 19.44,
+       "html": "정답 ①",
+       "kind": "ans",
+       "show": "x: c ① ‘먼 데 하늘이 꿈꾸며’는 손님이 오지 않을 것이라는 체념을 드러내는군. // > 보기의 마음과 방향이 반대이다."
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=ax><p class=t>4. 서술형</p><p><b class=o>모범 답</b> 의인법이다. 사람이 아닌 하늘이 사람처럼 꿈을 꾼다고 나타냈기 때문이다.</p><p><b class=x>확인할 것</b> 표현법의 이름과, 사람이 아닌 것을 사람처럼 나타냈다는 까닭이 모두 있어야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "누가 무엇을 하나",
+       "kind": "",
+       "show": "s: 먼 데 *하늘이* *꿈꾸며* 알알이 들어와 박혀"
+      },
+      {
+       "at": 5.06,
+       "html": "꿈은 누가 꾸는가",
+       "kind": "",
+       "show": "v: 사람 | 꿈을 꾼다 // 하늘 | *꿈을 꿀 수 없다*"
+      },
+      {
+       "at": 8.45,
+       "html": "사람처럼 나타냈다",
+       "kind": "key",
+       "show": "f: 사람이 아닌 하늘 // 사람의 움직임 // 의인법"
+      },
+      {
+       "at": 12.95,
+       "html": "이름 + 까닭",
+       "kind": "ans",
+       "show": "v: o 정답 | 의인법, 하늘이 사람처럼 꿈꾼다 // x 감점 | 의인법"
+      }
+     ]
+    }
+   ]
+  },
+  "en2": {
+   "day": "화요일",
+   "subject": "영어",
+   "title": "어법과 독해 · 여러 가지 비교 표현",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax ena\"><p class=t>1. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>②</span>. the + 비교급 뒤에는 바로 주어와 동사가 온다고 외워, less 뒤에 명사 sunlight가 온 <span class=cn>②</span>를 고릅니다. <span class=cn>④</span>의 앞에는 the가 있으니 이미 짝이 맞았다고 여깁니다.</p><p><b class=x>여기서 어긋납니다</b> less가 명사를 꾸미면 그 명사도 함께 앞으로 나옵니다. the less sunlight는 「햇빛이 더 적다」는 뜻입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=cn>④</span>의 앞을 보면 the closer가 있습니다.</p><p>2) 짝이 되는 말도 the + 비교급이어야 합니다.</p><p>3) dangerous를 more dangerous로 고칩니다.</p><p><b class=o>기억할 한 줄</b> the closer처럼 비교급이 하나 보이면 짝이 되는 the를 찾아 꼴을 확인합니다.</p><p class=sh>글을 문장마다</p><p class=se>Some deep-sea fish live under pressure hundreds of times <span class=cn>①</span><u>greater</u> than ours.</p><p>어떤 깊은 바다의 물고기들은 우리가 받는 것보다 수백 배 더 큰 압력을 받으며 산다.</p><p class=se>The deeper you go, the <span class=cn>②</span><u>less</u> sunlight there is, and far enough down there is none at all.</p><p>깊이 내려갈수록 햇빛은 더 적어지고, 충분히 깊은 곳에는 햇빛이 전혀 없다.</p><p class=se>Some fish there make their own light.</p><p>그곳의 어떤 물고기들은 스스로 빛을 만든다.</p><p class=se>The light that one of them carries on its head is no <span class=cn>③</span><u>brighter</u> than that of a candle, but in such darkness even a weak light can be seen from far away.</p><p>그 가운데 하나가 머리에 달고 다니는 빛은 양초의 빛보다 밝을 것이 없지만, 그런 어둠 속에서는 약한 빛도 먼 곳에서 보인다.</p><p class=se>Small animals swim toward it, and the closer they come, the <span class=cn>④</span><s>dangerous</s> <b class=o>more dangerous</b> it gets.</p><p>작은 동물들이 그 빛을 향해 헤엄쳐 오고, 가까이 올수록 더 위험해진다.</p><p class=se>Few hunters have to move as <span class=cn>⑤</span><u>little</u> for dinner as this fish does.</p><p>이 물고기만큼 저녁거리를 위해 적게 움직여도 되는 사냥꾼은 거의 없다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "the 비교급, the 비교급",
+       "kind": "",
+       "show": "s: The *deeper* you go, the *less sunlight* there is"
+      },
+      {
+       "at": 5.25,
+       "html": "② less 뒤의 명사",
+       "kind": "",
+       "show": "s: the {less} *sunlight* there is"
+      },
+      {
+       "at": 9.28,
+       "html": "③ that은 빛을 받는다",
+       "kind": "",
+       "show": "s: no {brighter} than *that* of a candle"
+      },
+      {
+       "at": 13.55,
+       "html": "④의 짝을 찾는다",
+       "kind": "key",
+       "show": "s: *the closer* they come, *the* {dangerous} it gets"
+      },
+      {
+       "at": 19.01,
+       "html": "정답 ④ dangerous → more dangerous",
+       "kind": "ans",
+       "show": "s: the closer they come, the <dangerous|more dangerous> it gets"
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax ena\"><p class=t>2. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>④</span>. 빨리 정하면 후회도 잦다고 여겨 <span class=cn>④</span>를 고릅니다. 고를 것이 많으면 가장 좋은 것을 골랐다고 믿을 것 같아 <span class=cn>③</span>은 맞다고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> 작은 식당의 손님은 돌아볼 문이 적어 지금을 즐긴다고 했습니다. 후회가 드문 것이 맞습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 앞부분은 고를 것이 많아 느려지고, 놓치는 것을 걱정하는 이야기입니다.</p><p>2) 음식이 나온 뒤에도 가장 좋은 것이었는지 확신하지 못합니다.</p><p>3) more를 less로 고칩니다.</p><p><b class=o>기억할 한 줄</b> 두 경우를 견주는 글은 표를 그리고 반대말끼리 맞추어 봅니다.</p><p class=sh>글을 문장마다</p><p class=se>The more choices a menu has, the happier we expect to be.</p><p>차림표에 고를 것이 많을수록 우리는 더 행복할 것이라고 생각한다.</p><p class=se>In practice, a long menu can make us <span class=cn>①</span><u>slower</u>.</p><p>실제로는 긴 차림표가 우리를 더 느리게 만들 수 있다.</p><p class=se>We read every line, compare, and worry about what we are <span class=cn>②</span><u>missing</u>.</p><p>우리는 모든 줄을 읽고 견주며, 놓치고 있는 것을 걱정한다.</p><p class=se>When the dish arrives, we are <span class=cn>③</span><s>more</s> <b class=o>less</b> sure that it was the best one.</p><p>음식이 나왔을 때 우리는 그것이 가장 좋은 것이었는지 확신이 덜하다.</p><p class=se>A small restaurant near my house offers only three dishes a day.</p><p>우리 집 근처의 작은 식당은 하루에 음식을 세 가지만 내놓는다.</p><p class=se>Its customers decide in seconds and <span class=cn>④</span><u>rarely</u> regret their choice.</p><p>그곳의 손님들은 몇 초 만에 정하고 자기의 선택을 좀처럼 후회하지 않는다.</p><p class=se>With <span class=cn>⑤</span><u>fewer</u> doors to look back at, they simply enjoy the room they are in.</p><p>돌아볼 문이 더 적으니 그들은 지금 있는 방을 그저 즐긴다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "두 차림표를 견준다",
+       "kind": "",
+       "show": "v: 긴 차림표 | *느려지고* 걱정한다 // 짧은 차림표 | 몇 초 만에 *정한다*"
+      },
+      {
+       "at": 4.97,
+       "html": "② 놓치는 것을 걱정한다",
+       "kind": "",
+       "show": "s: worry about what we are {missing}"
+      },
+      {
+       "at": 8.96,
+       "html": "④ 후회가 드물다",
+       "kind": "",
+       "show": "s: they {rarely} *regret* their choice"
+      },
+      {
+       "at": 13.12,
+       "html": "음식이 나온 뒤",
+       "kind": "key",
+       "show": "f: 고를 것이 많다 // 놓친 것이 걱정된다 // 확신이 줄어든다"
+      },
+      {
+       "at": 18.31,
+       "html": "정답 ③ more → less",
+       "kind": "ans",
+       "show": "s: we are <more|less> *sure* that it was the best one"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax ena\"><p class=t>3. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>⑤</span>. 원의 빈틈을 말한 (C) 뒤에 벽과 밀랍을 말하는 (B)가 와도 될 것 같아 <span class=cn>⑤</span>를 고릅니다. (A)는 세모와 네모라는 새 이야기라서 맨 뒤로 미룹니다.</p><p><b class=x>여기서 어긋납니다</b> (B)의 Less wall은 벽이 덜 든다는 말이 앞에 있어야 나올 수 있습니다. 그 말은 (A)의 끝에 있습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) (C)는 둥근 방의 문제로 빈틈을 말합니다.</p><p>2) (A)의 such gaps는 그 빈틈입니다. 육각형이 벽을 덜 쓴다고 합니다.</p><p>3) (B)가 벽이 적으면 좋은 까닭을 밝힙니다. (C)-(A)-(B)인 <span class=cn>④</span>입니다.</p><p><b class=o>기억할 한 줄</b> 앞 글의 끝말과 다음 글의 첫말이 같은지 봅니다. less wall이 이어집니다.</p><p class=sh>글을 문장마다</p><p class=se>If you had to build a room with your own body, you would probably make a round one.</p><p>자기 몸으로 방을 지어야 한다면 아마 둥근 방을 만들 것이다.</p><p class=se>Bees, however, live in rooms with six sides.</p><p>그러나 벌은 여섯 변으로 된 방에 산다.</p><p class=se>One problem with circles is the space between them.</p><p>원의 한 가지 문제는 원과 원 사이의 공간이다.</p><p class=se>However closely you put them together, there are always small gaps that no one can use.</p><p>아무리 가까이 붙여 놓아도 누구도 쓸 수 없는 작은 빈틈이 늘 생긴다.</p><p class=se>Triangles and squares leave no such gaps.</p><p>세모와 네모는 그런 빈틈을 남기지 않는다.</p><p class=se>But when every room covers the same area, a regular hexagon, with its six equal sides, needs less wall than a square or an equal-sided triangle.</p><p>그러나 방마다 넓이가 같을 때, 여섯 변의 길이가 같은 정육각형은 정사각형이나 정삼각형보다 벽이 덜 든다.</p><p class=se>Less wall means less wax, and wax is not cheap.</p><p>벽이 적으면 밀랍도 적게 드는데, 밀랍은 값싼 것이 아니다.</p><p class=se>To make one gram of it, bees have to eat several grams of honey.</p><p>그것 1그램을 만들려면 벌은 꿀을 몇 그램이나 먹어야 한다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "주어진 글",
+       "kind": "",
+       "show": "v: 사람 | *둥근* 방을 만들 것이다 // 벌 | *육각형* 방에 산다"
+      },
+      {
+       "at": 4.8,
+       "html": "(C) 둥근 방의 문제",
+       "kind": "",
+       "show": "s: One problem with circles is the *space between them*."
+      },
+      {
+       "at": 9.03,
+       "html": "(A) such gaps",
+       "kind": "",
+       "show": "s: Triangles and squares leave no *such gaps*."
+      },
+      {
+       "at": 14.71,
+       "html": "(B) Less wall",
+       "kind": "key",
+       "show": "f: 육각형은 벽이 덜 든다 // *Less wall* // 밀랍과 꿀을 아낀다"
+      },
+      {
+       "at": 19.96,
+       "html": "정답 ④",
+       "kind": "ans",
+       "show": "o: C | 원 사이의 빈틈 // A | 벽이 덜 드는 육각형 // B | 밀랍을 아낀다"
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=\"ax ena\"><p class=t>4. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>②</span>. 주어진 문장도 눈이 속는 모습을 말하니 그 설명 바로 뒤가 알맞다고 여겨 <span class=cn>②</span>를 고릅니다. 그러면 <span class=cn>③</span>의 앞뒤가 stop과 keep pouring으로 어긋나는 것을 놓칩니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=cn>②</span>에 넣으면 짧은 잔 이야기 뒤에 높은 잔이 나오고, We keep pouring이 높은 잔의 이야기가 되어 버립니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=cn>③</span>의 앞에서는 높은 잔이라 일찍 멈춥니다.</p><p>2) <span class=cn>③</span>의 뒤에서는 계속 따릅니다. 까닭이 빠져 있습니다.</p><p>3) 짧은 잔은 천천히 차는 것처럼 보인다는 문장이 그 까닭이므로 <span class=cn>③</span>입니다.</p><p><b class=o>기억할 한 줄</b> 앞뒤의 행동이 반대이면 그 사이에 까닭이 빠졌는지 봅니다.</p><p class=sh>글을 문장마다</p><p class=se>Ask people to pour the same amount of juice into a tall, thin glass and a short, wide one.</p><p>사람들에게 길고 좁은 잔과 짧고 넓은 잔에 같은 양의 주스를 따라 보라고 해 보자.</p><p class=se>Most are sure that they can do it, but our eyes pay more attention to height than to width.</p><p>대부분은 할 수 있다고 믿지만, 우리 눈은 너비보다 높이에 더 마음을 쓴다.</p><p class=se>In the tall glass, the juice rises quickly, so we stop early.</p><p>긴 잔에서는 주스가 빨리 올라오므로 우리는 일찍 멈춘다.</p><p class=se>In the short one, the juice seems to climb slowly, as if the glass were still almost empty.</p><p>짧은 잔에서는 잔이 아직 거의 비어 있는 것처럼 주스가 천천히 올라오는 듯하다.</p><p class=se>We keep pouring, and in the end it holds more than we planned.</p><p>우리는 계속 따르고, 결국 그 잔에는 생각한 것보다 더 많이 담긴다.</p><p class=se>Even people who serve drinks for a living make this mistake.</p><p>음료를 내는 일을 하는 사람들도 이런 실수를 한다.</p><p class=se>If you want to drink less, a taller glass may help you more than a promise.</p><p>덜 마시고 싶다면 더 긴 잔이 다짐보다 더 도움이 될지도 모른다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "주어진 문장",
+       "kind": "",
+       "show": "s: In the *short one*, the juice seems to climb *slowly*"
+      },
+      {
+       "at": 4.67,
+       "html": "우리 눈의 버릇",
+       "kind": "",
+       "show": "v: 높이 | *더 본다* // 너비 | 덜 본다"
+      },
+      {
+       "at": 7.64,
+       "html": "③의 앞",
+       "kind": "",
+       "show": "s: In the *tall glass*, the juice rises quickly, so we *stop early*."
+      },
+      {
+       "at": 10.89,
+       "html": "③의 뒤",
+       "kind": "key",
+       "show": "s: We *keep pouring* … it holds more than we planned."
+      },
+      {
+       "at": 17.09,
+       "html": "정답 ③",
+       "kind": "ans",
+       "show": "f: 높은 잔, 일찍 멈춘다 // *짧은 잔, 천천히 차 보인다* // 계속 따른다"
+      }
+     ]
+    }
+   ]
+  },
+  "ma2": {
+   "day": "화요일",
+   "subject": "수학",
+   "title": "이차함수의 그래프와 직선",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=nb><span class=m>−1, 4</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>−4, 1</span></span>. <span class=nb><span class=m><i>x</i><sup>2</sup> − 3<i>x</i> − 4</span>를</span> <span class=nb><span class=m>(<i>x</i> + 4)(<i>x</i> − 1)</span>로</span> 나누기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=nb><span class=m>(<i>x</i> + 4)(<i>x</i> − 1)</span>을</span> 펴면 <span class=nb><span class=m><i>x</i></span>의</span> 계수가 <span class=nb><span class=m>3</span>이</span> 됩니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 3 = 2<i>x</i> + 1</span>에서</span> <span class=nb><span class=m><i>x</i><sup>2</sup> − 3<i>x</i> − 4 = 0</span>입니</span>다.</p><p>2) <span class=nb><span class=m>(<i>x</i> + 1)(<i>x</i> − 4) = 0</span>이므</span>로 <span class=nb><span class=m><i>x</i> = −1, 4</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 인수분해한 식은 가운데 항을 다시 펴서 확인합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "만나는 점에서는 y가 같다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>x</i><sup>2</sup> − <i>x</i> − 3 = 2<i>x</i> + 1</span></span>"
+      },
+      {
+       "at": 4.32,
+       "html": "한쪽으로 모은다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>x</i><sup>2</sup> − 3<i>x</i> − 4 = 0</span></span> ;; *<span class=nb><span class=m>(<i>x</i> + 1)(<i>x</i> − 4) = 0</span></span>*"
+      },
+      {
+       "at": 7.3,
+       "html": "부호를 바꾸어 나누면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>(<i>x</i> + 4)(<i>x</i> − 1)</span></span> // > 펴면 가운데가 <span class=nb><span class=m>+3<i>x</i></span>이다</span>"
+      },
+      {
+       "at": 11.38,
+       "html": "그래프로 확인한다",
+       "kind": "key",
+       "show": "q: 1 0.5 -3.25 -2 4.6 // 직선 2 1 // !점 -1 -1 −1 // !점 4 9 4"
+      },
+      {
+       "at": 16.55,
+       "html": "정답 <span class=nb><span class=m>−1, 4</span></span>",
+       "kind": "ans",
+       "show": "he: *<span class=nb><span class=m><i>x</i> = −1, 4</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=nb><span class=m>3</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>−3</span></span>. <span class=nb><span class=m><span class=fr><span><i>D</i></span><span>4</span></span> = 1 − 4 − <i>k</i></span>로</span> 괄호를 빠뜨리기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 빼는 것은 <span class=nb><span class=m>4 − <i>k</i></span></span> 전체입니다. <span class=nb><span class=m>1 − (4 − <i>k</i>) = <i>k</i> − 3</span>입니</span>다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>x</i><sup>2</sup> + 2<i>x</i> + 4 − <i>k</i> = 0</span>입니</span>다.</p><p>2) <span class=nb><span class=m><span class=fr><span><i>D</i></span><span>4</span></span> = 1 − (4 − <i>k</i>) = 0</span>이므</span>로 <span class=nb><span class=m><i>k</i> = 3</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 상수항에 글자가 있으면 괄호로 묶어 넣습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "한쪽으로 모은다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>x</i><sup>2</sup> + 3<i>x</i> + 4 = <i>x</i> + <i>k</i></span></span> ;; *<span class=nb><span class=m><i>x</i><sup>2</sup> + 2<i>x</i> + 4 − <i>k</i> = 0</span></span>*"
+      },
+      {
+       "at": 3.25,
+       "html": "상수항은 괄호로 묶는다",
+       "kind": "key",
+       "show": "hr: <span class=nb><span class=m><i>x</i></span>의</span> 계수의 반 | <span class=nb><span class=m>1</span></span> // 상수항 | *<span class=nb><span class=m>(4 − <i>k</i>)</span></span>*"
+      },
+      {
+       "at": 9.0,
+       "html": "접하면 0",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>1 − (4 − <i>k</i>) = 0</span></span> ;; *<span class=nb><span class=m><i>k</i> − 3 = 0</span></span>*"
+      },
+      {
+       "at": 12.28,
+       "html": "괄호를 빠뜨리면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>1 − 4 − <i>k</i> = 0</span></span> // > <span class=nb><span class=m><i>k</i> = −3</span>이</span> 나온다"
+      },
+      {
+       "at": 15.18,
+       "html": "정답 <span class=nb><span class=m>3</span></span>",
+       "kind": "ans",
+       "show": "q: 1 -1.5 1.75 -3.6 0.8 // 직선 1 3 // !점 -1 2 접하는 점"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax\"><p class=t>3. 정답 <span class=nb><span class=m><i>k</i> &lt; 1</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m><i>k</i> &gt; 1</span></span>. 만나지 않는 조건을 <span class=nb><span class=m><i>D</i> &gt; 0</span>으로</span> 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 실근이 없어야 만나지 않습니다. <span class=nb><span class=m><i>D</i> &lt; 0</span>입니</span>다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>x</i><sup>2</sup> − 2<i>x</i> + 2 − <i>k</i> = 0</span>입니</span>다.</p><p>2) <span class=nb><span class=m><span class=fr><span><i>D</i></span><span>4</span></span> = 1 − (2 − <i>k</i>) = <i>k</i> − 1 &lt; 0</span>이므</span>로 <span class=nb><span class=m><i>k</i> &lt; 1</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 「만나는 점의 수 = 실근의 수」라고 적고 부호를 정합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "만나는 점의 수 = 실근의 수",
+       "kind": "",
+       "show": "hr: 두 점 | <span class=nb><span class=m><i>D</i> &gt; 0</span></span> // 한 점 | <span class=nb><span class=m><i>D</i> = 0</span></span> // 만나지 않는다 | *<span class=nb><span class=m><i>D</i> &lt; 0</span></span>*"
+      },
+      {
+       "at": 4.96,
+       "html": "한쪽으로 모은다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>x</i><sup>2</sup> − 2<i>x</i> + 2 − <i>k</i> = 0</span></span>"
+      },
+      {
+       "at": 7.81,
+       "html": "만나지 않으면 음수",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m>1 − (2 − <i>k</i>) &lt; 0</span></span> ;; *<span class=nb><span class=m><i>k</i> − 1 &lt; 0</span></span>*"
+      },
+      {
+       "at": 11.88,
+       "html": "그래프로 보면",
+       "kind": "",
+       "show": "q: 1 2 -2 -0.6 4 // 직선 -2 -1 // 점 2 -2 꼭짓점"
+      },
+      {
+       "at": 15.22,
+       "html": "정답 <span class=nb><span class=m><i>k</i> &lt; 1</span></span>",
+       "kind": "ans",
+       "show": "he: *<span class=nb><span class=m><i>k</i> &lt; 1</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=\"ax\"><p class=t>4. 정답 <span class=nb><span class=m><i>y</i> = 2<i>x</i> + 1</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m><i>y</i> = 2<i>x</i> + 9</span></span>. <span class=nb><span class=m>−4<i>x</i></span>의</span> 반인 <span class=nb><span class=m>−2</span>를</span> 쓰면서 <span class=nb><span class=m>4 + (5 − <i>n</i>) = 0</span>으로</span> 부호를 틀리기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=nb><span class=m><span class=fr><span><i>D</i></span><span>4</span></span> = (−2)<sup>2</sup> − (5 − <i>n</i>)</span>입니</span>다. 상수항은 뺍니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 직선을 <span class=nb><span class=m><i>y</i> = 2<i>x</i> + <i>n</i></span>으로</span> 놓습니다.</p><p>2) <span class=nb><span class=m><i>x</i><sup>2</sup> − 4<i>x</i> + 5 − <i>n</i> = 0</span>에서</span> <span class=nb><span class=m><span class=fr><span><i>D</i></span><span>4</span></span> = 4 − (5 − <i>n</i>) = <i>n</i> − 1 = 0</span>입니</span>다.</p><p>3) <span class=nb><span class=m><i>n</i> = 1</span>이므</span>로 <span class=nb><span class=m><i>y</i> = 2<i>x</i> + 1</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 기울기를 알면 모르는 것은 <span class=nb><span class=m><i>n</i></span></span> 하나입니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "모르는 것은 하나",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>y</i> = 2<i>x</i> + <i>n</i></span></span>"
+      },
+      {
+       "at": 4.19,
+       "html": "한쪽으로 모은다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>x</i><sup>2</sup> − 2<i>x</i> + 5 = 2<i>x</i> + <i>n</i></span></span> ;; *<span class=nb><span class=m><i>x</i><sup>2</sup> − 4<i>x</i> + 5 − <i>n</i> = 0</span></span>*"
+      },
+      {
+       "at": 7.35,
+       "html": "상수항은 뺀다",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m>(−2)<sup>2</sup> − (5 − <i>n</i>) = 0</span></span> ;; *<span class=nb><span class=m><i>n</i> − 1 = 0</span></span>*"
+      },
+      {
+       "at": 11.78,
+       "html": "더하면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>4 + (5 − <i>n</i>) = 0</span></span> // > <span class=nb><span class=m><i>n</i> = 9</span>가</span> 나온다"
+      },
+      {
+       "at": 14.56,
+       "html": "정답 <span class=nb><span class=m><i>y</i> = 2<i>x</i> + 1</span></span>",
+       "kind": "ans",
+       "show": "q: 1 1 4 -1 4 // 직선 2 1 // !점 2 5 접하는 점"
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=\"ax\"><p class=t>5. 정답 <span class=nb><span class=m>5</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>11</span></span>. 두 근의 합 <span class=nb><span class=m>3</span>을</span> <span class=nb><span class=m><i>a</i> − 1</span>과</span> 같다고 놓아 <span class=nb><span class=m><i>a</i> = 4</span>로</span> 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 두 근의 합은 <span class=nb><span class=m>−(<i>a</i> − 1)</span>입니</span>다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>x</i><sup>2</sup> + (<i>a</i> − 1)<i>x</i> + 3 − <i>b</i> = 0</span>의</span> 두 근이 <span class=nb><span class=m>−1, 4</span>입니</span>다.</p><p>2) <span class=nb><span class=m>−(<i>a</i> − 1) = 3</span>에서</span> <span class=nb><span class=m><i>a</i> = −2</span></span>, <span class=nb><span class=m>3 − <i>b</i> = −4</span>에서</span> <span class=nb><span class=m><i>b</i> = 7</span>입니</span>다.</p><p>3) <span class=nb><span class=m><i>a</i> + <i>b</i> = 5</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 한쪽으로 모은 식에 근과 계수의 관계를 씁니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "교점의 x가 근이다",
+       "kind": "",
+       "show": "q: 1 1 2 -2 5 // 직선 1 7 // !점 -1 6 −1 // !점 4 11 4"
+      },
+      {
+       "at": 5.17,
+       "html": "한쪽으로 모은다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>x</i><sup>2</sup> + (<i>a</i> − 1)<i>x</i> + 3 − <i>b</i> = 0</span></span>"
+      },
+      {
+       "at": 8.78,
+       "html": "합의 부호를 본다",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m>−(<i>a</i> − 1) = −1 + 4</span></span> ;; *<span class=nb><span class=m><i>a</i> = −2</span></span>*"
+      },
+      {
+       "at": 13.42,
+       "html": "곱으로 b를 구한다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>3 − <i>b</i> = −1 × 4</span></span> ;; *<span class=nb><span class=m><i>b</i> = 7</span></span>*"
+      },
+      {
+       "at": 16.85,
+       "html": "정답 <span class=nb><span class=m>5</span></span>",
+       "kind": "ans",
+       "show": "he: <span class=nb><span class=m>−2 + 7</span></span> ;; *<span class=nb><span class=m>5</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "6",
+     "label": "6번",
+     "html": "<div class=\"ax\"><p class=t>6. 정답 <span class=nb><span class=m>−4</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>2</span></span>. <span class=nb><span class=m>(<i>m</i> + 2)<sup>2</sup> = 16</span>에서</span> <span class=nb><span class=m><i>m</i> + 2 = 4</span>만</span> 생각하기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=nb><span class=m><i>m</i> + 2 = −4</span>인</span> 직선도 접합니다. 접선은 둘입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 직선을 <span class=nb><span class=m><i>y</i> = <i>mx</i> − 3</span>으로</span> 놓으면 <span class=nb><span class=m><i>x</i><sup>2</sup> − (<i>m</i> + 2)<i>x</i> + 4 = 0</span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>D</i> = (<i>m</i> + 2)<sup>2</sup> − 16 = 0</span>이므</span>로 <span class=nb><span class=m><i>m</i> = 2</span></span> 또는 <span class=nb><span class=m><i>m</i> = −6</span>입니</span>다.</p><p>3) 합은 <span class=nb><span class=m>−4</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 그래프 밖의 점에서 그은 접선은 몇 개인지 그림으로 먼저 봅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "점을 지나는 직선",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>y</i> = <i>mx</i> − 3</span></span>"
+      },
+      {
+       "at": 6.76,
+       "html": "한쪽으로 모은다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>x</i><sup>2</sup> − 2<i>x</i> + 1 = <i>mx</i> − 3</span></span> ;; *<span class=nb><span class=m><i>x</i><sup>2</sup> − (<i>m</i> + 2)<i>x</i> + 4 = 0</span></span>*"
+      },
+      {
+       "at": 9.89,
+       "html": "접하면 0",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>(<i>m</i> + 2)<sup>2</sup> − 16 = 0</span></span> ;; *<span class=nb><span class=m><i>m</i> + 2 = ±4</span></span>*"
+      },
+      {
+       "at": 14.31,
+       "html": "접선은 두 개",
+       "kind": "key",
+       "show": "q: 1 1 0 -3 4.5 // 직선 2 -3 -0.6 4.5 // 직선 -6 -3 -3 0.3 // !점 0 -3 (0, −3)"
+      },
+      {
+       "at": 20.09,
+       "html": "기울기 둘",
+       "kind": "",
+       "show": "hr: <span class=nb><span class=m><i>m</i> + 2 = 4</span></span> | <span class=nb><span class=m><i>m</i> = 2</span></span> // <span class=nb><span class=m><i>m</i> + 2 = −4</span></span> | *<span class=nb><span class=m><i>m</i> = −6</span></span>*"
+      },
+      {
+       "at": 23.7,
+       "html": "정답 <span class=nb><span class=m>−4</span></span>",
+       "kind": "ans",
+       "show": "he: <span class=nb><span class=m>2 + (−6)</span></span> ;; *<span class=nb><span class=m>−4</span></span>*"
+      }
+     ]
+    }
+   ]
+  },
+  "so2": {
+   "day": "화요일",
+   "subject": "통합사회",
+   "title": "세계의 여러 문화권",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>①</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>②</span>. 사원이 많다는 말에서 힌두교 사원을 떠올려 <span class=cn>②</span>를 고릅니다. 기도 횟수와 대추야자를 지나치면 <span class=cn>①</span>을 버리게 됩니다.</p><p><b class=x>여기서 어긋납니다</b> 하루 다섯 번의 기도는 이슬람교의 의무입니다. 힌두교 사원의 특징이 아닙니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 둥근 지붕과 높은 탑의 사원, 하루 다섯 번의 기도는 이슬람교입니다.</p><p>2) 비가 적고 대추야자가 나는 곳은 건조 기후입니다.</p><p>3) 두 가지를 모두 갖춘 <span class=cn>①</span>입니다.</p><p><b class=o>기억할 한 줄</b> 종교의 단서와 기후의 단서를 하나씩 찾아 겹치는 곳을 고릅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "단서를 나눈다",
+       "kind": "",
+       "show": "r: 종교의 단서 | 둥근 지붕, *하루 다섯 번 기도* // 기후의 단서 | 비가 적다, *대추야자*"
+      },
+      {
+       "at": 4.82,
+       "html": "② 힌두교 사원?",
+       "kind": "",
+       "show": "x: x ② 인도 문화권 // > 하루 다섯 번의 기도는 이슬람교의 의무이다."
+      },
+      {
+       "at": 8.69,
+       "html": "대추야자가 나는 곳",
+       "kind": "",
+       "show": "f: 비가 거의 오지 않는다 // 대추야자 // 건조 기후"
+      },
+      {
+       "at": 12.66,
+       "html": "두 단서가 겹치는 곳",
+       "kind": "key",
+       "show": "f: 이슬람교 // + 건조 기후 // 서남아시아·북부 아프리카"
+      },
+      {
+       "at": 18.6,
+       "html": "정답 ①",
+       "kind": "ans",
+       "show": "x: o ① 서남아시아·북부 아프리카 문화권 // > 이슬람교 + 건조 기후"
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>⑤</span>. 원주민의 문화가 남아 있다는 말을 언어에까지 넓혀 ㄷ도 맞다고 보고 <span class=cn>⑤</span>를 고르기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 에스파냐어는 유럽에서 들어온 언어입니다. 음식은 원주민의 것이지만 언어는 그렇지 않습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 에스파냐의 지배를 받으며 언어와 종교가 들어왔으므로 ㄱ이 맞습니다.</p><p>2) 옥수수 음식과 축제의 풍습이 남아 있으므로 ㄴ이 맞습니다.</p><p>3) 대부분 에스파냐어를 쓰므로 ㄷ은 틀립니다. 답은 <span class=cn>③</span>입니다.</p><p><b class=o>기억할 한 줄</b> 언어, 종교, 음식마다 어디에서 왔는지 따로 적습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "어디에서 왔는지 나눈다",
+       "kind": "",
+       "show": "r: 언어 | 에스파냐어 · *유럽* // 종교 | 가톨릭교 · *유럽* // 음식 | 옥수수 · *원주민*"
+      },
+      {
+       "at": 4.85,
+       "html": "ㄱ 지배받은 역사",
+       "kind": "",
+       "show": "x: o ㄱ. 유럽 나라의 지배를 받은 역사가 언어에 영향을 주었다. // > 에스파냐의 지배를 받으며 언어가 들어왔다."
+      },
+      {
+       "at": 8.68,
+       "html": "ㄴ 원주민의 문화",
+       "kind": "",
+       "show": "x: o ㄴ. 원주민의 문화가 오늘날의 생활에도 남아 있다. // > 옥수수 음식과 축제의 풍습이 남아 있다."
+      },
+      {
+       "at": 13.73,
+       "html": "ㄷ 모두 그 땅에서?",
+       "kind": "key",
+       "show": "x: x ㄷ. 주민이 쓰는 언어는 모두 그 땅에서 처음 생긴 것이다. // > 대부분 에스파냐어를 쓴다."
+      },
+      {
+       "at": 19.01,
+       "html": "정답 ③",
+       "kind": "ans",
+       "show": "k: o ㄱ // o ㄴ // x ㄷ"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3·4번",
+     "html": "<div class=ax><p class=t>3. <b class=o>○</b></p><p>그래서 소고기를 먹지 않는 사람이 많습니다.</p><p class=t>4. <b class=x>✕</b></p><p>유교와 불교의 영향이 오래 이어졌습니다. 크리스트교는 유럽 문화권의 바탕이 된 종교입니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "3. 힌두교와 소",
+       "kind": "",
+       "show": "s: 3. 힌두교를 믿는 사람이 많은 곳에서는 소를 신성하게 여긴다."
+      },
+      {
+       "at": 4.4,
+       "html": "소를 신성하게 여긴다",
+       "kind": "",
+       "show": "x: o 3. 힌두교를 믿는 사람이 많은 곳에서는 소를 신성하게 여긴다. // > 그래서 소고기를 먹지 않는 사람이 많습니다."
+      },
+      {
+       "at": 9.42,
+       "html": "4. 동아시아의 종교",
+       "kind": "",
+       "show": "s: 4. 동아시아 문화권의 생활에는 크리스트교의 영향이 가장 오래, 가장 널리 나타난다."
+      },
+      {
+       "at": 14.0,
+       "html": "문화권과 종교의 짝",
+       "kind": "key",
+       "show": "v: 동아시아 | *유교, 불교* // 유럽 | 크리스트교"
+      },
+      {
+       "at": 18.25,
+       "html": "3번 ○, 4번 ✕",
+       "kind": "ans",
+       "show": "x: x 4. 동아시아 문화권의 생활에는 크리스트교의 영향이 가장 오래, 가장 널리 나타난다. // > 유교와 불교의 영향이 오래 이어졌습니다. 크리스트교는 유럽 문화권의 바탕이 된 종교입니다."
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=ax><p class=t>5. 서술형</p><p><b class=o>모범 답</b> 한자를 쓴 역사와 유교·불교의 영향을 함께 지니고 있기 때문이다.</p><p><b class=x>확인할 것</b> 한자, 유교, 불교, 벼농사, 젓가락 가운데 두 가지를 들고 「함께 나타난다」는 뜻을 써야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "함께 나타나는 것을 찾는다",
+       "kind": "",
+       "show": "r: 한국 | 한자, 유교, 불교 // 중국 | 한자, 유교, 불교 // 일본 | 한자, 유교, 불교"
+      },
+      {
+       "at": 4.17,
+       "html": "고를 수 있는 것",
+       "kind": "",
+       "show": "s: 한자 ;; 유교, 불교 ;; 벼농사, 젓가락"
+      },
+      {
+       "at": 10.11,
+       "html": "두 가지 + 함께",
+       "kind": "key",
+       "show": "v: 두 가지 | 한자, 유교 // 이어 줄 말 | *함께 나타난다*"
+      },
+      {
+       "at": 15.61,
+       "html": "문화 두 가지 + 함께 나타남",
+       "kind": "ans",
+       "show": "v: o 정답 | 한자와 유교의 영향을 함께 지녔다 // x 감점 | 서로 가깝다"
+      }
+     ]
+    }
+   ]
+  },
+  "sc2": {
+   "day": "화요일",
+   "subject": "통합과학",
+   "title": "반도체의 성질을 바꾸는 방법",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>②</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. 다른 원소가 끼어들면 결합에 빈틈이 생긴다고 여겨 <span class=cn>③</span>을 고릅니다. 5개와 4개를 견주지 않으면 전자가 남는다는 <span class=cn>②</span>를 지나칩니다.</p><p><b class=x>여기서 어긋납니다</b> 빈 자리는 원자가 전자가 3개인 붕소를 넣을 때 생깁니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 인은 둘레의 규소 4개와 전자를 하나씩 내어 결합합니다.</p><p>2) 원자가 전자 5개 가운데 4개를 쓰고 1개가 남습니다.</p><p>3) 남은 전자가 움직일 수 있어 전류가 더 잘 흐릅니다. <span class=cn>②</span>입니다.</p><p><b class=o>기억할 한 줄</b> 「넣은 원소의 원자가 전자 − 4」가 +면 전자가 남고 −면 모자랍니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "4와 견준다",
+       "kind": "",
+       "show": "r: 규소 | 원자가 전자 *4개* // 인 | 원자가 전자 *5개*"
+      },
+      {
+       "at": 3.75,
+       "html": "전자가 하나 남는다",
+       "kind": "",
+       "show": "p: 결합에 쓰는 전자 | 4 // 남는 전자 | 1"
+      },
+      {
+       "at": 8.16,
+       "html": "③ 양공이 생긴다?",
+       "kind": "",
+       "show": "x: x ③ 전자가 모자라 빈 자리인 양공이 많이 생긴다. // > 빈 자리는 원자가 전자가 3개일 때 생긴다."
+      },
+      {
+       "at": 13.79,
+       "html": "남은 전자가 하는 일",
+       "kind": "key",
+       "show": "f: 전자가 1개 남는다 // 움직일 수 있다 // 전류가 더 잘 흐른다"
+      },
+      {
+       "at": 18.31,
+       "html": "정답 ②",
+       "kind": "ans",
+       "show": "x: o ② 규소와 결합하고 남은 전자가 생긴다. // > 5개 가운데 4개를 쓰고 1개가 남는다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>②</span>. (가)는 전자가 모자라니 전류도 덜 흐른다고 여겨 ㄷ을 빼고 <span class=cn>②</span>를 고르기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 빈 자리인 양공도 옮겨 다니며 전류를 흐르게 합니다. (가)도 순수한 규소보다 잘 흐릅니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) X는 원자가 전자가 3개라 양공이 생깁니다. ㄱ은 틀립니다.</p><p>2) Y는 전자가 남으므로 (나)는 n형입니다. ㄴ이 맞습니다.</p><p>3) 둘 다 전하를 나르는 것이 늘어 전류가 더 잘 흐르므로 ㄷ이 맞습니다. 답은 <span class=cn>④</span>입니다.</p><p><b class=o>기억할 한 줄</b> 전자가 남아도, 빈 자리가 생겨도 전류는 더 잘 흐릅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "4를 뺀다",
+       "kind": "",
+       "show": "r: X | 3 − 4 · *1개 모자람* // Y | 5 − 4 · *1개 남음*"
+      },
+      {
+       "at": 5.09,
+       "html": "ㄱ (가)는 남는 전자?",
+       "kind": "",
+       "show": "x: x ㄱ. (가)에서는 남는 전자가 주로 전류를 흐르게 한다. // > 전자가 모자라 양공이 생긴다."
+      },
+      {
+       "at": 8.98,
+       "html": "ㄴ (나)는 n형",
+       "kind": "",
+       "show": "x: o ㄴ. (나)는 n형 반도체이다. // > 전자가 남는 반도체이다."
+      },
+      {
+       "at": 13.7,
+       "html": "ㄷ 둘 다 더 잘 흐른다",
+       "kind": "key",
+       "show": "v: 남는 전자 | 전류를 흐르게 한다 // 양공 | *이것도 흐르게 한다*"
+      },
+      {
+       "at": 18.7,
+       "html": "정답 ④",
+       "kind": "ans",
+       "show": "k: x ㄱ // o ㄴ // o ㄷ"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3·4번",
+     "html": "<div class=ax><p class=t>3. <b class=o>○</b></p><p>그래서 쓰임에 맞는 여러 가지 부품을 만들 수 있습니다.</p><p class=t>4. <b class=x>✕</b></p><p>순수한 규소에는 자유롭게 움직이는 전자가 적습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "3. 넣는 원소의 양",
+       "kind": "",
+       "show": "s: 3. 반도체에 넣는 원소의 양을 조절하면 전기적 성질을 바꿀 수 있다."
+      },
+      {
+       "at": 3.77,
+       "html": "양으로 성질을 조절한다",
+       "kind": "",
+       "show": "x: o 3. 반도체에 넣는 원소의 양을 조절하면 전기적 성질을 바꿀 수 있다. // > 그래서 쓰임에 맞는 여러 가지 부품을 만들 수 있습니다."
+      },
+      {
+       "at": 8.39,
+       "html": "4. 순수한 규소와 구리",
+       "kind": "",
+       "show": "s: 4. 순수한 규소는 구리보다 전류가 잘 흐른다."
+      },
+      {
+       "at": 12.71,
+       "html": "자유롭게 움직이는 전자",
+       "kind": "key",
+       "show": "v: 구리 | *아주 많다* // 순수한 규소 | *적다*"
+      },
+      {
+       "at": 17.25,
+       "html": "3번 ○, 4번 ✕",
+       "kind": "ans",
+       "show": "x: x 4. 순수한 규소는 구리보다 전류가 잘 흐른다. // > 순수한 규소에는 자유롭게 움직이는 전자가 적습니다."
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=ax><p class=t>5. 서술형</p><p><b class=o>모범 답</b> 인의 원자가 전자는 5개라서 규소와 결합하고 1개가 남고, 이 전자가 움직이며 전류를 흐르게 하기 때문이다.</p><p><b class=x>확인할 것</b> 원자가 전자 5개, 남는 전자, 움직인다는 내용이 이어져야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "원자가 전자부터",
+       "kind": "",
+       "show": "r: 인 | *5개* // 규소 | 4개"
+      },
+      {
+       "at": 4.01,
+       "html": "결합하고 남는다",
+       "kind": "",
+       "show": "f: 4개는 결합에 쓴다 // 1개가 남는다"
+      },
+      {
+       "at": 7.71,
+       "html": "남은 전자가 움직인다",
+       "kind": "key",
+       "show": "f: 남은 전자 // 자유롭게 움직인다 // 전류가 흐른다"
+      },
+      {
+       "at": 13.1,
+       "html": "5개 → 1개 남음 → 움직임",
+       "kind": "ans",
+       "show": "v: o 정답 | 5개라서 1개가 남고, 그 전자가 움직인다 // x 감점 | 인을 넣으면 잘 흐른다"
+      }
+     ]
+    }
+   ]
+  },
+  "ko3": {
+   "day": "수요일",
+   "subject": "국어",
+   "title": "독서 · 기술 지문 ② 두 방식을 견주는 글",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>①</span>. 검은 곳은 빛이 없는 곳이니 조명도 꺼졌다고 여겨 <span class=cn>①</span>을 고릅니다. 화면은 스스로 빛을 낸다고만 생각하면 바깥의 빛이 나오는 <span class=cn>③</span>을 버립니다.</p><p><b class=x>여기서 어긋납니다</b> 둘째 문단에 검은 글자는 조명을 끈 곳이 아니라 빛을 막은 곳이라고 했습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 전자 종이는 조명이 꼭 필요하지 않다고 했습니다.</p><p>2) 눈에 닿는 것은 바깥의 빛이 알갱이에 부딪쳐 되돌아온 빛입니다.</p><p>3) <span class=cn>③</span>이 맞습니다. 알갱이는 제자리에 머물고, 편광판은 두 장입니다.</p><p><b class=o>기억할 한 줄</b> 화면마다 빛이 오는 길을 화살표로 그립니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "빛이 오는 길을 그린다",
+       "kind": "",
+       "show": "r: 액정 화면 | *뒤의 조명*에서 온다 // 전자 종이 | *바깥의 빛*이 되돌아온다"
+      },
+      {
+       "at": 4.76,
+       "html": "① 검은 글자가 있는 곳",
+       "kind": "",
+       "show": "x: x ① 액정 화면에서 검은 글자가 있는 곳은 조명이 꺼진 곳이다. // > 조명을 끈 곳이 아니라 빛을 막은 곳이다."
+      },
+      {
+       "at": 9.51,
+       "html": "② 전압을 끊으면",
+       "kind": "",
+       "show": "x: x ② 전자 종이의 알갱이는 전압을 끊으면 처음 자리로 돌아간다. // > 전압을 끊어도 알갱이는 제자리에 머문다."
+      },
+      {
+       "at": 13.85,
+       "html": "③ 전자 종이의 빛",
+       "kind": "key",
+       "show": "f: 바깥의 빛 // 알갱이에 부딪친다 // 되돌아와 눈에 닿는다"
+      },
+      {
+       "at": 19.61,
+       "html": "정답 ③",
+       "kind": "ans",
+       "show": "x: o ③ 전자 종이에서는 바깥의 빛이 알갱이에 부딪쳐 되돌아와 글자가 보인다. // > 전자 종이에는 조명이 꼭 필요하지 않다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>⑤</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. 조명이 빛을 내니 밝기도 조명이 조절한다고 여겨 <span class=cn>③</span>을 고릅니다. 전자 종이의 좋은 점이 기억에 남아 <span class=cn>⑤</span>를 맞다고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> 전압은 액정의 방향을 바꾸고, 그에 따라 지나는 빛의 양이 달라집니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 마지막 문단의 첫 문장을 봅니다.</p><p>2) 어느 화면이 더 나은가보다 얼마나 자주 바뀌는가를 먼저 물으라고 했습니다.</p><p>3) 쓰임에 따라 다르다는 생각이므로 「언제나 더 낫다」는 <span class=cn>⑤</span>가 틀립니다.</p><p><b class=o>기억할 한 줄</b> 견주는 글에서 「언제나」가 나오면 마지막 문단을 다시 읽습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "견주는 글은 기준부터",
+       "kind": "",
+       "show": "r: 빛 | 조명 / 바깥의 빛 // 전기 | *늘 쓴다 / 바꿀 때 쓴다* // 움직임 | 빠르다 / 느리다"
+      },
+      {
+       "at": 5.73,
+       "html": "③ 전압이 하는 일",
+       "kind": "",
+       "show": "x: o ③ 액정 화면에서 전압은 빛이 지나는 양을 조절하는 구실을 한다. // > 액정의 방향이 바뀌면 지나는 빛의 양이 달라진다."
+      },
+      {
+       "at": 10.64,
+       "html": "⑤ 「언제나」에 표시한다",
+       "kind": "",
+       "show": "s: 어느 화면이 더 나은가보다 … *얼마나 자주 바뀌는가*를 먼저 물어야 한다."
+      },
+      {
+       "at": 16.1,
+       "html": "쓰임에 따라 다르다",
+       "kind": "key",
+       "show": "v: 자주 바뀌는 화면 | *액정 화면* // 가끔 바뀌는 화면 | *전자 종이*"
+      },
+      {
+       "at": 21.9,
+       "html": "정답 ⑤",
+       "kind": "ans",
+       "show": "x: c ⑤ 글쓴이는 전자 종이가 액정 화면보다 언제나 더 나은 기술이라고 본다. // > 쓰임을 먼저 물으라고 했다."
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax\"><p class=t>3. 정답 <span class=cn>②</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>⑤</span>. 액정 화면이 하루에 쓰는 2,400을 바꾸는 횟수로 그대로 읽어 <span class=cn>⑤</span>를 고릅니다. 100번이면 횟수가 많으니 전자 종이가 손해라고 어림하면 <span class=cn>②</span>를 버립니다.</p><p><b class=x>여기서 어긋납니다</b> 한 번에 2만큼 쓰므로 2,400 ÷ 2 = 1,200번일 때 같아집니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 액정 화면은 하루에 100 × 24 = 2,400을 씁니다.</p><p>2) 전자 종이는 100번 바꾸면 2 × 100 = 200을 씁니다. <span class=cn>②</span>가 맞습니다.</p><p>3) 1초에 한 번이면 1시간에 3,600번, 전기는 7,200이 되어 액정 화면의 100보다 훨씬 많습니다.</p><p><b class=o>기억할 한 줄</b> 「시간마다」와 「한 번마다」에 다른 표시를 하고 따로 곱합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "단위에 표시한다",
+       "kind": "",
+       "show": "r: 액정 화면 | *1시간마다* 100 // 전자 종이 | *한 번마다* 2"
+      },
+      {
+       "at": 5.28,
+       "html": "액정 화면의 하루",
+       "kind": "",
+       "show": "r: 1시간 | 100 // 24시간 | 100 × 24 = *2,400*"
+      },
+      {
+       "at": 10.08,
+       "html": "⑤ 2,400번이면 같다?",
+       "kind": "",
+       "show": "x: x ⑤ 하루 24시간 켜 둘 때 두 화면이 쓰는 전기가 같아지려면 전자 종이를 2,400번 바꾸어야 한다. // > 2,400 ÷ 2 = 1,200번일 때 같아진다."
+      },
+      {
+       "at": 15.38,
+       "html": "100번 바꾸면",
+       "kind": "key",
+       "show": "b: 액정 화면 | 2400 | 2,400 // *전자 종이 | 200 | 200"
+      },
+      {
+       "at": 20.75,
+       "html": "정답 ②",
+       "kind": "ans",
+       "show": "x: o ② 하루 24시간 켜 두고 100번 바꾸면 전자 종이가 쓰는 전기가 더 적다. // > 200은 2,400보다 적다."
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=ax><p class=t>4. 서술형</p><p><b class=o>모범 답</b> 알갱이가 전압을 끊어도 제자리에 머물러 화면이 그대로 남기 때문이다.</p><p><b class=x>확인할 것</b> ‘전압을 끊어도’와 ‘알갱이가 그대로 머문다’는 뜻이 모두 있어야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "근거가 되는 문장",
+       "kind": "",
+       "show": "s: 알갱이는 *전압을 끊어도* *제자리에 머문다*."
+      },
+      {
+       "at": 4.17,
+       "html": "화면은 그대로 남는다",
+       "kind": "",
+       "show": "f: 전압을 끊는다 // 알갱이가 머문다 // 화면이 그대로 남는다"
+      },
+      {
+       "at": 8.32,
+       "html": "바꿀 때에만 전기를 쓴다",
+       "kind": "key",
+       "show": "v: 같은 쪽을 띄워 둘 때 | 거의 쓰지 않는다 // 쪽을 바꿀 때 | *전기를 쓴다*"
+      },
+      {
+       "at": 12.62,
+       "html": "두 말이 모두 있어야 정답",
+       "kind": "ans",
+       "show": "v: o 정답 | 전압을 끊어도 + 알갱이가 머문다 // x 감점 | 전기를 아낀다"
+      }
+     ]
+    }
+   ]
+  },
+  "en3": {
+   "day": "수요일",
+   "subject": "영어",
+   "title": "어법과 독해 · 도치 ① 부정어가 앞에 올 때",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax ena\"><p class=t>1. 정답 <span class=cn>②</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>④</span>. only 바로 뒤의 my aunt called는 차례가 그대로이니 뒤도 he found여야 한다고 보아 <span class=cn>④</span>를 고릅니다. Not only는 but also와 짝만 맞으면 된다고 여겨 <span class=cn>②</span>를 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> after my aunt called는 때를 나타내는 말입니다. 차례가 바뀌는 곳은 주절인 did he find입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=cn>②</span>의 앞에 Not only가 있고 문장 맨 앞입니다.</p><p>2) 부정어가 앞에 왔으므로 의문문의 차례가 되어야 합니다.</p><p>3) he typed를 did he type로 고칩니다.</p><p><b class=o>기억할 한 줄</b> 문장의 첫말이 부정하는 부사이면 바로 뒤의 주어와 동사에 동그라미를 칩니다.</p><p class=sh>글을 문장마다</p><p class=se>Never <span class=cn>①</span><u>had I seen</u> my grandfather as nervous as he was on the day he sent his first text message.</p><p>할아버지가 첫 문자 메시지를 보내던 날만큼 긴장한 모습을 나는 본 적이 없었다.</p><p class=se>Not only <span class=cn>②</span><s>he typed</s> <b class=o>did he type</b> it with one finger, but he also read it aloud three times before sending it.</p><p>할아버지는 한 손가락으로 글자를 쳤을 뿐 아니라, 보내기 전에 세 번이나 소리 내어 읽었다.</p><p class=se>Little <span class=cn>③</span><u>did he know</u> that the phone had changed some of his words.</p><p>전화기가 낱말 몇 개를 바꾸어 놓은 것은 꿈에도 알지 못했다.</p><p class=se>Only after my aunt called, laughing, <span class=cn>④</span><u>did he find</u> the mistake.</p><p>고모가 웃으며 전화한 뒤에야 그는 잘못을 알아냈다.</p><p class=se>Rarely <span class=cn>⑤</span><u>does</u> a week go by now without a message from him.</p><p>이제 할아버지의 메시지 없이 한 주가 지나가는 일은 좀처럼 없다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "부정하는 말이 맨 앞에 오면",
+       "kind": "",
+       "show": "f: Never, Little, Rarely // 조동사 // *주어* // 동사"
+      },
+      {
+       "at": 5.27,
+       "html": "① Never",
+       "kind": "",
+       "show": "s: *Never* {had I seen} my grandfather as nervous"
+      },
+      {
+       "at": 9.54,
+       "html": "④ Only after",
+       "kind": "",
+       "show": "s: *Only after* my aunt called, … {did he find} the mistake"
+      },
+      {
+       "at": 15.87,
+       "html": "② Not only",
+       "kind": "key",
+       "show": "s: *Not only* {he typed} it with one finger"
+      },
+      {
+       "at": 22.41,
+       "html": "정답 ② he typed → did he type",
+       "kind": "ans",
+       "show": "s: Not only <he typed|did he type> it with one finger"
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax ena\"><p class=t>2. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>④</span>. 눈이 보이지 않으면 움직이기 어렵다고 여겨 <span class=cn>④</span>를 고릅니다. 어둠 속에서는 모든 것이 나빠진다고 읽으면 <span class=cn>③</span>도 맞다고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> 종업원은 어둠에 익숙한 사람들입니다. 마지막 문장에서도 안내를 받는 쪽은 손님입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) however 앞은 보이지 않아 쩔쩔매는 모습입니다.</p><p>2) 뒤에서는 평소에 놓치던 옅은 맛까지 알아차립니다. 맛을 느끼는 감각이 또렷해진 것입니다.</p><p>3) 옅은 맛까지 알아차리고 목소리도 더 가까이 들린다는 흐름에 맞춰 weaker를 stronger로 고칩니다.</p><p><b class=o>기억할 한 줄</b> however 바로 뒤의 문장에서 방향을 정하고 그다음 밑줄에 댑니다.</p><p class=sh>글을 문장마다</p><p class=se>In one restaurant, meals are served in complete darkness.</p><p>어느 식당에서는 음식이 아주 깜깜한 곳에서 나온다.</p><p class=se>At first guests feel <span class=cn>①</span><u>helpless</u>; they drop forks and touch the wrong plate.</p><p>처음에 손님들은 어찌할 줄 몰라 포크를 떨어뜨리고 엉뚱한 접시를 만진다.</p><p class=se>Only then do they discover how much they normally depend on their <span class=cn>②</span><u>eyes</u>.</p><p>그제야 평소에 얼마나 눈에 기대고 있는지 알게 된다.</p><p class=se>After a while, however, they begin to notice faint flavors that they usually miss.</p><p>그러나 얼마 뒤에는 평소에 놓치던 옅은 맛까지 알아차리기 시작한다.</p><p class=se>Many say that the taste of the food becomes <span class=cn>③</span><s>weaker</s> <b class=o>stronger</b> and that the voice across the table sounds closer.</p><p>음식 맛이 더 진해지고 탁자 건너편의 목소리가 더 가깝게 들린다고 많은 사람이 말한다.</p><p class=se>The waiters, who are blind, move <span class=cn>④</span><u>easily</u> among the tables.</p><p>눈이 보이지 않는 종업원들은 탁자 사이를 쉽게 오간다.</p><p class=se>For two hours, the guests are the ones who need to be <span class=cn>⑤</span><u>guided</u>.</p><p>두 시간 동안 안내가 필요한 사람은 손님들이다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "however의 앞과 뒤",
+       "kind": "",
+       "show": "v: 앞 | 보이지 않아 *쩔쩔맨다* // 뒤 | 감각이 *또렷해진다*"
+      },
+      {
+       "at": 3.65,
+       "html": "앞부분의 밑줄",
+       "kind": "",
+       "show": "s: guests feel {helpless}; they *drop forks* …"
+      },
+      {
+       "at": 8.06,
+       "html": "옅은 맛까지 알아차린다",
+       "kind": "",
+       "show": "s: they begin to *notice faint flavors* that they *usually miss*"
+      },
+      {
+       "at": 12.07,
+       "html": "③의 방향",
+       "kind": "key",
+       "show": "f: 옅은 맛도 알아차린다 // 목소리도 더 가깝다 // 맛도 더 진하다"
+      },
+      {
+       "at": 18.8,
+       "html": "④ 종업원은 익숙하다",
+       "kind": "",
+       "show": "s: The waiters, who are *blind*, move {easily}"
+      },
+      {
+       "at": 24.0,
+       "html": "정답 ③ weaker → stronger",
+       "kind": "ans",
+       "show": "s: the taste of the food becomes <weaker|stronger>"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax ena\"><p class=t>3. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>②</span>. 비난을 받은 (B) 뒤에 세월이 흘러 By the time he died가 온다고 여겨 <span class=cn>②</span>를 고릅니다. (C)는 그 뒤에 덧붙인 이야기로 봅니다.</p><p><b class=x>여기서 어긋납니다</b> (A)의 such men은 우산을 쓰는 다른 남자들입니다. 그들은 (C)의 끝에 처음 나옵니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) (B)는 사람들이 못마땅해한 까닭 두 가지입니다.</p><p>2) (C)의 anyway는 그런데도 계속 들고 다녔다는 뜻입니다. 따라 하는 남자들이 생깁니다.</p><p>3) (A)에서 그런 남자들이 흔해집니다. (B)-(C)-(A)인 <span class=cn>③</span>입니다.</p><p><b class=o>기억할 한 줄</b> such + 사람이 나오면 그런 사람이 처음 나온 곳을 찾습니다.</p><p class=sh>글을 문장마다</p><p class=se>As the story goes, a man named Jonas Hanway began in the 1750s to carry an umbrella through the streets of London.</p><p>전해지는 이야기로는, 조나스 한웨이라는 남자가 1750년대에 우산을 들고 런던 거리를 다니기 시작했다.</p><p class=se>Hardly did anyone approve.</p><p>좋게 보는 사람은 거의 없었다.</p><p class=se>At that time, umbrellas were thought to be for women.</p><p>그때 우산은 여자가 쓰는 것이라고 여겨졌다.</p><p class=se>Coach drivers disliked him even more, because they did not want to lose passengers on rainy days.</p><p>마차를 모는 사람들은 그를 더 싫어했는데, 비 오는 날에 승객을 잃고 싶지 않았기 때문이다.</p><p class=se>He carried it anyway, year after year.</p><p>그래도 그는 해마다 우산을 들고 다녔다.</p><p class=se>Little by little, other men began to think that a dry coat was worth a few jokes.</p><p>조금씩 다른 남자들도 마른 외투를 입을 수 있다면 놀림을 조금 받아도 괜찮다고 생각하기 시작했다.</p><p class=se>By the time he died, such men were no longer a strange sight.</p><p>그가 세상을 떠날 무렵에는 그런 남자들이 더는 낯선 모습이 아니었다.</p><p class=se>What had been a joke had become an ordinary part of a rainy day.</p><p>놀림거리였던 것이 비 오는 날의 평범한 모습이 되었다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "주어진 글",
+       "kind": "",
+       "show": "s: a man named Jonas Hanway began … to carry an *umbrella* … Hardly did anyone *approve*."
+      },
+      {
+       "at": 7.18,
+       "html": "(B) 못마땅해한 까닭",
+       "kind": "",
+       "show": "r: 사람들 | 우산은 *여자의 것* // 마부 | 비 오는 날 *손님을 잃는다*"
+      },
+      {
+       "at": 10.32,
+       "html": "(C) 그래도 들고 다녔다",
+       "kind": "",
+       "show": "s: He carried it *anyway* … *other men* began to think …"
+      },
+      {
+       "at": 14.82,
+       "html": "(A) such men",
+       "kind": "key",
+       "show": "f: 다른 남자들이 따라 한다 // *such men* // 흔한 모습이 된다"
+      },
+      {
+       "at": 20.68,
+       "html": "정답 ③",
+       "kind": "ans",
+       "show": "o: B | 싫어한 까닭 // C | 계속 들고 다닌다 // A | 흔한 모습이 된다"
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=\"ax ena\"><p class=t>4. 정답 <span class=cn>②</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. 부엌이라는 말이 나오니 국이 나오는 문장 앞이 알맞다고 보아 <span class=cn>③</span>을 고릅니다. <span class=cn>②</span>의 뒤에 있는 that very room이 어디인지 지나쳐 <span class=cn>②</span>를 버립니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=cn>③</span>에 넣으면 부엌 이야기가 이미 시작된 뒤에 「부엌에서 가장 뚜렷했다」고 소개하게 됩니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=cn>②</span>의 앞은 해가 져도 자지 않게 되었다는 변화입니다. this change가 받습니다.</p><p>2) <span class=cn>②</span>의 뒤에 있는 that very room은 부엌을 받습니다. 할머니의 저녁 준비와 국 이야기가 이어집니다.</p><p>3) 부엌을 소개하는 문장은 두 예의 앞인 <span class=cn>②</span>에 옵니다.</p><p><b class=o>기억할 한 줄</b> 소개하는 문장은 첫 번째 예보다 앞에 놓습니다.</p><p class=sh>글을 문장마다</p><p class=se>When electricity first came to our village, it changed the hours of the day.</p><p>우리 마을에 전기가 처음 들어왔을 때 그것은 하루의 시간을 바꾸었다.</p><p class=se>People no longer went to bed when the sun did.</p><p>사람들은 더는 해가 질 때 잠자리에 들지 않았다.</p><p class=se>Nowhere was this change clearer than in the kitchen.</p><p>이런 변화가 부엌에서만큼 뚜렷한 곳은 없었다.</p><p class=se>In that very room, my grandmother, who had always finished cooking before dark, now prepared dinner at eight.</p><p>바로 그곳에서, 늘 어두워지기 전에 요리를 마치던 할머니는 이제 여덟 시에 저녁을 차렸다.</p><p class=se>Soup that had once sat over the fire all afternoon was started after the evening news.</p><p>예전에는 오후 내내 불 위에 있던 국을 저녁 뉴스가 끝난 뒤에 끓이기 시작했다.</p><p class=se>Not everyone was pleased with the new light.</p><p>모두가 새 불빛을 반긴 것은 아니었다.</p><p class=se>My grandfather used to say that the evenings had grown longer but the stories shorter.</p><p>할아버지는 저녁은 길어졌지만 이야기는 짧아졌다고 말하곤 했다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "주어진 문장",
+       "kind": "",
+       "show": "s: *Nowhere* was *this change* clearer than in the *kitchen*."
+      },
+      {
+       "at": 5.92,
+       "html": "②의 앞",
+       "kind": "",
+       "show": "s: People *no longer* went to bed when the sun did."
+      },
+      {
+       "at": 9.52,
+       "html": "②의 뒤",
+       "kind": "key",
+       "show": "s: In *that very room*, my grandmother … prepared *dinner* at eight."
+      },
+      {
+       "at": 15.31,
+       "html": "③에 넣으면",
+       "kind": "",
+       "show": "x: x ③에 부엌을 소개하는 문장 // > 부엌 이야기는 이미 ② 뒤에서 시작되었다."
+      },
+      {
+       "at": 19.86,
+       "html": "정답 ②",
+       "kind": "ans",
+       "show": "f: 밤이 길어졌다 // *부엌에서 가장 뚜렷했다* // 바로 그 방에서 저녁을 // 국 이야기"
+      }
+     ]
+    }
+   ]
+  },
+  "ma3": {
+   "day": "수요일",
+   "subject": "수학",
+   "title": "이차함수의 최대와 최소",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=nb><span class=m>2</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>11</span></span>. <span class=nb><span class=m><i>x</i><sup>2</sup> − 6<i>x</i></span>를</span> 바로 <span class=nb><span class=m>(<i>x</i> − 3)<sup>2</sup></span>으로</span> 바꾸고 상수 <span class=nb><span class=m>11</span>을</span> 그대로 두기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=nb><span class=m>(<i>x</i> − 3)<sup>2</sup></span>에는</span> <span class=nb><span class=m>9</span>가</span> 더 들어 있습니다. 밖에서 <span class=nb><span class=m>9</span>를</span> 빼야 식의 값이 그대로입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>y</i> = (<i>x</i><sup>2</sup> − 6<i>x</i> + 9) − 9 + 11 = (<i>x</i> − 3)<sup>2</sup> + 2</span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>x</i> = 3</span>일</span> 때 최솟값 <span class=nb><span class=m>2</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 더한 수는 바로 옆에서 뺍니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "반의 제곱을 더한다",
+       "kind": "",
+       "show": "hr: <span class=nb><span class=m><i>x</i></span>의</span> 계수 | <span class=nb><span class=m>−6</span></span> // 반 | <span class=nb><span class=m>−3</span></span> // 제곱 | *<span class=nb><span class=m>9</span></span>*"
+      },
+      {
+       "at": 4.74,
+       "html": "더한 만큼 뺀다",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m>(<i>x</i><sup>2</sup> − 6<i>x</i> + 9) − 9 + 11</span></span> ;; *<span class=nb><span class=m>(<i>x</i> − 3)<sup>2</sup> + 2</span></span>*"
+      },
+      {
+       "at": 8.53,
+       "html": "빼지 않으면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>(<i>x</i> − 3)<sup>2</sup> + 11</span></span> // > <span class=nb><span class=m>9</span>를</span> 빼지 않았다"
+      },
+      {
+       "at": 11.98,
+       "html": "꼭짓점에서 가장 작다",
+       "kind": "",
+       "show": "q: 1 3 2 0 6 // !점 3 2 최솟값 2"
+      },
+      {
+       "at": 16.12,
+       "html": "정답 <span class=nb><span class=m>2</span></span>",
+       "kind": "ans",
+       "show": "he: *<span class=nb><span class=m>2</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=nb><span class=m>5</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>1</span></span>. 괄호 안에서 더한 <span class=nb><span class=m>4</span>를</span> 그대로 밖에서 더해 <span class=nb><span class=m>−3 + 4</span>로</span> 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 괄호 앞에 <span class=nb><span class=m>−2</span>가</span> 있습니다. 괄호 안의 <span class=nb><span class=m>4</span>는</span> <span class=nb><span class=m>−8</span>만큼</span> 바뀐 것이므로 밖에서 <span class=nb><span class=m>8</span>을</span> 더합니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>y</i> = −2(<i>x</i><sup>2</sup> − 4<i>x</i> + 4) + 8 − 3</span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>y</i> = −2(<i>x</i> − 2)<sup>2</sup> + 5</span>이므</span>로 최댓값은 <span class=nb><span class=m>5</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 괄호 밖으로 나올 때 앞의 수를 곱합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "앞의 수로 묶는다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>−2(<i>x</i><sup>2</sup> − 4<i>x</i>) − 3</span></span>"
+      },
+      {
+       "at": 4.39,
+       "html": "괄호 밖으로 나올 때",
+       "kind": "key",
+       "show": "hv: 괄호 안 | <span class=nb><span class=m>+4</span></span> // 괄호 밖 | *<span class=nb><span class=m>−2 × 4 = −8</span></span>*"
+      },
+      {
+       "at": 9.93,
+       "html": "그래서 8을 더한다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>−2(<i>x</i> − 2)<sup>2</sup> + 8 − 3</span></span> ;; *<span class=nb><span class=m>−2(<i>x</i> − 2)<sup>2</sup> + 5</span></span>*"
+      },
+      {
+       "at": 13.42,
+       "html": "4를 그대로 더하면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>−3 + 4 = 1</span></span> // > 앞의 <span class=nb><span class=m>−2</span>를</span> 곱하지 않았다"
+      },
+      {
+       "at": 16.21,
+       "html": "정답 <span class=nb><span class=m>5</span></span>",
+       "kind": "ans",
+       "show": "q: -2 2 5 0 4 // !점 2 5 최댓값 5"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax\"><p class=t>3. 정답 최댓값 <span class=nb><span class=m>8</span></span>, 최솟값 <span class=nb><span class=m>4</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 최댓값 <span class=nb><span class=m>8</span></span>, 최솟값 <span class=nb><span class=m>5</span></span>. 양 끝의 값 <span class=nb><span class=m>5</span>와</span> <span class=nb><span class=m>8</span>만</span> 견주기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 꼭짓점 <span class=nb><span class=m><i>x</i> = 1</span>이</span> 범위 안에 있습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>y</i> = (<i>x</i> − 1)<sup>2</sup> + 4</span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>x</i> = 0</span>이면</span> <span class=nb><span class=m>5</span></span>, <span class=nb><span class=m><i>x</i> = 1</span>이면</span> <span class=nb><span class=m>4</span></span>, <span class=nb><span class=m><i>x</i> = 3</span>이면</span> <span class=nb><span class=m>8</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 범위 안에 꼭짓점이 있으면 세 값을 견줍니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "꼭짓점부터",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>y</i> = (<i>x</i> − 1)<sup>2</sup> + 4</span></span> ;; *꼭짓점 <span class=nb><span class=m>(1, 4)</span></span>*"
+      },
+      {
+       "at": 4.17,
+       "html": "범위 안에 있는가",
+       "kind": "",
+       "show": "hv: 범위 | <span class=nb><span class=m>0 ≤ <i>x</i> ≤ 3</span></span> // 꼭짓점 | *<span class=nb><span class=m><i>x</i> = 1</span></span> · 안에 있다*"
+      },
+      {
+       "at": 7.85,
+       "html": "세 값을 견준다",
+       "kind": "key",
+       "show": "q: 1 1 4 -1 3.6 // 범위 0 3 // 점 0 5 5 // !점 1 4 4 // !점 3 8 8"
+      },
+      {
+       "at": 13.46,
+       "html": "양 끝만 보면",
+       "kind": "",
+       "show": "hx: x 최솟값 <span class=nb><span class=m>5</span></span> // > 꼭짓점의 값 <span class=nb><span class=m>4</span>를</span> 놓쳤다"
+      },
+      {
+       "at": 16.7,
+       "html": "최댓값 <span class=nb><span class=m>8</span></span>, 최솟값 <span class=nb><span class=m>4</span></span>",
+       "kind": "ans",
+       "show": "hr: 최댓값 | *<span class=nb><span class=m>8</span></span>* // 최솟값 | *<span class=nb><span class=m>4</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=\"ax\"><p class=t>4. 정답 최댓값 <span class=nb><span class=m>4</span></span>, 최솟값 <span class=nb><span class=m>−4</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 최댓값 <span class=nb><span class=m>5</span></span>, 최솟값 <span class=nb><span class=m>−4</span></span>. 꼭짓점의 값 <span class=nb><span class=m>5</span>를</span> 늘 최댓값으로 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 꼭짓점은 <span class=nb><span class=m><i>x</i> = 2</span>에</span> 있어 범위 밖입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>y</i> = −(<i>x</i> − 2)<sup>2</sup> + 5</span>입니</span>다.</p><p>2) 범위 안에서는 <span class=nb><span class=m><i>x</i></span>가</span> 커질수록 <span class=nb><span class=m><i>y</i></span>도</span> 커집니다.</p><p>3) <span class=nb><span class=m><i>x</i> = 1</span>이면</span> <span class=nb><span class=m>4</span></span>, <span class=nb><span class=m><i>x</i> = −1</span>이면</span> <span class=nb><span class=m>−4</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 꼭짓점의 <span class=nb><span class=m><i>x</i></span>좌표</span>를 수직선 위의 범위와 견줍니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "꼭짓점부터",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>y</i> = −(<i>x</i> − 2)<sup>2</sup> + 5</span></span> ;; *꼭짓점 <span class=nb><span class=m>(2, 5)</span></span>*"
+      },
+      {
+       "at": 3.12,
+       "html": "범위 안에 있는가",
+       "kind": "",
+       "show": "hv: 범위 | <span class=nb><span class=m>−1 ≤ <i>x</i> ≤ 1</span></span> // 꼭짓점 | *<span class=nb><span class=m><i>x</i> = 2</span></span> · 밖에 있다*"
+      },
+      {
+       "at": 7.48,
+       "html": "꼭짓점의 값을 적으면",
+       "kind": "",
+       "show": "hx: x 최댓값 <span class=nb><span class=m>5</span></span> // > 그때의 <span class=nb><span class=m><i>x</i></span>가</span> 범위 밖이다"
+      },
+      {
+       "at": 10.59,
+       "html": "양 끝만 견준다",
+       "kind": "key",
+       "show": "q: -1 2 5 -1.6 4 // 범위 -1 1 // !점 1 4 4 // !점 -1 -4 −4"
+      },
+      {
+       "at": 15.02,
+       "html": "최댓값 <span class=nb><span class=m>4</span></span>, 최솟값 <span class=nb><span class=m>−4</span></span>",
+       "kind": "ans",
+       "show": "hr: <span class=nb><span class=m><i>x</i> = 1</span></span> | 최댓값 *<span class=nb><span class=m>4</span></span>* // <span class=nb><span class=m><i>x</i> = −1</span></span> | 최솟값 *<span class=nb><span class=m>−4</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=\"ax\"><p class=t>5. 정답 <span class=nb><span class=m>3</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>6</span></span>. 왼쪽 끝 <span class=nb><span class=m><i>x</i> = 1</span>에서</span> 최대라고 여겨 <span class=nb><span class=m><i>k</i> = 10</span>으로</span> 놓기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 꼭짓점 <span class=nb><span class=m><i>x</i> = 2</span>에서</span> 더 먼 끝은 <span class=nb><span class=m><i>x</i> = 4</span>입니</span>다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>y</i> = (<i>x</i> − 2)<sup>2</sup> + <i>k</i> − 4</span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>x</i> = 4</span>일</span> 때 최댓값 <span class=nb><span class=m><i>k</i> = 7</span>입니</span>다.</p><p>3) 최솟값은 <span class=nb><span class=m><i>x</i> = 2</span>일</span> 때 <span class=nb><span class=m>7 − 4 = 3</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 위로 열린 그래프는 꼭짓점에서 먼 끝이 더 큽니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "꼭짓점부터",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>y</i> = (<i>x</i> − 2)<sup>2</sup> + <i>k</i> − 4</span></span>"
+      },
+      {
+       "at": 4.33,
+       "html": "더 먼 끝이 크다",
+       "kind": "key",
+       "show": "hv: <span class=nb><span class=m><i>x</i> = 1</span></span> | 꼭짓점에서 <span class=nb><span class=m>1</span>만큼</span> // <span class=nb><span class=m><i>x</i> = 4</span></span> | 꼭짓점에서 *<span class=nb><span class=m>2</span>만큼</span>*"
+      },
+      {
+       "at": 9.66,
+       "html": "최댓값으로 k를 구한다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>x</i> = 4</span></span> ;; <span class=nb><span class=m>16 − 16 + <i>k</i> = 7</span></span> ;; *<span class=nb><span class=m><i>k</i> = 7</span></span>*"
+      },
+      {
+       "at": 13.35,
+       "html": "왼쪽 끝으로 놓으면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m><i>k</i> = 10</span></span> // > <span class=nb><span class=m><i>x</i> = 4</span>에서</span> 값이 더 커진다"
+      },
+      {
+       "at": 16.68,
+       "html": "정답 <span class=nb><span class=m>3</span></span>",
+       "kind": "ans",
+       "show": "q: 1 2 3 0.4 4.4 // 범위 1 4 // !점 2 3 최솟값 3 // 점 4 7 7"
+      }
+     ]
+    },
+    {
+     "no": "6",
+     "label": "6번",
+     "html": "<div class=\"ax\"><p class=t>6. 정답 <span class=nb><span class=m><i>a</i> = 2, <i>b</i> = 9</span></span> 또는 <span class=nb><span class=m><i>a</i> = −2, <i>b</i> = 1</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m><i>a</i> = 2, <i>b</i> = 9</span></span>. <span class=nb><span class=m><i>a</i></span>를</span> 양수로만 생각해 한 쌍만 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=nb><span class=m><i>a</i> &lt; 0</span>이면</span> 아래로 열린 그래프라 꼭짓점에서 최댓값을 갖습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>y</i> = <i>a</i>(<i>x</i> − 2)<sup>2</sup> + <i>b</i> − 4<i>a</i></span>이고</span> 꼭짓점은 범위 안에 있습니다. 더 먼 끝 <span class=nb><span class=m><i>x</i> = 0</span>의</span> 값은 <span class=nb><span class=m><i>b</i></span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>a</i> &gt; 0</span>이면</span> <span class=nb><span class=m><i>b</i> = 9, <i>b</i> − 4<i>a</i> = 1</span>이므</span>로 <span class=nb><span class=m><i>a</i> = 2</span>입니</span>다.</p><p>3) <span class=nb><span class=m><i>a</i> &lt; 0</span>이면</span> <span class=nb><span class=m><i>b</i> − 4<i>a</i> = 9, <i>b</i> = 1</span>이므</span>로 <span class=nb><span class=m><i>a</i> = −2</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> <span class=nb><span class=m><i>x</i><sup>2</sup></span>의</span> 계수가 글자이면 양수와 음수로 나눕니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "a의 부호를 모른다",
+       "kind": "",
+       "show": "hv: <span class=nb><span class=m><i>a</i> &gt; 0</span></span> | 위로 열린다 // <span class=nb><span class=m><i>a</i> &lt; 0</span></span> | *아래로 열린다*"
+      },
+      {
+       "at": 5.46,
+       "html": "두 값을 적는다",
+       "kind": "",
+       "show": "hr: 꼭짓점 <span class=nb><span class=m><i>x</i> = 2</span></span> | <span class=nb><span class=m><i>b</i> − 4<i>a</i></span></span> // 먼 끝 <span class=nb><span class=m><i>x</i> = 0</span></span> | *<span class=nb><span class=m><i>b</i></span></span>*"
+      },
+      {
+       "at": 9.51,
+       "html": "a > 0이면",
+       "kind": "",
+       "show": "q: 2 2 1 -0.4 3.6 // 범위 0 3 // !점 0 9 9 // !점 2 1 1"
+      },
+      {
+       "at": 16.44,
+       "html": "a < 0이면 거꾸로",
+       "kind": "key",
+       "show": "q: -2 2 9 -0.4 3.6 // 범위 0 3 // !점 0 1 1 // !점 2 9 9"
+      },
+      {
+       "at": 23.99,
+       "html": "두 쌍을 모두 적는다",
+       "kind": "ans",
+       "show": "hr: <span class=nb><span class=m><i>a</i> &gt; 0</span></span> | *<span class=nb><span class=m><i>a</i> = 2, <i>b</i> = 9</span></span>* // <span class=nb><span class=m><i>a</i> &lt; 0</span></span> | *<span class=nb><span class=m><i>a</i> = −2, <i>b</i> = 1</span></span>*"
+      }
+     ]
+    }
+   ]
+  },
+  "so3": {
+   "day": "수요일",
+   "subject": "통합사회",
+   "title": "문화가 달라지는 까닭",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>⑤</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>①</span>. 처음 나타났다는 점이 같아 발견과 발명을 섞어 <span class=cn>①</span>을 고릅니다. 새 글자를 만든 것은 발명일 뿐이라고 여겨 <span class=cn>⑤</span>를 버립니다.</p><p><b class=x>여기서 어긋납니다</b> 수레는 없던 것을 만든 것이므로 발명입니다. 발견은 이미 있던 것을 찾아낸 것입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=cn>①</span>은 발명, <span class=cn>②</span>는 발견, <span class=cn>③</span>은 간접 전파, <span class=cn>④</span>는 직접 전파입니다.</p><p>2) <span class=cn>⑤</span>는 밖에서 얻은 생각이 새것을 만들게 했습니다.</p><p>3) 전파와 발명이 이어진 것이므로 자극 전파가 맞습니다.</p><p><b class=o>기억할 한 줄</b> 「밖에서 얻은 생각 + 새로 만듦」이면 자극 전파입니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "이름의 뜻부터",
+       "kind": "",
+       "show": "r: 발견 | 있던 것을 *찾아냄* // 발명 | 없던 것을 *만듦*"
+      },
+      {
+       "at": 5.43,
+       "html": "① 수레를 만들었다",
+       "kind": "",
+       "show": "x: x ① 발견 – 어느 마을에서 바퀴 달린 수레를 처음 만들었다. // > 없던 것을 만들었으므로 발명이다."
+      },
+      {
+       "at": 10.12,
+       "html": "③, ④ 사람인가 매체인가",
+       "kind": "",
+       "show": "r: 인터넷 영상 | *간접 전파* // 이민 온 이웃 | *직접 전파*"
+      },
+      {
+       "at": 16.43,
+       "html": "⑤ 생각을 얻어 새로 만듦",
+       "kind": "key",
+       "show": "f: 다른 나라의 글자 // 생각을 얻는다 // 새 글자를 만든다"
+      },
+      {
+       "at": 21.35,
+       "html": "정답 ⑤",
+       "kind": "ans",
+       "show": "x: o ⑤ 자극 전파 – 다른 나라의 글자에서 생각을 얻어 자기 말에 맞는 새 글자를 만들었다. // > 전파가 발명으로 이어졌다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>②</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>④</span>. (나)와 (다)가 모두 외국의 음식 이야기라 전한 방식도 같다고 보고 ㄷ까지 넣어 <span class=cn>④</span>를 고르기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> (다)는 드라마라는 매체를 거쳤습니다. 상인을 만난 것은 (나)입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) (가)는 섬 안에 있던 풀의 맛을 알아낸 발견입니다. ㄱ은 틀립니다.</p><p>2) (나)는 상인에게 직접 배웠으므로 직접 전파입니다. ㄴ이 맞습니다.</p><p>3) (다)는 간접 전파이므로 ㄷ은 틀립니다. 답은 <span class=cn>②</span>입니다.</p><p><b class=o>기억할 한 줄</b> 사례마다 「누구를 통해, 무엇을 통해」를 적습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "사례마다 길을 적는다",
+       "kind": "",
+       "show": "r: (가) | 섬사람들이 *스스로* 찾음 // (나) | *상인*에게 배움 // (다) | *드라마*를 보고 따라 함"
+      },
+      {
+       "at": 3.88,
+       "html": "ㄱ (가)는 밖에서 왔나",
+       "kind": "",
+       "show": "x: x ㄱ. (가)는 밖에서 들어온 문화로 생긴 변화이다. // > 섬 안에 있던 풀의 맛을 알아낸 발견이다."
+      },
+      {
+       "at": 8.57,
+       "html": "ㄴ (나)는 직접 만났다",
+       "kind": "",
+       "show": "x: o ㄴ. (나)는 사람이 직접 만나 문화를 전한 것이다. // > 상인에게 직접 배운 직접 전파이다."
+      },
+      {
+       "at": 13.16,
+       "html": "ㄷ (다)는 매체를 거쳤다",
+       "kind": "key",
+       "show": "x: x ㄷ. (다)는 상인을 만나 배운 것이므로 (나)와 같은 방식이다. // > 드라마를 거친 간접 전파이다."
+      },
+      {
+       "at": 18.64,
+       "html": "정답 ②",
+       "kind": "ans",
+       "show": "k: x ㄱ // o ㄴ // x ㄷ"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3·4번",
+     "html": "<div class=ax><p class=t>3. <b class=o>○</b></p><p>직접 만나지 않아도 영상과 글로 문화가 전해집니다.</p><p class=t>4. <b class=x>✕</b></p><p>그것은 발명입니다. 발견은 이미 있던 것을 찾아내는 일입니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "3. 인터넷과 전파",
+       "kind": "",
+       "show": "s: 3. 인터넷이 널리 쓰이면서 간접 전파가 더 빠르고 넓게 일어난다."
+      },
+      {
+       "at": 4.83,
+       "html": "만나지 않아도 전해진다",
+       "kind": "",
+       "show": "x: o 3. 인터넷이 널리 쓰이면서 간접 전파가 더 빠르고 넓게 일어난다. // > 직접 만나지 않아도 영상과 글로 문화가 전해집니다."
+      },
+      {
+       "at": 9.89,
+       "html": "4. 발견의 뜻",
+       "kind": "",
+       "show": "s: 4. 발견은 세상에 없던 것을 새로 만들어 내는 일이다."
+      },
+      {
+       "at": 13.62,
+       "html": "찾는 것과 만드는 것",
+       "kind": "key",
+       "show": "v: 발견 | 이미 있던 것을 *찾음* // 발명 | 없던 것을 *만듦*"
+      },
+      {
+       "at": 19.08,
+       "html": "3번 ○, 4번 ✕",
+       "kind": "ans",
+       "show": "x: x 4. 발견은 세상에 없던 것을 새로 만들어 내는 일이다. // > 그것은 발명입니다. 발견은 이미 있던 것을 찾아내는 일입니다."
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=ax><p class=t>5. 서술형</p><p><b class=o>모범 답</b> 직접 전파는 사람이 직접 만나 문화를 전하는 것이고, 간접 전파는 책이나 인터넷 같은 매체를 거쳐 전하는 것이다.</p><p><b class=x>확인할 것</b> 두 낱말을 넣어 두 전파를 견주어 써야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "견주는 기준",
+       "kind": "",
+       "show": "f: 문화가 전해진다 // 무엇을 거쳤나"
+      },
+      {
+       "at": 3.75,
+       "html": "직접 전파",
+       "kind": "",
+       "show": "f: 사람과 사람 // 만나서 전한다"
+      },
+      {
+       "at": 7.01,
+       "html": "간접 전파",
+       "kind": "key",
+       "show": "f: 책, 방송, 인터넷 // 매체를 거쳐 전한다"
+      },
+      {
+       "at": 12.86,
+       "html": "사람과 매체를 모두",
+       "kind": "ans",
+       "show": "v: o 정답 | 직접은 사람이 만나, 간접은 매체를 거쳐 // x 감점 | 직접 전하는 것과 간접으로 전하는 것"
+      }
+     ]
+    }
+   ]
+  },
+  "sc3": {
+   "day": "수요일",
+   "subject": "통합과학",
+   "title": "전기적 성질을 쓰는 물건들",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>⑤</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>②</span>. 발광 다이오드와 태양 전지가 모두 빛과 전기를 다루어 방향을 섞고 <span class=cn>②</span>를 고릅니다. 트랜지스터는 켜고 끄는 일만 한다고 외우면 <span class=cn>⑤</span>를 버립니다.</p><p><b class=x>여기서 어긋납니다</b> 발광은 빛을 낸다는 뜻입니다. 전기가 들어가고 빛이 나옵니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 발광 다이오드는 전기 → 빛, 태양 전지는 빛 → 전기입니다.</p><p>2) 다이오드는 한 방향으로만 흐르게 하고, 집적 회로는 많은 부품을 작게 모은 것입니다.</p><p>3) 신호를 크게 하는 것은 트랜지스터이므로 <span class=cn>⑤</span>입니다.</p><p><b class=o>기억할 한 줄</b> 이름의 뜻을 풀어 봅니다. 발광은 「빛을 냄」입니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "화살표로 적는다",
+       "kind": "",
+       "show": "r: 발광 다이오드 | 전기 → *빛* // 태양 전지 | 빛 → *전기*"
+      },
+      {
+       "at": 3.64,
+       "html": "② 발광 다이오드",
+       "kind": "",
+       "show": "x: x ② 발광 다이오드 – 빛을 받아 전기를 만드는 발전에 쓴다. // > 발광은 빛을 낸다는 뜻이다."
+      },
+      {
+       "at": 8.86,
+       "html": "① 다이오드",
+       "kind": "",
+       "show": "x: x ① 다이오드 – 전류를 양쪽 방향으로 똑같이 흐르게 하는 데 쓴다. // > 전류를 한 방향으로만 흐르게 한다."
+      },
+      {
+       "at": 13.09,
+       "html": "트랜지스터가 하는 일",
+       "kind": "key",
+       "show": "r: 하나 | 약한 신호를 *크게* 한다 // 둘 | 전류를 *켜고 끈다*"
+      },
+      {
+       "at": 18.54,
+       "html": "정답 ⑤",
+       "kind": "ans",
+       "show": "x: o ⑤ 트랜지스터 – 약한 전기 신호를 크게 하는 데 쓴다. // > 신호를 크게 하는 것은 트랜지스터이다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>①</span>. 거꾸로 흐르지 않게 하는 일은 스위치가 한다고 여겨 ㄷ을 빼고 <span class=cn>①</span>을 고르기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 사람이 켜고 끄지 않아도 한 방향으로만 흐르게 하는 것이 다이오드입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) (가)는 빛으로 전기를 만들므로 태양 전지입니다. ㄱ이 맞습니다.</p><p>2) (나)는 전기 에너지를 빛에너지로 바꾸는 조명입니다. 전기 → 빛이므로 ㄴ은 틀립니다.</p><p>3) (다)는 한 방향으로만 흐르게 해야 하므로 ㄷ이 맞습니다. 답은 <span class=cn>③</span>입니다.</p><p><b class=o>기억할 한 줄</b> 부품마다 화살표를 그리고 왼쪽에 들어오는 것, 오른쪽에 나가는 것을 적습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "과정마다 부품을 찾는다",
+       "kind": "",
+       "show": "r: (가) | 햇빛 → *전기* // (나) | 전기 → *빛* // (다) | *거꾸로 흐르지 않게*"
+      },
+      {
+       "at": 4.04,
+       "html": "ㄱ (가)는 태양 전지",
+       "kind": "",
+       "show": "x: o ㄱ. (가)는 태양 전지이다. // > 빛으로 전기를 만든다."
+      },
+      {
+       "at": 8.3,
+       "html": "ㄴ (나)의 화살표",
+       "kind": "",
+       "show": "x: x ㄴ. (나)에서는 빛이 전기로 바뀐다. // > 전기가 빛으로 바뀐다."
+      },
+      {
+       "at": 12.95,
+       "html": "ㄷ 한 방향으로만",
+       "kind": "key",
+       "show": "f: 거꾸로 흐르지 않게 // 한 방향으로만 // 다이오드"
+      },
+      {
+       "at": 18.44,
+       "html": "정답 ③",
+       "kind": "ans",
+       "show": "k: o ㄱ // x ㄴ // o ㄷ"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3·4번",
+     "html": "<div class=ax><p class=t>3. <b class=o>○</b></p><p>많은 부품이 작은 판 하나에 모여 있습니다.</p><p class=t>4. <b class=x>✕</b></p><p>빛을 전기로 바꿉니다. 전기를 빛으로 바꾸는 것은 발광 다이오드입니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "3. 집적 회로",
+       "kind": "",
+       "show": "s: 3. 집적 회로 덕분에 전자 기기를 작게 만들 수 있게 되었다."
+      },
+      {
+       "at": 3.51,
+       "html": "작은 판에 모은다",
+       "kind": "",
+       "show": "x: o 3. 집적 회로 덕분에 전자 기기를 작게 만들 수 있게 되었다. // > 많은 부품이 작은 판 하나에 모여 있습니다."
+      },
+      {
+       "at": 8.23,
+       "html": "4. 태양 전지",
+       "kind": "",
+       "show": "s: 4. 태양 전지는 전기를 빛으로 바꾼다."
+      },
+      {
+       "at": 12.3,
+       "html": "화살표가 거꾸로",
+       "kind": "key",
+       "show": "r: 태양 전지 | 빛 → *전기* // 발광 다이오드 | 전기 → *빛*"
+      },
+      {
+       "at": 17.37,
+       "html": "3번 ○, 4번 ✕",
+       "kind": "ans",
+       "show": "x: x 4. 태양 전지는 전기를 빛으로 바꾼다. // > 빛을 전기로 바꿉니다. 전기를 빛으로 바꾸는 것은 발광 다이오드입니다."
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=ax><p class=t>5. 서술형</p><p><b class=o>모범 답</b> 발광 다이오드는 전기 에너지를 빛에너지로 바꾸고, 태양 전지는 빛에너지를 전기 에너지로 바꾼다.</p><p><b class=x>확인할 것</b> 두 소자의 방향이 서로 반대임이 드러나야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "발광 다이오드",
+       "kind": "",
+       "show": "f: 전기 에너지 // 빛에너지"
+      },
+      {
+       "at": 3.96,
+       "html": "태양 전지",
+       "kind": "",
+       "show": "f: 빛에너지 // 전기 에너지"
+      },
+      {
+       "at": 7.2,
+       "html": "방향이 반대이다",
+       "kind": "key",
+       "show": "v: 발광 다이오드 | 전기 → 빛 // 태양 전지 | *빛 → 전기*"
+      },
+      {
+       "at": 11.73,
+       "html": "두 방향을 모두 쓴다",
+       "kind": "ans",
+       "show": "v: o 정답 | 전기를 빛으로, 빛을 전기로 // x 감점 | 둘 다 빛을 쓴다"
+      }
+     ]
+    }
+   ]
+  },
+  "ko4": {
+   "day": "목요일",
+   "subject": "국어",
+   "title": "문법 · 품사",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>⑤</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>④</span>. ‘세’가 수를 나타내니 혼자만 수사라고 여겨 <span class=cn>④</span>를 고릅니다. ‘예쁜’도 뒤의 말을 꾸미므로 <span class=cn>①</span>~<span class=cn>③</span>과 같은 관형사로 봅니다.</p><p><b class=x>여기서 어긋납니다</b> ‘세’는 뒤의 ‘개’를 꾸미고 조사가 붙지 못하므로 수 관형사입니다. 수사는 ‘셋’입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) ‘예쁜’은 ‘예쁘다, 예쁘고’처럼 모양이 바뀌는 형용사입니다.</p><p>2) ‘헌, 모든, 온갖, 세’는 모양이 바뀌지 않고 체언을 꾸미는 관형사입니다.</p><p>3) 다른 하나는 <span class=cn>⑤</span>입니다.</p><p><b class=o>기억할 한 줄</b> 꾸미는 말은 ‘~다’ 꼴로 바꾸어 봅니다. 바뀌면 형용사나 동사입니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "~다를 붙여 본다",
+       "kind": "",
+       "show": "f: 꾸미는 말 // ~다 꼴로 바꾼다 // 바뀌면 형용사"
+      },
+      {
+       "at": 4.14,
+       "html": "④ 세는 수사일까",
+       "kind": "",
+       "show": "v: 세 개 | 뒤의 말을 꾸민다 · *관형사* // 셋이 | 조사가 붙는다 · 수사"
+      },
+      {
+       "at": 9.23,
+       "html": "모양이 바뀌지 않는 말",
+       "kind": "",
+       "show": "r: 헌 | 헌 옷 // 모든 | 모든 학생 // 온갖 | 온갖 꽃 // 세 | 세 개"
+      },
+      {
+       "at": 13.89,
+       "html": "예쁜은 바뀐다",
+       "kind": "key",
+       "show": "f: 예쁜 // 예쁘다, 예쁘고 // 형용사"
+      },
+      {
+       "at": 19.56,
+       "html": "정답 ⑤",
+       "kind": "ans",
+       "show": "x: o ⑤ 예쁜 신을 선물로 받았다. // > 혼자만 모양이 바뀐다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>①</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>④</span>. ‘밝다’를 형용사로 외운 대로 <span class=cn>④</span>를 고릅니다. ‘하나’는 사과를 헤아리는 말이니 관형사라고 보고 <span class=cn>①</span>을 버립니다.</p><p><b class=x>여기서 어긋납니다</b> ‘밝는다’에는 지금 일어나는 일을 나타내는 ‘-는-’이 붙었습니다. 날이 새는 움직임이므로 동사입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) ‘하나’에는 조사 ‘를’이 붙었습니다. 체언 가운데 수를 나타내는 수사입니다.</p><p>2) ‘방긋’은 ‘웃었다’를 꾸미는 부사, ‘저기’는 조사 ‘에’가 붙은 대명사입니다.</p><p>3) ‘나만큼’의 ‘만큼’은 체언 뒤에 붙은 조사입니다. <span class=cn>①</span>이 맞습니다.</p><p><b class=o>기억할 한 줄</b> 조사가 붙으면 체언부터, ‘-는다’가 되면 동사부터 떠올립니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "조사가 붙는가",
+       "kind": "",
+       "show": "f: 사과 하나 // + *를* // 체언"
+      },
+      {
+       "at": 5.79,
+       "html": "④ 밝는다",
+       "kind": "",
+       "show": "v: 밝다 | 상태 · 형용사 // 날이 밝는다 | *움직임 · 동사*"
+      },
+      {
+       "at": 11.88,
+       "html": "② 방긋, ③ 저기",
+       "kind": "",
+       "show": "r: 방긋 웃었다 | 웃었다를 꾸민다 · 부사 // 저기에 | 조사 에가 붙는다 · 대명사"
+      },
+      {
+       "at": 14.76,
+       "html": "① 수를 나타내는 체언",
+       "kind": "key",
+       "show": "f: 체언 // 수를 나타낸다 // 수사"
+      },
+      {
+       "at": 19.43,
+       "html": "정답 ①",
+       "kind": "ans",
+       "show": "x: o ① 사과 하나를 나누어 먹었다. – 수사 // > 조사 를이 붙었고 수를 나타낸다."
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax\"><p class=t>3. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>⑤</span>. ‘새’를 ‘새롭다’가 바뀐 말로 여기면 모양이 바뀌는 단어가 둘이라 <span class=cn>⑤</span>를 고릅니다. 부사는 늘 용언을 꾸민다고 외우면 <span class=cn>③</span>을 맞다고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> ‘새’는 ‘새고, 새니’로 바꿀 수 없는 관형사입니다. 바뀌는 단어는 ‘짓다’의 꼴인 ‘지었네’뿐입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) ‘아주’를 꾸밈을 받는 말과 바로 이어 읽어 봅니다.</p><p>2) ‘아주 지었네’는 말이 되지 않고 ‘아주 새 (집)’이 됩니다.</p><p>3) ‘아주’는 관형사 ‘새’를 꾸미는 부사이므로 <span class=cn>③</span>이 틀립니다.</p><p><b class=o>기억할 한 줄</b> 부사는 관형사(아주 새 집)나 다른 부사(아주 빨리), 문장 전체를 꾸미기도 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "단어로 나눈다",
+       "kind": "",
+       "show": "s: 와 / 두 / 사람이 / 아주 / 새 / 집을 / 지었네"
+      },
+      {
+       "at": 3.07,
+       "html": "⑤ 모양이 바뀌는 말",
+       "kind": "",
+       "show": "x: o ⑤ 모양이 바뀌는 단어는 ‘지었네’ 하나이다. // > 새는 새고, 새니로 바꿀 수 없다."
+      },
+      {
+       "at": 7.09,
+       "html": "③ 아주를 이어 읽는다",
+       "kind": "",
+       "show": "v: x 아주 지었네 | 말이 되지 않는다 // o 아주 새 집 | *자연스럽다*"
+      },
+      {
+       "at": 10.21,
+       "html": "부사가 관형사를 꾸민다",
+       "kind": "key",
+       "show": "f: 아주 // *새* // 집"
+      },
+      {
+       "at": 15.04,
+       "html": "정답 ③",
+       "kind": "ans",
+       "show": "x: c ③ ‘아주’는 ‘지었네’를 꾸미는 부사이다. // > 아주는 관형사 새를 꾸민다."
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=ax><p class=t>4. 서술형</p><p><b class=o>모범 답</b> ‘크다’는 상태를 나타내므로 형용사이고, ‘큰다’는 자라는 움직임을 나타내고 ‘-ㄴ다’가 붙었으므로 동사이다.</p><p><b class=x>확인할 것</b> 두 품사가 차례로 맞고, 상태와 움직임의 차이나 ‘-ㄴ다’가 붙는다는 까닭이 있어야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "같은 말, 다른 뜻",
+       "kind": "",
+       "show": "v: 형은 키가 크다 | 키가 어떠한가 // 나무가 잘 큰다 | 나무가 어찌하는가"
+      },
+      {
+       "at": 4.77,
+       "html": "상태인가 움직임인가",
+       "kind": "",
+       "show": "r: 크다 | *상태* // 큰다 | *자라는 움직임*"
+      },
+      {
+       "at": 8.83,
+       "html": "-ㄴ다가 붙는가",
+       "kind": "key",
+       "show": "v: 키가 큰다 ✕ | 형용사 // 나무가 큰다 ○ | *동사*"
+      },
+      {
+       "at": 12.99,
+       "html": "품사 둘 + 까닭",
+       "kind": "ans",
+       "show": "v: o 정답 | 형용사, 동사 + 상태와 움직임 // x 감점 | 형용사, 동사"
+      }
+     ]
+    }
+   ]
+  },
+  "en4": {
+   "day": "목요일",
+   "subject": "영어",
+   "title": "어법과 독해 · 도치 ② 장소, so와 neither",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax ena\"><p class=t>1. 정답 <span class=cn>②</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>①</span>. 동사 바로 앞의 shop이 하나이니 stands여야 한다고 보아 <span class=cn>①</span>을 고릅니다. <span class=cn>②</span>는 앞의 radios에 맞춘 것으로 여겨 맞다고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=cn>①</span>의 주어는 뒤에 있는 twenty old radios입니다. 여럿이므로 stand가 맞습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=cn>②</span>의 뒤에 있는 the clock이 주어입니다.</p><p>2) 하나이므로 do를 does로 씁니다.</p><p>3) neither do를 neither does로 고칩니다. <span class=cn>④</span>의 so does every customer와 같은 꼴입니다.</p><p><b class=o>기억할 한 줄</b> 차례가 바뀐 문장에서는 동사 뒤의 명사에 밑줄을 긋고 수를 셉니다.</p><p class=sh>글을 문장마다</p><p class=se>On the top shelf of my uncle’s shop <span class=cn>①</span><u>stand</u> twenty old radios.</p><p>삼촌 가게의 맨 위 선반에는 오래된 라디오 스무 대가 서 있다.</p><p class=se>None of them works, and neither <span class=cn>②</span><s>do</s> <b class=o>does</b> the clock beside them.</p><p>그 가운데 작동하는 것은 하나도 없고, 옆에 있는 시계도 마찬가지다.</p><p class=se>Behind the desk <span class=cn>③</span><u>is</u> a box of screws that he has saved since he was a boy.</p><p>책상 뒤에는 삼촌이 어릴 때부터 모아 온 나사 한 상자가 있다.</p><p class=se>He says that every broken thing teaches him something, and so <span class=cn>④</span><u>does</u> every customer.</p><p>삼촌은 고장 난 물건마다 무언가를 가르쳐 주고, 손님도 모두 그렇다고 말한다.</p><p class=se>Only on Sundays <span class=cn>⑤</span><u>does he turn on</u> the one radio at home that still plays.</p><p>일요일에만 삼촌은 아직 소리가 나는 집의 라디오 한 대를 켠다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "장소가 맨 앞에 오면",
+       "kind": "",
+       "show": "f: On the top shelf … // *동사* // 주어"
+      },
+      {
+       "at": 5.6,
+       "html": "① 주어는 뒤에 있다",
+       "kind": "",
+       "show": "s: … {stand} *twenty old radios*"
+      },
+      {
+       "at": 11.7,
+       "html": "③ 상자 하나",
+       "kind": "",
+       "show": "s: Behind the desk {is} *a box* of screws"
+      },
+      {
+       "at": 14.88,
+       "html": "② 주어를 찾는다",
+       "kind": "key",
+       "show": "s: neither {do} *the clock* beside them"
+      },
+      {
+       "at": 18.69,
+       "html": "정답 ② do → does",
+       "kind": "ans",
+       "show": "s: neither <do|does> the clock beside them"
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax ena\"><p class=t>2. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>⑤</span>. 시끄러운 곳에 있으면 들키기 쉽다고 여겨 <span class=cn>⑤</span>를 고릅니다. 소리가 크면 무엇이든 잘 들린다고 읽으면 <span class=cn>④</span>를 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> 시끄러운 것은 잠수함이 아니라 새우입니다. 새우 소리가 잠수함의 소리를 덮어 줍니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) so great that은 「아주 커서 ~하다」입니다.</p><p>2) 새우 소리가 아주 크면 다른 소리는 묻힙니다. 잠수함이 이 소음 덕분에 들키지 않았다고 전해집니다.</p><p>3) easy를 hard로 고칩니다.</p><p><b class=o>기억할 한 줄</b> 마지막 문장에서 그곳을 무엇에 썼는지 보고 앞의 밑줄을 다시 확인합니다.</p><p class=sh>글을 문장마다</p><p class=se>Among the loudest animals in the sea is a shrimp no longer than your finger.</p><p>바다에서 가장 시끄러운 동물 가운데 하나는 손가락보다 길지 않은 새우이다.</p><p class=se>It closes its claw so <span class=cn>①</span><u>quickly</u> that a bubble forms in the water.</p><p>그 새우는 집게발을 아주 빨리 닫아서 물속에 거품이 생긴다.</p><p class=se>When the bubble <span class=cn>②</span><u>collapses</u>, it makes a sharp, loud sound.</p><p>거품이 갑자기 꺼지면 날카롭고 큰 소리가 난다.</p><p class=se>Small fish nearby may be shocked and unable to <span class=cn>③</span><u>escape</u>.</p><p>가까이 있는 작은 물고기들은 충격을 받아 달아나지 못할 수 있다.</p><p class=se>Where thousands of these shrimp live together, the noise can be so great that it is <span class=cn>④</span><s>easy</s> <b class=o>hard</b> to hear anything else.</p><p>이런 새우 수천 마리가 함께 사는 곳에서는 소리가 아주 커서 다른 소리를 듣기 어렵다.</p><p class=se>During a war, submarines are said to have used such noisy waters to stay <span class=cn>⑤</span><u>hidden</u> while enemies were listening.</p><p>전쟁 때 잠수함들은 적이 귀를 기울이는 동안 숨어 있으려고 그런 시끄러운 바다를 이용했다고 전해진다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "손가락보다 짧은 새우",
+       "kind": "",
+       "show": "f: 집게발을 빨리 닫는다 // 거품이 생긴다 // 거품이 터지며 큰 소리"
+      },
+      {
+       "at": 6.22,
+       "html": "③ 작은 물고기",
+       "kind": "",
+       "show": "s: Small fish nearby may be *shocked* and unable to {escape}."
+      },
+      {
+       "at": 10.16,
+       "html": "새우가 수천 마리라면",
+       "kind": "",
+       "show": "s: the noise can be *so great that* it is {easy} to hear anything else"
+      },
+      {
+       "at": 15.41,
+       "html": "큰 소리는 다른 소리를 덮는다",
+       "kind": "key",
+       "show": "f: 새우 소리가 크다 // 다른 소리가 묻힌다 // 듣기 어렵다"
+      },
+      {
+       "at": 19.8,
+       "html": "⑤ 잠수함 이야기",
+       "kind": "",
+       "show": "s: to stay {hidden} while enemies were *listening*"
+      },
+      {
+       "at": 24.5,
+       "html": "정답 ④ easy → hard",
+       "kind": "ans",
+       "show": "s: it is <easy|hard> to hear anything else"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax ena\"><p class=t>3. 정답 <span class=cn>⑤</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>④</span>. 일부러 맞추어 놓았다는 (C) 뒤에 모두가 비밀을 알게 된 (A)가 바로 이어진다고 여겨 <span class=cn>④</span>를 고릅니다. 그러면 빨리 걷는 버릇이 언제 생겼는지 알 수 없습니다.</p><p><b class=x>여기서 어긋납니다</b> (A)의 그들은 시계를 보고 빨리 걷는 데 익숙합니다. 빨리 걷기 시작한 일은 (B)에 나옵니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) (C)의 it은 처음 글의 시계입니다. 계단에서 넘어지는 사고가 있었습니다.</p><p>2) (B)의 such accidents가 그 사고를 받습니다. 사람들이 조금 빨리 걷습니다.</p><p>3) (A)에서는 비밀을 안 뒤에도 그 버릇이 남습니다. (C)-(B)-(A)인 <span class=cn>⑤</span>입니다.</p><p><b class=o>기억할 한 줄</b> 버릇이 남았다는 글은 그 버릇이 생긴 글 뒤에 놓습니다.</p><p class=sh>글을 문장마다</p><p class=se>Outside a small train station hangs a clock that runs two minutes fast.</p><p>작은 기차역 밖에는 실제 시각보다 이 분 앞선 시계가 걸려 있다.</p><p class=se>No one has repaired it, and no one plans to.</p><p>아무도 그것을 고치지 않았고, 고치려는 사람도 없다.</p><p class=se>The station master set it that way on purpose.</p><p>역장이 일부러 그렇게 맞추어 놓은 것이다.</p><p class=se>Passengers used to arrive just as the doors were closing, and some of them ran and fell on the stairs.</p><p>예전에 승객들은 문이 막 닫힐 때 도착하곤 했고, 몇몇은 뛰다가 계단에서 넘어졌다.</p><p class=se>With the new time, such accidents almost stopped.</p><p>새 시각으로 바꾸자 그런 사고가 거의 사라졌다.</p><p class=se>People saw the clock from the street, walked a little faster, and had time to find their seats.</p><p>사람들은 거리에서 시계를 보고 조금 더 빨리 걸었고, 자리를 찾을 시간이 생겼다.</p><p class=se>After a few years, everyone in town knew the secret.</p><p>몇 년이 지나자 마을 사람 모두가 비밀을 알게 되었다.</p><p class=se>Yet so used are they to walking faster at the sight of the clock that they still arrive early.</p><p>그러나 시계를 보면 더 빨리 걷는 데 아주 익숙해져서 그들은 아직도 일찍 도착한다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "주어진 글",
+       "kind": "",
+       "show": "s: a clock that runs *two minutes fast* … no one plans to."
+      },
+      {
+       "at": 5.32,
+       "html": "(C) 일부러 그랬다",
+       "kind": "",
+       "show": "s: The station master set it that way *on purpose*. … some of them *ran and fell*"
+      },
+      {
+       "at": 10.05,
+       "html": "(B) such accidents",
+       "kind": "",
+       "show": "s: With the new time, *such accidents* almost stopped."
+      },
+      {
+       "at": 16.22,
+       "html": "(A) 버릇이 남았다",
+       "kind": "key",
+       "show": "f: 시계를 보고 빨리 걷는다 // 비밀을 알게 된다 // 그래도 일찍 온다"
+      },
+      {
+       "at": 21.34,
+       "html": "정답 ⑤",
+       "kind": "ans",
+       "show": "o: C | 일부러 맞춘 까닭 // B | 사고가 줄어든다 // A | 비밀을 알아도 일찍 온다"
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=\"ax ena\"><p class=t>4. 정답 <span class=cn>⑤</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. smiled가 바로 앞에 있으니 웃음의 까닭도 그 뒤에 온다고 여겨 <span class=cn>③</span>을 고릅니다. 시간이 흐른 뒤의 이야기 <span class=cn>⑤</span>는 smile과 멀어 지나칩니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=cn>③</span>의 뒤에서 소년은 웃으며 가 버립니다. 까닭을 알았다면 비웃지 않았을 것입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) Only then은 「그제야」입니다. 깨닫게 한 일이 바로 앞에 있어야 합니다.</p><p>2) 딸이 호두를 줍는 모습을 보고 나무가 누구를 위한 것인지 압니다.</p><p>3) 깨달은 다음 날 자기도 나무를 심습니다. <span class=cn>⑤</span>입니다.</p><p><b class=o>기억할 한 줄</b> then이 있는 문장은 깨닫거나 달라지게 한 일의 바로 뒤에 놓습니다.</p><p class=sh>글을 문장마다</p><p class=se>A boy found an old man planting a walnut tree.</p><p>한 소년이 호두나무를 심고 있는 노인을 보았다.</p><p class=se>“How long will it take to give nuts?” he asked.</p><p>“열매가 열리려면 얼마나 걸려요?”라고 소년이 물었다.</p><p class=se>“About ten years,” the man answered, and he smiled.</p><p>“십 년쯤.” 하고 노인은 대답하며 웃었다.</p><p class=se>The boy walked away laughing, since the man was over eighty.</p><p>노인은 여든이 넘었으므로 소년은 웃으며 가 버렸다.</p><p class=se>Years later, the boy, now a father, sat under the tree and watched his daughter fill a basket with nuts.</p><p>여러 해가 지나 이제 아버지가 된 소년은 그 나무 아래에 앉아 딸이 바구니에 호두를 채우는 것을 지켜보았다.</p><p class=se>Only then did he understand why the old man had smiled.</p><p>그제야 그는 노인이 왜 웃었는지 이해했다.</p><p class=se>The next morning he took a small tree and began to dig a hole beside his own fence.</p><p>다음 날 아침 그는 작은 나무 한 그루를 들고 자기 집 울타리 옆에 구덩이를 파기 시작했다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "주어진 문장",
+       "kind": "",
+       "show": "s: *Only then* did he understand why the old man had *smiled*."
+      },
+      {
+       "at": 5.69,
+       "html": "③에 넣으면",
+       "kind": "",
+       "show": "x: x ③에서 까닭을 알았다 // > 바로 뒤에서 웃으며 가 버린다. 아직 모른다."
+      },
+      {
+       "at": 11.21,
+       "html": "시간이 흐른다",
+       "kind": "",
+       "show": "s: *Years later*, the boy, *now a father*, … watched his daughter fill a basket"
+      },
+      {
+       "at": 16.34,
+       "html": "그제야 알았다",
+       "kind": "key",
+       "show": "f: 딸이 호두를 줍는다 // *까닭을 안다* // 자기도 나무를 심는다"
+      },
+      {
+       "at": 21.49,
+       "html": "정답 ⑤",
+       "kind": "ans",
+       "show": "v: 깨달은 날 | 호두를 줍는 딸을 본다 // 다음 날 | *나무를 심는다*"
+      }
+     ]
+    }
+   ]
+  },
+  "ma4": {
+   "day": "목요일",
+   "subject": "수학",
+   "title": "범위가 바뀌는 최대와 최소",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=nb><span class=m>21</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>20</span></span>. 꼭짓점의 값 <span class=nb><span class=m>2</span>를</span> 최솟값으로 적으면 <span class=nb><span class=m>18 + 2 = 20</span>이</span> 나옵니다.</p><p><b class=x>여기서 어긋납니다</b> 꼭짓점 <span class=nb><span class=m><i>x</i> = 1</span>은</span> 범위 밖입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>y</i> = (<i>x</i> − 1)<sup>2</sup> + 2</span>이고</span> 범위 안에서는 <span class=nb><span class=m><i>x</i></span>가</span> 커질수록 <span class=nb><span class=m><i>y</i></span>도</span> 커집니다.</p><p>2) <span class=nb><span class=m><i>x</i> = 2</span>이면</span> <span class=nb><span class=m>3</span></span>, <span class=nb><span class=m><i>x</i> = 5</span>이면</span> <span class=nb><span class=m>18</span>입니</span>다.</p><p>3) 합은 <span class=nb><span class=m>21</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 꼭짓점의 값을 쓰기 전에 범위부터 확인합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "꼭짓점부터",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>y</i> = (<i>x</i> − 1)<sup>2</sup> + 2</span></span> ;; *꼭짓점 <span class=nb><span class=m><i>x</i> = 1</span></span>*"
+      },
+      {
+       "at": 3.28,
+       "html": "범위 밖이다",
+       "kind": "",
+       "show": "hv: 범위 | <span class=nb><span class=m>2 ≤ <i>x</i> ≤ 5</span></span> // 꼭짓점 | *<span class=nb><span class=m><i>x</i> = 1</span></span> · 밖*"
+      },
+      {
+       "at": 6.73,
+       "html": "양 끝을 넣는다",
+       "kind": "key",
+       "show": "q: 1 1 2 0 5.3 // 범위 2 5 // !점 2 3 3 // !점 5 18 18"
+      },
+      {
+       "at": 12.54,
+       "html": "꼭짓점의 값을 쓰면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>18 + 2 = 20</span></span> // > <span class=nb><span class=m><i>x</i> = 1</span>은</span> 범위 밖이다"
+      },
+      {
+       "at": 16.61,
+       "html": "정답 <span class=nb><span class=m>21</span></span>",
+       "kind": "ans",
+       "show": "he: <span class=nb><span class=m>18 + 3</span></span> ;; *<span class=nb><span class=m>21</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 최댓값 <span class=nb><span class=m>4</span></span>, 최솟값 <span class=nb><span class=m>0</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 최댓값 <span class=nb><span class=m>4</span></span>, 최솟값 <span class=nb><span class=m>3</span></span>. 왼쪽 끝 <span class=nb><span class=m><i>x</i> = −2</span>의</span> 값만 구해 최솟값으로 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 꼭짓점 <span class=nb><span class=m><i>x</i> = −1</span>에서</span> 더 먼 끝은 <span class=nb><span class=m><i>x</i> = 1</span>입니</span>다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>y</i> = −(<i>x</i> + 1)<sup>2</sup> + 4</span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>x</i> = −2</span>이면</span> <span class=nb><span class=m>3</span></span>, <span class=nb><span class=m><i>x</i> = −1</span>이면</span> <span class=nb><span class=m>4</span></span>, <span class=nb><span class=m><i>x</i> = 1</span>이면</span> <span class=nb><span class=m>0</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 양 끝을 모두 넣어 봅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "꼭짓점부터",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>y</i> = −(<i>x</i> + 1)<sup>2</sup> + 4</span></span> ;; *꼭짓점 <span class=nb><span class=m><i>x</i> = −1</span></span>*"
+      },
+      {
+       "at": 3.87,
+       "html": "범위 안에 있다",
+       "kind": "",
+       "show": "hv: 범위 | <span class=nb><span class=m>−2 ≤ <i>x</i> ≤ 1</span></span> // 꼭짓점 | *<span class=nb><span class=m><i>x</i> = −1</span></span> · 안*"
+      },
+      {
+       "at": 7.1,
+       "html": "양 끝을 모두 넣는다",
+       "kind": "key",
+       "show": "q: -1 -1 4 -3 1.4 // 범위 -2 1 // 점 -2 3 3 // !점 -1 4 4 // !점 1 0 0"
+      },
+      {
+       "at": 12.56,
+       "html": "한쪽만 넣으면",
+       "kind": "",
+       "show": "hx: x 최솟값 <span class=nb><span class=m>3</span></span> // > <span class=nb><span class=m><i>x</i> = 1</span>의</span> 값을 구하지 않았다"
+      },
+      {
+       "at": 16.01,
+       "html": "최댓값 <span class=nb><span class=m>4</span></span>, 최솟값 <span class=nb><span class=m>0</span></span>",
+       "kind": "ans",
+       "show": "hr: 최댓값 | *<span class=nb><span class=m>4</span></span>* // 최솟값 | *<span class=nb><span class=m>0</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax\"><p class=t>3. 정답 <span class=nb><span class=m>4</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>3</span></span>. 꼭짓점의 값 <span class=nb><span class=m>3</span>을</span> 그대로 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=nb><span class=m><i>x</i> = 2</span>는</span> <span class=nb><span class=m><i>x</i> ≥  3</span>에</span> 들어가지 않습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>y</i> = (<i>x</i> − 2)<sup>2</sup> + 3</span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>x</i> ≥  3</span>에서</span>는 <span class=nb><span class=m><i>x</i> = 3</span>일</span> 때 가장 작고, 그 값은 <span class=nb><span class=m>4</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 답을 적기 전에 그때의 <span class=nb><span class=m><i>x</i></span>가</span> 범위에 드는지 봅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "꼭짓점부터",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>y</i> = (<i>x</i> − 2)<sup>2</sup> + 3</span></span> ;; *꼭짓점 <span class=nb><span class=m><i>x</i> = 2</span></span>*"
+      },
+      {
+       "at": 3.16,
+       "html": "x ≥ 3에 드는가",
+       "kind": "",
+       "show": "hv: 범위 | <span class=nb><span class=m><i>x</i> ≥ 3</span></span> // 꼭짓점 | *<span class=nb><span class=m><i>x</i> = 2</span></span> · 들지 않는다*"
+      },
+      {
+       "at": 6.35,
+       "html": "꼭짓점의 값을 적으면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>3</span></span> // > 그때의 <span class=nb><span class=m><i>x</i></span>가</span> 범위 밖이다"
+      },
+      {
+       "at": 9.51,
+       "html": "범위에서 가장 왼쪽",
+       "kind": "key",
+       "show": "q: 1 2 3 0.6 5 // 범위 3 5 // 점 2 3 3 // !점 3 4 4"
+      },
+      {
+       "at": 15.19,
+       "html": "정답 <span class=nb><span class=m>4</span></span>",
+       "kind": "ans",
+       "show": "he: <span class=nb><span class=m>(3 − 2)<sup>2</sup> + 3</span></span> ;; *<span class=nb><span class=m>4</span></span>*"
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=\"ax\"><p class=t>4. 정답 <span class=nb><span class=m>2</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>1</span></span>. <span class=nb><span class=m><i>t</i> = <i>x</i><sup>2</sup> − 2<i>x</i></span>로</span> 놓고 <span class=nb><span class=m>(<i>t</i> + 2)<sup>2</sup> + 1</span>에서</span> 바로 <span class=nb><span class=m>1</span>이라</span>고 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=nb><span class=m><i>t</i> = (<i>x</i> − 1)<sup>2</sup> − 1</span>이므</span>로 <span class=nb><span class=m><i>t</i> ≥  −1</span>입니</span>다. <span class=nb><span class=m><i>t</i> = −2</span>가</span> 될 수 없습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>t</i> = <i>x</i><sup>2</sup> − 2<i>x</i></span>로</span> 놓으면 <span class=nb><span class=m><i>t</i> ≥  −1</span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>y</i> = <i>t</i><sup>2</sup> + 4<i>t</i> + 5 = (<i>t</i> + 2)<sup>2</sup> + 1</span>입니</span>다.</p><p>3) <span class=nb><span class=m><i>t</i> = −1</span>일</span> 때 최솟값 <span class=nb><span class=m>1 + 1 = 2</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> <span class=nb><span class=m><i>t</i></span>로</span> 바꾼 줄 바로 아래에 <span class=nb><span class=m><i>t</i></span>의</span> 범위를 적습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "되풀이되는 식",
+       "kind": "",
+       "show": "hr: 두 번 나오는 식 | {<span class=nb><span class=m><i>x</i><sup>2</sup> − 2<i>x</i></span></span>} // 새 글자 | *<span class=nb><span class=m><i>t</i> = <i>x</i><sup>2</sup> − 2<i>x</i></span></span>*"
+      },
+      {
+       "at": 4.05,
+       "html": "t의 범위를 먼저",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m><i>t</i> = (<i>x</i> − 1)<sup>2</sup> − 1</span></span> ;; *<span class=nb><span class=m><i>t</i> ≥ −1</span></span>*"
+      },
+      {
+       "at": 10.69,
+       "html": "t로 고친 식",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>t</i><sup>2</sup> + 4<i>t</i> + 5</span></span> ;; *<span class=nb><span class=m>(<i>t</i> + 2)<sup>2</sup> + 1</span></span>*"
+      },
+      {
+       "at": 14.27,
+       "html": "범위를 잊으면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>1</span></span> // > <span class=nb><span class=m><i>t</i> = −2</span>가</span> 될 수 없다"
+      },
+      {
+       "at": 18.05,
+       "html": "정답 <span class=nb><span class=m>2</span></span>",
+       "kind": "ans",
+       "show": "q: 1 -2 1 -4 1 // 범위 -1 1 // !점 -1 2 2"
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=\"ax\"><p class=t>5. 정답 <span class=nb><span class=m>2</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>2, 4</span></span>. <span class=nb><span class=m><i>a</i><sup>2</sup> − 6<i>a</i> + 10 = 2</span>를</span> 풀어 나온 두 값을 모두 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=nb><span class=m><i>a</i> = 4</span>이면</span> 꼭짓점 <span class=nb><span class=m><i>x</i> = 3</span>이</span> 범위 안에 들어와 최솟값이 <span class=nb><span class=m>1</span>이</span> 됩니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>y</i> = (<i>x</i> − 3)<sup>2</sup> + 1</span>입니</span>다. <span class=nb><span class=m><i>a</i> ≥  3</span>이면</span> 최솟값은 <span class=nb><span class=m>1</span>입니</span>다.</p><p>2) <span class=nb><span class=m>0 &lt; <i>a</i> &lt; 3</span>이면</span> <span class=nb><span class=m><i>x</i> = <i>a</i></span>에서</span> 최소이므로 <span class=nb><span class=m><i>a</i><sup>2</sup> − 6<i>a</i> + 10 = 2</span>입니</span>다.</p><p>3) <span class=nb><span class=m>(<i>a</i> − 2)(<i>a</i> − 4) = 0</span>이고</span> <span class=nb><span class=m><i>a</i> &lt; 3</span>이므</span>로 <span class=nb><span class=m><i>a</i> = 2</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 나눈 경우의 조건에 맞는 값만 남깁니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "꼭짓점부터",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>y</i> = (<i>x</i> − 3)<sup>2</sup> + 1</span></span> ;; *꼭짓점 <span class=nb><span class=m><i>x</i> = 3</span></span>*"
+      },
+      {
+       "at": 4.57,
+       "html": "두 경우로 나눈다",
+       "kind": "",
+       "show": "hv: <span class=nb><span class=m><i>a</i> ≥ 3</span></span> | 꼭짓점이 안에 있다 // <span class=nb><span class=m>0 &lt; <i>a</i> &lt; 3</span></span> | *꼭짓점이 밖에 있다*"
+      },
+      {
+       "at": 9.46,
+       "html": "a가 3 이상이면",
+       "kind": "",
+       "show": "he: 최솟값 <span class=nb><span class=m>1</span></span> ;; *<span class=nb><span class=m>2</span>가</span> 아니다*"
+      },
+      {
+       "at": 13.57,
+       "html": "a가 3보다 작으면",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>a</i><sup>2</sup> − 6<i>a</i> + 10 = 2</span></span> ;; *<span class=nb><span class=m>(<i>a</i> − 2)(<i>a</i> − 4) = 0</span></span>*"
+      },
+      {
+       "at": 18.68,
+       "html": "조건에 맞는 값만",
+       "kind": "key",
+       "show": "hv: o <span class=nb><span class=m><i>a</i> = 2</span></span> | <span class=nb><span class=m>3</span>보다</span> 작다 // x <span class=nb><span class=m><i>a</i> = 4</span></span> | <span class=nb><span class=m>3</span>보다</span> 크다"
+      },
+      {
+       "at": 23.44,
+       "html": "정답 <span class=nb><span class=m>2</span></span>",
+       "kind": "ans",
+       "show": "q: 1 3 1 -0.4 4.6 // 범위 0 2 // !점 2 2 2"
+      }
+     ]
+    },
+    {
+     "no": "6",
+     "label": "6번",
+     "html": "<div class=\"ax\"><p class=t>6. 정답 <span class=nb><span class=m>32</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>16</span></span>. <span class=nb><span class=m><i>x</i> = 0, <i>y</i> = 4</span>일</span> 때의 값만 구하기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=nb><span class=m><i>x</i></span>의</span> 범위는 <span class=nb><span class=m>0 ≤  <i>x</i> ≤  4</span>입니</span>다. 다른 끝 <span class=nb><span class=m><i>x</i> = 4</span>도</span> 넣어야 합니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>y</i> = 4 − <i>x</i> ≥  0</span>이므</span>로 <span class=nb><span class=m>0 ≤  <i>x</i> ≤  4</span>입니</span>다.</p><p>2) <span class=nb><span class=m>2<i>x</i><sup>2</sup> + (4 − <i>x</i>)<sup>2</sup> = 3<i>x</i><sup>2</sup> − 8<i>x</i> + 16</span>입니</span>다.</p><p>3) <span class=nb><span class=m><i>x</i> = 0</span>이면</span> <span class=nb><span class=m>16</span></span>, <span class=nb><span class=m><i>x</i> = 4</span>이면</span> <span class=nb><span class=m>32</span>입니</span>다. 위로 열린 그래프의 최댓값은 양 끝에서 나오므로 <span class=nb><span class=m>32</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 한 문자로 줄일 때 <span class=nb><span class=m><i>y</i> ≥  0</span>을</span> <span class=nb><span class=m><i>x</i></span>의</span> 조건으로 옮깁니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "한 문자로 줄인다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>y</i> = 4 − <i>x</i></span></span>"
+      },
+      {
+       "at": 4.32,
+       "html": "범위를 옮긴다",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m>4 − <i>x</i> ≥ 0</span></span> ;; *<span class=nb><span class=m>0 ≤ <i>x</i> ≤ 4</span></span>*"
+      },
+      {
+       "at": 9.79,
+       "html": "식을 정리한다",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>2<i>x</i><sup>2</sup> + (4 − <i>x</i>)<sup>2</sup></span></span> ;; *<span class=nb><span class=m>3<i>x</i><sup>2</sup> − 8<i>x</i> + 16</span></span>*"
+      },
+      {
+       "at": 13.66,
+       "html": "양 끝을 견준다",
+       "kind": "",
+       "show": "q: 3 1.3333 10.6667 -0.5 4.3 // 범위 0 4 // 점 0 16 16 // !점 4 32 32"
+      },
+      {
+       "at": 17.03,
+       "html": "한쪽만 넣으면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>16</span></span> // > <span class=nb><span class=m><i>x</i> = 4</span>를</span> 넣지 않았다"
+      },
+      {
+       "at": 20.54,
+       "html": "정답 <span class=nb><span class=m>32</span></span>",
+       "kind": "ans",
+       "show": "he: *<span class=nb><span class=m>32</span></span>*"
+      }
+     ]
+    }
+   ]
+  },
+  "so4": {
+   "day": "목요일",
+   "subject": "통합사회",
+   "title": "문화가 만난 뒤의 모습",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>②</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>①</span>. 여러 종교가 한곳에 있으니 섞였다고 여겨 <span class=cn>①</span>을 고릅니다. 밥과 빵은 흔한 음식이라 새로운 문화가 아니라고 보고 <span class=cn>②</span>를 버립니다.</p><p><b class=x>여기서 어긋납니다</b> 절과 교회, 사원은 저마다 제 모습으로 있습니다. 함께 있을 뿐 섞이지 않았습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=cn>②</span>는 밥과 김치, 햄버거의 꼴이 섞여 전에 없던 음식이 되었습니다.</p><p>2) <span class=cn>①</span>, <span class=cn>④</span>, <span class=cn>⑤</span>는 두 문화가 따로 남아 있으므로 공존입니다.</p><p>3) <span class=cn>③</span>은 본디 말을 잃었으므로 동화입니다. 답은 <span class=cn>②</span>입니다.</p><p><b class=o>기억할 한 줄</b> 「둘을 떼어 낼 수 있는가」를 묻습니다. 떼어 낼 수 있으면 공존입니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "떼어 낼 수 있는가",
+       "kind": "",
+       "show": "v: 떼어 낼 수 있다 | 함께 있을 뿐 · *공존* // 떼어 낼 수 없다 | 섞여 새것 · *융합*"
+      },
+      {
+       "at": 5.2,
+       "html": "① 절과 교회",
+       "kind": "",
+       "show": "x: x ① 한 도시에 절, 교회, 이슬람 사원이 나란히 있다. // > 저마다 제 모습으로 나란히 있다."
+      },
+      {
+       "at": 10.0,
+       "html": "③ 말을 잃었다",
+       "kind": "",
+       "show": "x: x ③ 원주민이 자기 말을 잃고 지배한 나라의 말만 쓰게 되었다. // > 본디 문화를 잃었으므로 동화이다."
+      },
+      {
+       "at": 13.29,
+       "html": "② 새로운 음식",
+       "kind": "key",
+       "show": "f: 밥과 김치 // + 햄버거의 꼴 // 전에 없던 음식"
+      },
+      {
+       "at": 18.6,
+       "html": "정답 ②",
+       "kind": "ans",
+       "show": "x: o ② 밥을 빵 모양으로 눌러 고기와 김치를 끼운 새로운 음식이 생겼다. // > 두 문화가 섞여 새것이 되었다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>⑤</span>. 을의 일터에서 B를 입는 것을 보고 A가 밀려났다고 여겨 ㄴ까지 넣고 <span class=cn>⑤</span>를 고르기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 을은 집에서 A를 입습니다. 본디 문화도 남아 있으므로 공존입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 갑은 두 문화의 특징이 섞여 새 음악이 생겼으므로 융합입니다. ㄱ이 맞습니다.</p><p>2) 을은 A와 B가 함께 남았으므로 ㄴ은 틀립니다.</p><p>3) 병은 A가 사라지고 B만 남았으므로 동화입니다. ㄷ이 맞습니다. 답은 <span class=cn>③</span>입니다.</p><p><b class=o>기억할 한 줄</b> 마지막 칸에 A가 남았는지, B가 남았는지, 새것이 생겼는지 표시합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "마지막 칸을 본다",
+       "kind": "",
+       "show": "r: 갑 | A와 B가 어우러진 *새 음악* // 을 | *A와 B 모두* // 병 | *B만*"
+      },
+      {
+       "at": 3.61,
+       "html": "ㄱ 갑은 융합",
+       "kind": "",
+       "show": "x: o ㄱ. 갑에서는 문화 융합이 나타났다. // > 두 문화가 섞여 새 음악이 생겼다."
+      },
+      {
+       "at": 7.57,
+       "html": "ㄴ 을에서 A가 사라졌나",
+       "kind": "key",
+       "show": "x: x ㄴ. 을에서는 본디 문화가 사라졌다. // > 집에서는 여전히 A를 입는다."
+      },
+      {
+       "at": 14.05,
+       "html": "ㄷ 병은 동화",
+       "kind": "",
+       "show": "x: o ㄷ. 병에서는 문화 동화가 나타났다. // > A가 사라지고 B만 남았다."
+      },
+      {
+       "at": 17.43,
+       "html": "정답 ③",
+       "kind": "ans",
+       "show": "k: o ㄱ // x ㄴ // o ㄷ"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3·4번",
+     "html": "<div class=ax><p class=t>3. <b class=x>✕</b></p><p>본디 문화와 들어온 문화가 함께 남는 것이 공존입니다.</p><p class=t>4. <b class=o>○</b></p><p>강제로 말이나 종교를 바꾸게 한 역사가 있습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "3. 공존의 뜻",
+       "kind": "",
+       "show": "s: 3. 문화 공존이 일어나면 본디 문화는 반드시 사라진다."
+      },
+      {
+       "at": 3.55,
+       "html": "함께 남는 것이 공존",
+       "kind": "key",
+       "show": "x: x 3. 문화 공존이 일어나면 본디 문화는 반드시 사라진다. // > 본디 문화와 들어온 문화가 함께 남는 것이 공존입니다."
+      },
+      {
+       "at": 9.16,
+       "html": "4. 지배와 동화",
+       "kind": "",
+       "show": "s: 4. 한 사회가 다른 사회의 지배를 받으면서 문화 동화가 일어나기도 한다."
+      },
+      {
+       "at": 12.94,
+       "html": "말이나 종교를 바꾸게 했다",
+       "kind": "",
+       "show": "x: o 4. 한 사회가 다른 사회의 지배를 받으면서 문화 동화가 일어나기도 한다. // > 강제로 말이나 종교를 바꾸게 한 역사가 있습니다."
+      },
+      {
+       "at": 17.45,
+       "html": "3번 ✕, 4번 ○",
+       "kind": "ans",
+       "show": "v: 3번 | 공존은 *함께 남음* // 4번 | 동화가 *일어나기도 함*"
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=ax><p class=t>5. 서술형</p><p><b class=o>모범 답</b> 문화 공존은 두 문화가 저마다 모습을 지키며 함께 있는 것이고, 문화 융합은 두 문화가 섞여 새로운 문화가 생기는 것이다.</p><p><b class=x>확인할 것</b> 공존은 둘 다 남고, 융합은 새로운 문화가 생긴다는 차이가 있어야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "기호로 나타내면",
+       "kind": "",
+       "show": "r: 공존 | A + B → *A, B* // 융합 | A + B → *C*"
+      },
+      {
+       "at": 4.36,
+       "html": "공존은 둘 다 남는다",
+       "kind": "",
+       "show": "f: 두 문화가 만난다 // 저마다 모습을 지킨다"
+      },
+      {
+       "at": 8.17,
+       "html": "융합은 새것이 생긴다",
+       "kind": "key",
+       "show": "f: 두 문화가 섞인다 // 새로운 문화가 생긴다"
+      },
+      {
+       "at": 12.75,
+       "html": "둘 다 남음 / 새로운 문화",
+       "kind": "ans",
+       "show": "v: o 정답 | 공존은 둘 다 남고, 융합은 새로운 문화가 생긴다 // x 감점 | 공존은 사이가 좋은 것이다"
+      }
+     ]
+    }
+   ]
+  },
+  "sc4": {
+   "day": "목요일",
+   "subject": "통합과학",
+   "title": "지구시스템을 이루는 것",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>①</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>②</span>. 우리가 쓰는 물을 떠올려 강과 호수가 많다고 보고 <span class=cn>②</span>를 고릅니다. 깊은 곳은 눌려서 모두 고체라고 여기면 <span class=cn>①</span>을 버립니다.</p><p><b class=x>여기서 어긋납니다</b> 지구의 물은 대부분 바닷물입니다. 강과 호수의 물은 아주 적습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 외핵은 높은 온도 때문에 액체이고, 더 깊은 내핵은 압력이 커서 고체입니다.</p><p>2) 철이 많은 외핵이 움직이며 지구 자기장이 생깁니다. <span class=cn>①</span>이 맞습니다.</p><p>3) 부피가 가장 큰 층은 맨틀이고, 외권은 기권의 바깥입니다.</p><p><b class=o>기억할 한 줄</b> 지권은 「고체 – 고체 – 액체 – 고체」로 소리 내어 외웁니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "지권을 소리 내어 외운다",
+       "kind": "",
+       "show": "r: 지각 | 고체 // 맨틀 | 고체 // 외핵 | *액체* // 내핵 | 고체"
+      },
+      {
+       "at": 5.3,
+       "html": "② 강과 호수의 물",
+       "kind": "",
+       "show": "x: x ② 수권에서 가장 많은 것은 강과 호수의 물이다. // > 지구의 물은 대부분 바닷물이다."
+      },
+      {
+       "at": 11.19,
+       "html": "④ 부피가 가장 큰 층",
+       "kind": "",
+       "show": "x: x ④ 내핵은 지권에서 부피가 가장 큰 층이다. // > 부피가 가장 큰 층은 맨틀이다."
+      },
+      {
+       "at": 15.56,
+       "html": "외핵과 자기장",
+       "kind": "key",
+       "show": "f: 철이 많은 액체 // 외핵이 움직인다 // 지구 자기장"
+      },
+      {
+       "at": 20.72,
+       "html": "정답 ①",
+       "kind": "ans",
+       "show": "x: o ① 외핵은 액체 상태이며 지구 자기장과 관계가 있다. // > 외핵의 움직임으로 자기장이 생긴다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>②</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>④</span>. 50~80 km에서도 위로 갈수록 기온이 낮아지니 대류권처럼 비가 온다고 여겨 ㄴ까지 넣고 <span class=cn>④</span>를 고르기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 50~80 km는 중간권입니다. 공기는 섞이지만 수증기가 거의 없어 비와 눈이 생기기 어렵습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 0~10 km는 15 ℃에서 −50 ℃로 낮아지므로 ㄱ은 틀립니다.</p><p>2) 비와 눈은 수증기가 많은 대류권에서 생기므로 ㄴ은 틀립니다.</p><p>3) 30~50 km는 오존이 자외선을 흡수하는 성층권이므로 ㄷ이 맞습니다. 답은 <span class=cn>②</span>입니다.</p><p><b class=o>기억할 한 줄</b> 표의 칸 사이마다 ↑, ↓를 그리고 층의 이름을 적습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "칸 사이에 화살표",
+       "kind": "",
+       "show": "r: 0~10 km | 15 → −50 · *낮아짐* // 30~50 km | −45 → 0 · *높아짐* // 50~80 km | 0 → −90 · *낮아짐*"
+      },
+      {
+       "at": 3.92,
+       "html": "ㄱ 0~10 km",
+       "kind": "",
+       "show": "x: x ㄱ. 0~10 km에서는 높이 올라갈수록 기온이 높아진다. // > 15 ℃에서 −50 ℃로 낮아진다."
+      },
+      {
+       "at": 7.93,
+       "html": "ㄴ 비와 눈",
+       "kind": "",
+       "show": "x: x ㄴ. 비와 눈은 주로 50~80 km에서 생긴다. // > 중간권에는 수증기가 거의 없다."
+      },
+      {
+       "at": 14.41,
+       "html": "ㄷ 오존과 자외선",
+       "kind": "key",
+       "show": "f: 오존 // 자외선을 흡수한다 // 기온이 높아진다"
+      },
+      {
+       "at": 21.61,
+       "html": "정답 ②",
+       "kind": "ans",
+       "show": "k: x ㄱ // x ㄴ // o ㄷ"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3·4번",
+     "html": "<div class=ax><p class=t>3. <b class=o>○</b></p><p>따뜻한 공기가 위에 있어 안정합니다.</p><p class=t>4. <b class=x>✕</b></p><p>액체인 외핵의 움직임으로 생깁니다. 태양에서 오는 해로운 알갱이를 막는 데 도움이 됩니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "3. 성층권의 공기",
+       "kind": "",
+       "show": "s: 3. 성층권은 위로 갈수록 기온이 높아져 공기가 위아래로 잘 섞이지 않는다."
+      },
+      {
+       "at": 3.69,
+       "html": "따뜻한 공기가 위에 있다",
+       "kind": "",
+       "show": "x: o 3. 성층권은 위로 갈수록 기온이 높아져 공기가 위아래로 잘 섞이지 않는다. // > 따뜻한 공기가 위에 있어 안정합니다."
+      },
+      {
+       "at": 8.55,
+       "html": "4. 지구 자기장",
+       "kind": "",
+       "show": "s: 4. 지구 자기장은 대류권의 공기가 움직여 생긴다."
+      },
+      {
+       "at": 12.65,
+       "html": "땅속 깊은 곳에서",
+       "kind": "key",
+       "show": "f: 액체인 *외핵* // 움직인다 // 지구 자기장"
+      },
+      {
+       "at": 17.78,
+       "html": "3번 ○, 4번 ✕",
+       "kind": "ans",
+       "show": "x: x 4. 지구 자기장은 대류권의 공기가 움직여 생긴다. // > 액체인 외핵의 움직임으로 생깁니다. 태양에서 오는 해로운 알갱이를 막는 데 도움이 됩니다."
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=ax><p class=t>5. 서술형</p><p><b class=o>모범 답</b> 성층권에 있는 오존이 태양의 자외선을 흡수해 공기를 데우기 때문이다.</p><p><b class=x>확인할 것</b> 오존이 자외선을 흡수한다는 것과 공기가 데워진다는 것이 있어야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "성층권에 많은 것",
+       "kind": "",
+       "show": "f: 성층권 // 오존"
+      },
+      {
+       "at": 3.2,
+       "html": "오존이 하는 일",
+       "kind": "",
+       "show": "f: 태양의 자외선 // 오존이 흡수한다"
+      },
+      {
+       "at": 6.04,
+       "html": "공기가 데워진다",
+       "kind": "key",
+       "show": "f: 자외선을 흡수한다 // 공기가 데워진다 // 위로 갈수록 기온이 높다"
+      },
+      {
+       "at": 11.48,
+       "html": "흡수한다 + 데운다",
+       "kind": "ans",
+       "show": "v: o 정답 | 오존이 자외선을 흡수해 공기를 데운다 // x 감점 | 태양에 가까워서"
+      }
+     ]
+    }
+   ]
+  },
+  "ko5": {
+   "day": "금요일",
+   "subject": "국어",
+   "title": "문학 · 가사, 임을 그리는 두 여인의 말",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>①</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>⑤</span>. 꿈에서 임을 보았다는 대목을 임과 주고받은 말로 읽어 <span class=cn>⑤</span>를 고릅니다. 첫 세 줄도 화자의 혼잣말로 보면 묻고 답한다는 <span class=cn>①</span>을 지나칩니다.</p><p><b class=x>여기서 어긋납니다</b> 꿈에서도 눈물이 나고 목이 메어 말을 하지 못했습니다. 임의 대답도 없습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 첫 세 줄은 한 여인이 어디 가느냐고 묻는 말입니다.</p><p>2) 「어와 너로구나 이내 사설 들어 보오」부터 다른 여인이 대답하며 사연을 털어놓습니다.</p><p>3) 마지막 줄도 처음에 물은 여인의 말입니다. <span class=cn>①</span>이 맞습니다.</p><p><b class=o>기억할 한 줄</b> 가사에서 부르는 말(각시, 너)이 나오면 말하는 사람이 바뀌었는지 봅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "누가 말하는가",
+       "kind": "",
+       "show": "s: 저기 가는 *저 각시* … 누굴 보러 *가시는고*"
+      },
+      {
+       "at": 4.63,
+       "html": "대답이 시작되는 곳",
+       "kind": "",
+       "show": "s: 어와 *너로구나* 이내 사설 *들어 보오*"
+      },
+      {
+       "at": 9.27,
+       "html": "⑤ 임이 대답한다?",
+       "kind": "",
+       "show": "x: x ⑤ 임이 직접 나타나 화자의 물음에 대답한다. // > 꿈에서도 목이 메어 말을 하지 못했다."
+      },
+      {
+       "at": 14.35,
+       "html": "두 여인의 말",
+       "kind": "key",
+       "show": "r: 처음 | 한 여인이 *묻는다* // 가운데 | 다른 여인이 *사연을 말한다* // 마지막 줄 | 처음 여인이 *권한다*"
+      },
+      {
+       "at": 19.04,
+       "html": "정답 ①",
+       "kind": "ans",
+       "show": "x: o ① 묻고 답하는 말로 시작해 화자의 사연을 끌어낸다. // > 물음이 사연을 끌어낸다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>④</span>. 궂은비는 날씨가 나쁘다는 말이니 임을 괴롭히는 것으로 보아 <span class=cn>④</span>를 고릅니다. ‘지는 달’의 「진다」에만 눈이 가면 떠난다는 <span class=cn>③</span>을 맞다고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> 비는 임의 곁에 내려 옷을 적실 만큼 가까이, 오래 머물 수 있습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) ㉢의 뒤에 「임 계신 창 안에 번듯이 비추리라」가 있습니다.</p><p>2) 달이 되어서라도 임의 곁을 비추고 싶다는 말입니다.</p><p>3) 원망하며 떠나려 한다는 <span class=cn>③</span>이 틀립니다.</p><p><b class=o>기억할 한 줄</b> 시어의 뜻은 바로 뒤에 나오는 움직임으로 정합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "바로 뒤의 움직임을 본다",
+       "kind": "",
+       "show": "f: 시어 // 바로 뒤의 움직임 // 시어의 뜻"
+      },
+      {
+       "at": 4.38,
+       "html": "㉡ 닭 우는 소리",
+       "kind": "",
+       "show": "x: o ② ㉡은 꿈에서 임을 만나던 화자를 깨워 만남을 끊는다. // > 꿈에서 깨어 임을 더 볼 수 없다."
+      },
+      {
+       "at": 9.08,
+       "html": "④ 궂은비",
+       "kind": "",
+       "show": "x: o ④ ㉣은 임의 가까이에 오래 머물 수 있는 것으로 볼 수 있다. // > 비는 임의 곁에 가까이 내린다."
+      },
+      {
+       "at": 13.76,
+       "html": "㉢ 지는 달이 되어서",
+       "kind": "key",
+       "show": "s: 임 계신 창 안에 *번듯이 비추리라*"
+      },
+      {
+       "at": 18.96,
+       "html": "정답 ③",
+       "kind": "ans",
+       "show": "x: c ③ ㉢은 화자가 임을 원망하여 임에게서 멀리 떠나려는 마음을 나타낸다. // > 떠나려는 것이 아니라 곁에 있고 싶은 마음이다."
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax\"><p class=t>3. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. 임을 그리는 노래이니 임은 늘 반긴다고 여겨 <span class=cn>③</span>을 고릅니다. 얼굴이 늙었다는 말을 마음이 식은 것으로 읽으면 <span class=cn>④</span>를 맞다고 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> 「예와 어찌 다르신고」는 전과 달라졌다는 말입니다. 벼슬에서 물러난 처지와 이어집니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 꿈에서 본 임의 얼굴이 늙어 있어 화자는 안타까워합니다.</p><p>2) 바로 뒤에서 하고 싶은 말을 실컷 하려다 눈물을 흘립니다. 간절히 만나고 싶은 마음입니다.</p><p>3) 만나지 않겠다는 다짐이라고 한 <span class=cn>④</span>가 틀립니다.</p><p><b class=o>기억할 한 줄</b> &lt;보기&gt;의 짝(임 = 임금, 여인 = 정철)을 적고 줄마다 바꾸어 읽습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "보기의 짝을 적는다",
+       "kind": "",
+       "show": "r: 임 | *임금* // 여인 | *정철* // 백옥경 | 궁궐"
+      },
+      {
+       "at": 3.69,
+       "html": "③ 낯빛이 달라졌다",
+       "kind": "",
+       "show": "x: o ③ ‘반기시는 낯빛이 예와 어찌 다르신고’는 임금의 마음이 달라졌다고 느낀 처지를 나타내겠군. // > 벼슬에서 물러난 처지와 이어진다."
+      },
+      {
+       "at": 8.94,
+       "html": "늙으신 임을 본 화자",
+       "kind": "",
+       "show": "s: 마음에 먹은 말씀 *실컷 사뢰자* 하니 *눈물이* 바로 나니"
+      },
+      {
+       "at": 13.78,
+       "html": "만나고 싶은 마음",
+       "kind": "key",
+       "show": "v: x 안 만난다 | 글에 없다 // o 그립다 | *말도 못 하고 운다*"
+      },
+      {
+       "at": 18.42,
+       "html": "정답 ④",
+       "kind": "ans",
+       "show": "x: c ④ ‘옥 같은 얼굴이 반이 넘게 늙으셨네’에는 임금을 다시 만나지 않겠다는 다짐이 담겨 있겠군. // > 간절히 만나고 싶은 마음이다."
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=ax><p class=t>4. 서술형</p><p><b class=o>모범 답</b> 멀리서 잠깐 비추는 지는 달보다 궂은비가 되면 임에게 더 가까이 오래 머물 수 있기 때문이다.</p><p><b class=x>확인할 것</b> 두 낱말을 모두 넣고, 달보다 비가 임에게 더 가까이 닿거나 오래 머문다는 뜻을 써야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "마지막 줄을 다시 읽는다",
+       "kind": "",
+       "show": "s: 각시님 *달이야커니와* *궂은비*나 되소서"
+      },
+      {
+       "at": 3.75,
+       "html": "달과 비를 견준다",
+       "kind": "",
+       "show": "v: 지는 달 | 멀리서 *잠깐* 비춘다 // 궂은비 | *가까이* 오래 내린다"
+      },
+      {
+       "at": 8.09,
+       "html": "임에게 닿는다",
+       "kind": "key",
+       "show": "f: 궂은비 // 임의 옷을 적신다 // 임에게 가까이"
+      },
+      {
+       "at": 12.99,
+       "html": "임 + 가까이 + 달보다",
+       "kind": "ans",
+       "show": "v: o 정답 | 달보다 임에게 가까이 오래 머문다 // x 감점 | 비가 오기 때문이다"
+      }
+     ]
+    }
+   ]
+  },
+  "en5": {
+   "day": "금요일",
+   "subject": "영어",
+   "title": "어법과 독해 · 강조 표현과 한 주 모아 보기",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax ena\"><p class=t>1. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. that 앞에 꾸밀 명사 lake가 있으니 which나 where가 맞다고 보아 <span class=cn>③</span>을 고릅니다. 지난 일이므로 learned도 맞다고 여겨 <span class=cn>④</span>를 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> It was not until ~ that …은 「~하고 나서야 …했다」입니다. that은 lake를 꾸미지 않습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=cn>④</span>의 앞에 있는 did는 동사를 강조하는 말입니다.</p><p>2) 지난 일이라는 표시는 did에 이미 있습니다.</p><p>3) 뒤에는 동사원형이 오므로 learned를 learn으로 고칩니다.</p><p><b class=o>기억할 한 줄</b> do, does, did 뒤의 동사에 -ed나 -s가 있으면 지웁니다.</p><p class=sh>글을 문장마다</p><p class=se>It was not the storm but a single goose <span class=cn>①</span><u>that</u> closed the front door of our school.</p><p>우리 학교의 앞문을 닫게 한 것은 폭풍이 아니라 거위 한 마리였다.</p><p class=se>Seldom <span class=cn>②</span><u>had</u> the principal been so firm: no one was to go near the nest.</p><p>교장 선생님이 그렇게 단호했던 적은 좀처럼 없어서, 아무도 둥지 가까이 가서는 안 되었다.</p><p class=se>It was not until the bird had led six young ones to the lake <span class=cn>③</span><u>that</u> the door was opened again.</p><p>새가 새끼 여섯 마리를 호수로 데려간 뒤에야 문이 다시 열렸다.</p><p class=se>Students who had used the back door for a month did <span class=cn>④</span><s>learned</s> <b class=o>learn</b> something.</p><p>한 달 동안 뒷문을 쓴 학생들은 정말로 무언가를 배웠다.</p><p class=se>What they remember best is the silence <span class=cn>⑤</span><u>with which</u> everyone walked past her.</p><p>그들이 가장 잘 기억하는 것은 모두가 거위 곁을 지나갈 때의 고요함이다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "강조하는 꼴",
+       "kind": "",
+       "show": "r: It was ~ that | 사이에 있는 말을 *강조* // did + 동사원형 | *동사*를 강조"
+      },
+      {
+       "at": 3.44,
+       "html": "① 거위 한 마리",
+       "kind": "",
+       "show": "s: *It was* not the storm but *a single goose* {that} closed the front door"
+      },
+      {
+       "at": 6.87,
+       "html": "③ not until",
+       "kind": "",
+       "show": "s: *It was not until* the bird had led … {that} the door was opened again"
+      },
+      {
+       "at": 13.55,
+       "html": "④ 앞의 did",
+       "kind": "key",
+       "show": "s: Students … *did* {learned} something"
+      },
+      {
+       "at": 19.61,
+       "html": "정답 ④ learned → learn",
+       "kind": "ans",
+       "show": "s: Students … did <learned|learn> something"
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax ena\"><p class=t>2. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. 기차가 멈추어 조용해졌으니 더 잘 잤을 것이라고 여겨 <span class=cn>③</span>을 고릅니다. 소리가 나는 것이 이상하다는 평소의 생각 때문에 <span class=cn>④</span>를 넘깁니다.</p><p><b class=x>여기서 어긋납니다</b> it was then that은 바로 그때를 강조합니다. 늘 나던 소리가 사라져서 깬 것입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 뇌는 두 시에 소리가 나리라고 예상했습니다.</p><p>2) 그날은 소리가 없었습니다. 이상한 것은 소리가 없다는 점입니다.</p><p>3) presence를 absence로 고칩니다.</p><p><b class=o>기억할 한 줄</b> 「늘 있던 것이 사라지면」이라고 바꾸어 읽어 봅니다.</p><p class=sh>글을 문장마다</p><p class=se>A family I know lives beside a railway.</p><p>내가 아는 한 가족은 기찻길 옆에 산다.</p><p class=se>A train passes at two every night, and for them it has become part of the <span class=cn>①</span><u>background</u>.</p><p>밤마다 두 시에 기차가 지나가는데, 그들에게 그것은 배경의 일부가 되었다.</p><p class=se>Visitors complain, but the family <span class=cn>②</span><u>sleeps</u> well.</p><p>찾아온 사람들은 불평하지만 가족은 잘 잔다.</p><p class=se>One winter the night train stopped running, and it was then that all of them <span class=cn>③</span><u>woke</u> up at two.</p><p>어느 겨울 밤 기차가 다니지 않게 되었는데, 가족 모두가 두 시에 깬 것은 바로 그때였다.</p><p class=se>Their brains had learned to expect the noise, so its <span class=cn>④</span><s>presence</s> <b class=o>absence</b> was the strange thing.</p><p>그들의 뇌는 그 소리를 예상하도록 배웠으므로 소리가 없는 것이 이상한 일이었다.</p><p class=se>What a sleeping brain listens for, it seems, is not sound itself but <span class=cn>⑤</span><u>change</u>.</p><p>잠든 뇌가 귀를 기울이는 것은 소리 그 자체가 아니라 변화인 듯하다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "기찻길 옆 가족",
+       "kind": "",
+       "show": "f: 밤 두 시에 기차가 지난다 // 가족은 익숙하다 // 잘 잔다"
+      },
+      {
+       "at": 6.08,
+       "html": "③ 기차가 멈춘 밤",
+       "kind": "",
+       "show": "s: the night train *stopped running*, and it was then that all of them {woke} up"
+      },
+      {
+       "at": 11.66,
+       "html": "뇌가 기다리던 것",
+       "kind": "",
+       "show": "s: Their brains had learned to *expect the noise*"
+      },
+      {
+       "at": 15.48,
+       "html": "무엇이 이상했나",
+       "kind": "key",
+       "show": "v: 늘 있던 일 | 소리가 난다 // 그날 밤 | *소리가 없다*"
+      },
+      {
+       "at": 20.4,
+       "html": "정답 ④ presence → absence",
+       "kind": "ans",
+       "show": "s: its <presence|absence> was the *strange* thing"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax ena\"><p class=t>3. 정답 <span class=cn>②</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>④</span>. 전문가라는 말이 처음 글에 있으니 전문가가 말하는 (C)가 바로 온다고 여깁니다. (A)의 again은 첫 글의 noticed를 받는다고 보고 (B)보다 앞에 두어 <span class=cn>④</span>를 고릅니다. 그러면 그림을 내린 일이 나오기 전에 「그대로 있었다면」이 나옵니다.</p><p><b class=x>여기서 어긋납니다</b> (C)의 there는 물이 새던 벽입니다. 벽에서 물을 찾은 (A)가 먼저 나와야 합니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) (B)에서 경비원이 말했지만 관장은 고맙다고만 합니다.</p><p>2) (A)에서 포기하지 않고 거듭 부탁해 물이 새는 것을 찾습니다.</p><p>3) (C)에서 그대로 두었다면 어떻게 되었을지 말합니다. (B)-(A)-(C)인 <span class=cn>②</span>입니다.</p><p><b class=o>기억할 한 줄</b> did not give up의 앞에는 받아들여지지 않은 일이 있습니다.</p><p class=sh>글을 문장마다</p><p class=se>A museum guard had watched the same room for twenty years.</p><p>한 미술관 경비원은 이십 년 동안 같은 방을 지켰다.</p><p class=se>It was he, not the experts, who noticed that something was wrong with a famous painting.</p><p>유명한 그림이 무언가 잘못되었음을 알아차린 것은 전문가가 아니라 바로 그였다.</p><p class=se>One morning he told the director that the painted sky looked darker.</p><p>어느 날 아침 그는 관장에게 그림 속 하늘이 더 어두워 보인다고 말했다.</p><p class=se>The director, who saw no difference, thanked him politely and went back to work.</p><p>차이를 보지 못한 관장은 공손히 고맙다고 하고 다시 일을 했다.</p><p class=se>The guard did not give up.</p><p>경비원은 포기하지 않았다.</p><p class=se>He asked again and again until the picture was taken down, and behind it they found a thin line of water coming from the wall.</p><p>그는 그림을 내릴 때까지 거듭 부탁했고, 그 뒤에서 벽에서 나오는 가느다란 물줄기가 발견되었다.</p><p class=se>Had the picture stayed there until spring, the experts said, it would have been ruined.</p><p>그림이 봄까지 그곳에 있었다면 망가졌을 것이라고 전문가들은 말했다.</p><p class=se>The next month the guard was invited to speak to students of art.</p><p>다음 달에 경비원은 미술을 배우는 학생들에게 이야기해 달라는 초대를 받았다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "주어진 글",
+       "kind": "",
+       "show": "s: *It was he*, not the experts, who noticed that something was *wrong*"
+      },
+      {
+       "at": 5.19,
+       "html": "(B) 처음 말한 날",
+       "kind": "",
+       "show": "s: One morning he *told the director* … thanked him politely and *went back to work*"
+      },
+      {
+       "at": 10.24,
+       "html": "(A) 포기하지 않았다",
+       "kind": "",
+       "show": "s: The guard *did not give up*. He asked *again and again*"
+      },
+      {
+       "at": 15.46,
+       "html": "(C) 그대로 있었다면",
+       "kind": "key",
+       "show": "s: *Had the picture stayed there* until spring, … it *would have been ruined*."
+      },
+      {
+       "at": 21.66,
+       "html": "정답 ②",
+       "kind": "ans",
+       "show": "o: B | 처음 말한다 // A | 거듭 부탁해 물을 찾는다 // C | 그대로 두었다면"
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=\"ax ena\"><p class=t>4. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>④</span>. 숫자를 외친 뒤 다른 선원 이야기를 덧붙이면 된다고 여겨 <span class=cn>④</span>를 고릅니다. <span class=cn>③</span>의 뒤에 있는 the sand가 처음 나오는 말이라는 것을 놓칩니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=cn>④</span>에 넣으면 다 세고 멈춘 뒤에 「세는 동안」이 나와 때가 어긋납니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=cn>③</span>의 앞에 a sailor counted가 있습니다. While he counted가 받습니다.</p><p>2) <span class=cn>③</span>의 뒤에 the sand가 나옵니다. 모래시계가 먼저 나와야 합니다.</p><p>3) 앞뒤를 모두 잇는 자리는 <span class=cn>③</span>입니다.</p><p><b class=o>기억할 한 줄</b> the가 붙은 명사가 처음 나오면 바로 앞에 문장이 빠졌는지 봅니다.</p><p class=sh>글을 문장마다</p><p class=se>Long ago, sailors on the open sea had no machine to tell them how fast they were going.</p><p>오래전 넓은 바다의 선원들에게는 얼마나 빨리 가고 있는지 알려 주는 기계가 없었다.</p><p class=se>So they threw a piece of wood tied to a long rope into the water behind the ship.</p><p>그래서 그들은 긴 밧줄에 묶은 나무토막을 배 뒤의 물에 던졌다.</p><p class=se>The rope had knots at equal distances, and a sailor counted the knots that passed through his hands.</p><p>밧줄에는 같은 간격으로 매듭이 있었고, 한 선원이 손을 지나가는 매듭을 세었다.</p><p class=se>While he counted, another sailor watched a small sandglass.</p><p>그가 세는 동안 다른 선원은 작은 모래시계를 지켜보았다.</p><p class=se>When the sand ran out, he stopped and called out the number.</p><p>모래가 다 떨어지면 그는 멈추고 수를 외쳤다.</p><p class=se>The method was rough, but it did help the captain guess when land would appear.</p><p>그 방법은 대강이었지만 선장이 육지가 언제 나타날지 짐작하는 데 정말 도움이 되었다.</p><p class=se>Ships today carry far better tools, yet their speed is still given in knots.</p><p>오늘날의 배에는 훨씬 더 좋은 도구가 있지만 속도는 아직도 매듭을 뜻하는 노트로 나타낸다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "주어진 문장",
+       "kind": "",
+       "show": "s: *While he counted*, another sailor watched a *small sandglass*."
+      },
+      {
+       "at": 5.14,
+       "html": "③의 앞",
+       "kind": "",
+       "show": "s: *a sailor counted* the knots that passed through his hands"
+      },
+      {
+       "at": 10.36,
+       "html": "③의 뒤",
+       "kind": "key",
+       "show": "s: When *the sand* ran out, he stopped"
+      },
+      {
+       "at": 16.01,
+       "html": "④에 넣으면",
+       "kind": "",
+       "show": "x: x 다 세고 멈춘 뒤에 「세는 동안」 // > 때가 어긋난다."
+      },
+      {
+       "at": 21.45,
+       "html": "정답 ③",
+       "kind": "ans",
+       "show": "f: 매듭을 센다 // *모래시계를 본다* // 모래가 다 떨어지면 멈춘다"
+      }
+     ]
+    }
+   ]
+  },
+  "ma5": {
+   "day": "금요일",
+   "subject": "수학",
+   "title": "최대와 최소의 활용",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=nb><span class=m>21</span></span> m</p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>20</span></span> m. <span class=nb><span class=m>−5(<i>t</i> − 2)<sup>2</sup> + 20</span>까지</span> 적고 처음 높이 <span class=nb><span class=m>1</span>을</span> 빠뜨리기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 식의 끝에 <span class=nb><span class=m>+1</span>이</span> 있습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) <span class=nb><span class=m><i>h</i> = −5(<i>t</i> − 2)<sup>2</sup> + 21</span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>t</i> = 2</span>는</span> 범위 안에 있으므로 가장 높은 높이는 <span class=nb><span class=m>21</span></span> m입니다.</p><p><b class=o>기억할 한 줄</b> 고친 식에 <span class=nb><span class=m><i>t</i> = 0</span>을</span> 넣어 <span class=nb><span class=m>1</span>이</span> 나오는지 확인합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "가장 높은 곳은 꼭짓점",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>−5(<i>t</i><sup>2</sup> − 4<i>t</i>) + 1</span></span>"
+      },
+      {
+       "at": 4.34,
+       "html": "처음 높이를 잊지 않는다",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m>−5(<i>t</i> − 2)<sup>2</sup> + 20 + 1</span></span> ;; *<span class=nb><span class=m>−5(<i>t</i> − 2)<sup>2</sup> + 21</span></span>*"
+      },
+      {
+       "at": 8.34,
+       "html": "1을 빠뜨리면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>20</span></span> m // > 식 끝의 <span class=nb><span class=m>+1</span>을</span> 빠뜨렸다"
+      },
+      {
+       "at": 11.74,
+       "html": "그래프로 보면",
+       "kind": "",
+       "show": "q: -5 2 21 0 4 // 점 0 1 1 // !점 2 21 21 m"
+      },
+      {
+       "at": 15.51,
+       "html": "정답 <span class=nb><span class=m>21</span></span> m",
+       "kind": "ans",
+       "show": "he: *<span class=nb><span class=m>21</span></span> m*"
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=nb><span class=m>36</span></span> cm²</p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>144</span></span> cm². 세로를 <span class=nb><span class=m>24 − <i>x</i></span>로</span> 놓기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 둘레는 가로와 세로를 두 번씩 더한 것입니다. 가로와 세로의 합은 <span class=nb><span class=m>12</span>입니</span>다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 가로를 <span class=nb><span class=m><i>x</i></span></span> cm라 하면 세로는 <span class=nb><span class=m>12 − <i>x</i></span></span> cm이고 <span class=nb><span class=m>0 &lt; <i>x</i> &lt; 12</span>입니</span>다.</p><p>2) 넓이는 <span class=nb><span class=m><i>x</i>(12 − <i>x</i>) = −(<i>x</i> − 6)<sup>2</sup> + 36</span>입니</span>다.</p><p>3) <span class=nb><span class=m><i>x</i> = 6</span>일</span> 때 최댓값 <span class=nb><span class=m>36</span></span> cm²입니다.</p><p><b class=o>기억할 한 줄</b> 둘레가 나오면 먼저 반으로 나눕니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "둘레를 반으로",
+       "kind": "",
+       "show": "hr: 둘레 | <span class=nb><span class=m>24</span></span> // 가로 + 세로 | *<span class=nb><span class=m>12</span></span>*"
+      },
+      {
+       "at": 5.17,
+       "html": "무엇을 x로 놓나",
+       "kind": "",
+       "show": "hr: 가로 | <span class=nb><span class=m><i>x</i></span></span> // 세로 | *<span class=nb><span class=m>12 − <i>x</i></span></span>* // 범위 | <span class=nb><span class=m>0 &lt; <i>x</i> &lt; 12</span></span>"
+      },
+      {
+       "at": 8.54,
+       "html": "둘레를 그대로 쓰면",
+       "kind": "",
+       "show": "hx: x 세로 <span class=nb><span class=m>24 − <i>x</i></span></span> // > 반으로 나누지 않았다"
+      },
+      {
+       "at": 11.86,
+       "html": "넓이의 식",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m><i>x</i>(12 − <i>x</i>)</span></span> ;; *<span class=nb><span class=m>−(<i>x</i> − 6)<sup>2</sup> + 36</span></span>*"
+      },
+      {
+       "at": 17.66,
+       "html": "정답 <span class=nb><span class=m>36</span></span> cm²",
+       "kind": "ans",
+       "show": "q: -1 6 36 0 12 // !점 6 36 36"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3번",
+     "html": "<div class=\"ax\"><p class=t>3. 정답 <span class=nb><span class=m>−9</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>0</span></span>. 곱이 음수가 될 수 있다는 것을 잊고 <span class=nb><span class=m>0</span>을</span> 가장 작다고 여기기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 두 수가 <span class=nb><span class=m>−3, 3</span>이면</span> 곱이 <span class=nb><span class=m>−9</span>입니</span>다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 작은 수를 <span class=nb><span class=m><i>x</i></span>라</span> 하면 큰 수는 <span class=nb><span class=m><i>x</i> + 6</span>입니</span>다.</p><p>2) <span class=nb><span class=m><i>x</i>(<i>x</i> + 6) = (<i>x</i> + 3)<sup>2</sup> − 9</span>이므</span>로 최솟값은 <span class=nb><span class=m>−9</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 실수라고 하면 음수도 넣어 봅니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "두 수를 한 문자로",
+       "kind": "",
+       "show": "hr: 작은 수 | <span class=nb><span class=m><i>x</i></span></span> // 큰 수 | *<span class=nb><span class=m><i>x</i> + 6</span></span>*"
+      },
+      {
+       "at": 5.55,
+       "html": "곱의 식",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>x</i>(<i>x</i> + 6)</span></span> ;; *<span class=nb><span class=m>(<i>x</i> + 3)<sup>2</sup> − 9</span></span>*"
+      },
+      {
+       "at": 8.65,
+       "html": "음수를 잊으면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>0</span></span> // > 곱은 음수가 될 수 있다"
+      },
+      {
+       "at": 12.85,
+       "html": "음수도 넣어 본다",
+       "kind": "key",
+       "show": "hr: 두 수 | <span class=nb><span class=m>−3, 3</span></span> // 곱 | *<span class=nb><span class=m>−9</span></span>*"
+      },
+      {
+       "at": 18.4,
+       "html": "정답 <span class=nb><span class=m>−9</span></span>",
+       "kind": "ans",
+       "show": "q: 1 -3 -9 -7 1 // x축 // !점 -3 -9 −9"
+      }
+     ]
+    },
+    {
+     "no": "4",
+     "label": "4번",
+     "html": "<div class=\"ax\"><p class=t>4. 정답 <span class=nb><span class=m>48</span></span> m²</p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>50</span></span> m². 벽의 길이를 보지 않고 꼭짓점의 값 <span class=nb><span class=m>50</span>을</span> 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 그때 벽과 나란한 변은 <span class=nb><span class=m>10</span></span> m입니다. 벽은 <span class=nb><span class=m>8</span></span> m뿐입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 벽에 닿은 두 변을 <span class=nb><span class=m><i>x</i></span></span> m라 하면 벽과 나란한 변은 <span class=nb><span class=m>20 − 2<i>x</i></span></span> m입니다. <span class=nb><span class=m>0 &lt; 20 − 2<i>x</i> ≤  8</span>이므</span>로 <span class=nb><span class=m>6 ≤  <i>x</i> &lt; 10</span>입니</span>다.</p><p>2) 넓이는 <span class=nb><span class=m><i>x</i>(20 − 2<i>x</i>) = −2(<i>x</i> − 5)<sup>2</sup> + 50</span>입니</span>다.</p><p>3) 범위에서는 <span class=nb><span class=m><i>x</i></span>가</span> 커질수록 넓이가 줄어드므로 <span class=nb><span class=m><i>x</i> = 6</span>일</span> 때 최댓값 <span class=nb><span class=m>48</span></span> m²입니다.</p><p><b class=o>기억할 한 줄</b> 길이의 한계가 있으면 범위의 끝을 의심합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "x와 그 범위",
+       "kind": "",
+       "show": "hr: 벽에 닿은 두 변 | <span class=nb><span class=m><i>x</i></span></span> // 벽과 나란한 변 | *<span class=nb><span class=m>20 − 2<i>x</i></span></span>*"
+      },
+      {
+       "at": 5.86,
+       "html": "벽은 8 m뿐이다",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m>0 &lt; 20 − 2<i>x</i> ≤ 8</span></span> ;; *<span class=nb><span class=m>6 ≤ <i>x</i> &lt; 10</span></span>*"
+      },
+      {
+       "at": 11.27,
+       "html": "넓이의 식",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>x</i>(20 − 2<i>x</i>)</span></span> ;; *<span class=nb><span class=m>−2(<i>x</i> − 5)<sup>2</sup> + 50</span></span>*"
+      },
+      {
+       "at": 15.7,
+       "html": "꼭짓점의 값을 적으면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>50</span></span> m² // > 벽이 <span class=nb><span class=m>10</span></span> m나 있어야 한다"
+      },
+      {
+       "at": 19.57,
+       "html": "정답 <span class=nb><span class=m>48</span></span> m²",
+       "kind": "ans",
+       "show": "q: -2 5 50 1 10 // 범위 6 10 // 점 5 50 50 // !점 6 48 48"
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=\"ax\"><p class=t>5. 정답 <span class=nb><span class=m>24</span></span> cm²</p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>6</span></span> cm². 넓이가 가장 클 때의 가로 <span class=nb><span class=m><i>x</i> = 6</span>을</span> 답으로 적기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> <span class=nb><span class=m>6</span>은</span> 가로의 길이입니다. 묻는 것은 넓이입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 길이 <span class=nb><span class=m>12</span></span> cm인 변 위의 가로를 <span class=nb><span class=m><i>x</i></span></span> cm라 하면 닮음에서 세로는 <span class=nb><span class=m>8 − <span class=fr><span>2</span><span>3</span></span><i>x</i></span></span> cm이고 <span class=nb><span class=m>0 &lt; <i>x</i> &lt; 12</span>입니</span>다.</p><p>2) 넓이는 <span class=m><i>x</i>(8 − <span class=fr><span>2</span><span>3</span></span><i>x</i>) = −<span class=fr><span>2</span><span>3</span></span>(<i>x</i> − 6)<sup>2</sup> + 24</span>입니다.</p><p>3) <span class=nb><span class=m><i>x</i> = 6</span>일</span> 때 최댓값 <span class=nb><span class=m>24</span></span> cm²입니다.</p><p><b class=o>기억할 한 줄</b> 마지막에 「무엇을 구하라고 했나」를 다시 읽습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "닮음으로 세로를 구한다",
+       "kind": "",
+       "show": "hr: 가로 | <span class=nb><span class=m><i>x</i></span></span> // 세로 | *<span class=nb><span class=m>8 − <span class=fr><span>2</span><span>3</span></span><i>x</i></span></span>*"
+      },
+      {
+       "at": 5.38,
+       "html": "가로의 범위",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m>0 &lt; <i>x</i> &lt; 12</span></span>"
+      },
+      {
+       "at": 9.63,
+       "html": "넓이의 식",
+       "kind": "",
+       "show": "he: <span class=nb><span class=m><i>x</i>(8 − <span class=fr><span>2</span><span>3</span></span><i>x</i>)</span></span> ;; *<span class=nb><span class=m>−<span class=fr><span>2</span><span>3</span></span>(<i>x</i> − 6)<sup>2</sup> + 24</span></span>*"
+      },
+      {
+       "at": 14.34,
+       "html": "무엇을 물었나",
+       "kind": "key",
+       "show": "hv: <span class=nb><span class=m>6</span></span> | 가로의 길이 // <span class=nb><span class=m>24</span></span> | *넓이*"
+      },
+      {
+       "at": 18.48,
+       "html": "정답 <span class=nb><span class=m>24</span></span> cm²",
+       "kind": "ans",
+       "show": "q: -0.6667 6 24 0 12 // !점 6 24 24"
+      }
+     ]
+    },
+    {
+     "no": "6",
+     "label": "6번",
+     "html": "<div class=\"ax\"><p class=t>6. 정답 <span class=nb><span class=m>20</span></span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 답 <span class=nb><span class=m>10</span></span>. 가로와 세로를 한 번씩만 더해 <span class=nb><span class=m>−(<i>t</i> − 2)<sup>2</sup> + 10</span>에서</span> 멈추기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 둘레는 (가로 + 세로)의 <span class=nb><span class=m>2</span>배입</span>니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 왼쪽 꼭짓점의 <span class=nb><span class=m><i>x</i></span>좌표</span>를 <span class=nb><span class=m><i>t</i></span>라</span> 하면 축이 <span class=nb><span class=m><i>x</i> = 3</span>이므</span>로 오른쪽은 <span class=nb><span class=m>6 − <i>t</i></span>입니</span>다. <span class=nb><span class=m>0 &lt; <i>t</i> &lt; 3</span>입니</span>다.</p><p>2) 가로는 <span class=nb><span class=m>6 − 2<i>t</i></span></span>, 세로는 <span class=nb><span class=m>−<i>t</i><sup>2</sup> + 6<i>t</i></span>입니</span>다.</p><p>3) 둘레는 <span class=nb><span class=m>2(−<i>t</i><sup>2</sup> + 4<i>t</i> + 6) = −2(<i>t</i> − 2)<sup>2</sup> + 20</span>이므</span>로 <span class=nb><span class=m><i>t</i> = 2</span>일</span> 때 <span class=nb><span class=m>20</span>입니</span>다.</p><p><b class=o>기억할 한 줄</b> 그래프의 축을 그어 두 꼭짓점이 대칭임을 먼저 씁니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "축을 긋는다",
+       "kind": "",
+       "show": "q: -1 3 9 0 6 // x축 // 상자 2 4 // !점 2 8 t // !점 4 8 6−t"
+      },
+      {
+       "at": 5.58,
+       "html": "가로와 세로",
+       "kind": "",
+       "show": "hr: 가로 | <span class=nb><span class=m>6 − 2<i>t</i></span></span> // 세로 | *<span class=nb><span class=m>−<i>t</i><sup>2</sup> + 6<i>t</i></span></span>*"
+      },
+      {
+       "at": 10.43,
+       "html": "둘레는 두 배",
+       "kind": "key",
+       "show": "he: <span class=nb><span class=m>2&#123;(6 − 2<i>t</i>) + (−<i>t</i><sup>2</sup> + 6<i>t</i>)&#125;</span></span> ;; *<span class=nb><span class=m>−2(<i>t</i> − 2)<sup>2</sup> + 20</span></span>*"
+      },
+      {
+       "at": 14.29,
+       "html": "한 번씩만 더하면",
+       "kind": "",
+       "show": "hx: x <span class=nb><span class=m>10</span></span> // > 둘레의 반이다"
+      },
+      {
+       "at": 18.04,
+       "html": "정답 <span class=nb><span class=m>20</span></span>",
+       "kind": "ans",
+       "show": "he: <span class=nb><span class=m><i>t</i> = 2</span></span> ;; *<span class=nb><span class=m>20</span></span>*"
+      }
+     ]
+    }
+   ]
+  },
+  "so5": {
+   "day": "금요일",
+   "subject": "통합사회",
+   "title": "전통문화를 이어 가는 방법",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>④</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. 「바꾸면」이라는 말만 보고 본디 모습을 버린다고 여겨 <span class=cn>③</span>을 고릅니다. 그러면 「살리면서」라는 말이 있는 <span class=cn>④</span>도 을의 생각이 아니라고 봅니다.</p><p><b class=x>여기서 어긋납니다</b> 을은 한복의 선과 빛깔을 살리자고 했습니다. 모두 버리자는 말이 아닙니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 갑은 그대로 지키는 보존을 중요하게 여깁니다.</p><p>2) 을은 지킬 것(선, 빛깔)과 바꿀 것(편한 꼴)을 나눕니다.</p><p>3) 고유한 점을 살려 재창조하자는 <span class=cn>④</span>입니다.</p><p><b class=o>기억할 한 줄</b> 주장마다 「지킬 것 / 바꿀 것」 두 칸을 채웁니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "두 칸을 채운다",
+       "kind": "",
+       "show": "r: 갑 | *옛 모습 그대로* // 을 | 지킬 것은 *선과 빛깔*, 바꿀 것은 편한 꼴"
+      },
+      {
+       "at": 4.24,
+       "html": "② 갑은 바꾸자고 했나",
+       "kind": "",
+       "show": "x: x ② 갑은 시대에 맞게 전통을 바꾸는 데 찬성한다. // > 모양을 바꾸면 전통이 아니라고 했다."
+      },
+      {
+       "at": 7.54,
+       "html": "③ 모두 버리자?",
+       "kind": "",
+       "show": "x: x ③ 을은 한복의 고유한 점을 모두 버리자고 한다. // > 한복의 선과 빛깔은 살리자고 했다."
+      },
+      {
+       "at": 13.0,
+       "html": "살리면서 바꾼다",
+       "kind": "key",
+       "show": "f: 선과 빛깔을 살린다 // 편하게 바꾼다 // 재창조"
+      },
+      {
+       "at": 18.31,
+       "html": "정답 ④",
+       "kind": "ans",
+       "show": "x: o ④ 을은 고유한 점을 살리면서 오늘의 생활에 맞게 재창조하자고 한다. // > 지킬 것과 바꿀 것을 나누었다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>①</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. 2025년에 20대 이하가 80명에서 60명으로 줄었으니 비율도 낮아졌다고 여겨 ㄴ까지 넣고 <span class=cn>③</span>을 고르기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 2024년은 80 ÷ 800, 2025년은 60 ÷ 600으로 모두 10%입니다. 수는 줄었지만 비율은 같습니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 2026년은 600 ÷ 1,500 = 40%입니다. 10%에서 높아졌으므로 ㄱ이 맞습니다.</p><p>2) 2024년과 2025년의 비율은 같으므로 ㄴ은 틀립니다.</p><p>3) 날씨나 홍보 같은 다른 까닭도 있을 수 있으므로 ㄷ은 틀립니다. 답은 <span class=cn>①</span>입니다.</p><p><b class=o>기억할 한 줄</b> 「비율」이 나오면 전체로 나눈 값을 표 옆에 적습니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "비율을 먼저 적는다",
+       "kind": "",
+       "show": "r: 2024년 | 80 ÷ 800 = *10%* // 2025년 | 60 ÷ 600 = *10%* // 2026년 | 600 ÷ 1,500 = *40%*"
+      },
+      {
+       "at": 4.41,
+       "html": "ㄱ 2026년의 비율",
+       "kind": "",
+       "show": "b: 2025년 | 10 | 10% // *2026년 | 40 | 40%"
+      },
+      {
+       "at": 8.57,
+       "html": "ㄴ 수는 줄었지만",
+       "kind": "key",
+       "show": "x: x ㄴ. 2025년에는 관객이 줄어 20대 이하의 비율도 2024년보다 낮아졌다. // > 두 해 모두 10%로 같다."
+      },
+      {
+       "at": 13.99,
+       "html": "ㄷ 단 하나의 까닭?",
+       "kind": "",
+       "show": "x: x ㄷ. 배우는 시간을 넣은 것이 관객이 늘어난 단 하나의 까닭임을 표로 알 수 있다. // > 날씨나 홍보 같은 다른 까닭도 있을 수 있다."
+      },
+      {
+       "at": 17.24,
+       "html": "정답 ①",
+       "kind": "ans",
+       "show": "k: o ㄱ // x ㄴ // x ㄷ"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3·4번",
+     "html": "<div class=ax><p class=t>3. <b class=x>✕</b></p><p>오래되었더라도 오늘날 가치를 인정받아야 전통문화라고 합니다.</p><p class=t>4. <b class=o>○</b></p><p>좋은 점을 가려 받아들이면 문화가 더 풍부해집니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "3. 오래된 것은 모두?",
+       "kind": "",
+       "show": "s: 3. 오래된 것은 모두 오늘날까지 지켜야 할 전통문화이다."
+      },
+      {
+       "at": 4.33,
+       "html": "오늘날의 가치",
+       "kind": "key",
+       "show": "x: x 3. 오래된 것은 모두 오늘날까지 지켜야 할 전통문화이다. // > 오래되었더라도 오늘날 가치를 인정받아야 전통문화라고 합니다."
+      },
+      {
+       "at": 9.52,
+       "html": "4. 외래문화를 받아들일 때",
+       "kind": "",
+       "show": "s: 4. 외래문화를 받아들일 때에는 우리 사회에 맞는지 살펴야 한다."
+      },
+      {
+       "at": 13.49,
+       "html": "가려서 받아들인다",
+       "kind": "",
+       "show": "x: o 4. 외래문화를 받아들일 때에는 우리 사회에 맞는지 살펴야 한다. // > 좋은 점을 가려 받아들이면 문화가 더 풍부해집니다."
+      },
+      {
+       "at": 17.76,
+       "html": "3번 ✕, 4번 ○",
+       "kind": "ans",
+       "show": "v: 3번 | *가치를 인정받아야* 한다 // 4번 | *가려서* 받아들인다"
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=ax><p class=t>5. 서술형</p><p><b class=o>모범 답</b> 오늘의 생활에 맞으면 더 많은 사람이 쓰고 즐기게 되어 전통문화가 사라지지 않고 이어지기 때문이다.</p><p><b class=x>확인할 것</b> 많은 사람이 쓰거나 즐기게 된다는 것과, 그래서 이어진다는 것이 있어야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "쓰는 사람이 없으면",
+       "kind": "",
+       "show": "f: 오늘의 생활에 맞지 않는다 // 쓰는 사람이 준다 // 사라진다"
+      },
+      {
+       "at": 4.14,
+       "html": "생활에 맞게 바꾸면",
+       "kind": "",
+       "show": "f: 생활에 맞게 바꾼다 // 더 많은 사람이 쓴다"
+      },
+      {
+       "at": 7.9,
+       "html": "그래서 이어진다",
+       "kind": "key",
+       "show": "f: 많은 사람이 즐긴다 // 다음 세대에도 전한다 // 전통이 이어진다"
+      },
+      {
+       "at": 12.4,
+       "html": "많은 사람 + 이어짐",
+       "kind": "ans",
+       "show": "v: o 정답 | 많은 사람이 즐겨 사라지지 않고 이어진다 // x 감점 | 보기에 좋다"
+      }
+     ]
+    }
+   ]
+  },
+  "sc5": {
+   "day": "금요일",
+   "subject": "통합과학",
+   "title": "지구시스템의 에너지와 물질",
+   "items": [
+    {
+     "no": "1",
+     "label": "1번",
+     "html": "<div class=\"ax\"><p class=t>1. 정답 <span class=cn>③</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>①</span>. 바람이 바닷물을 밀어 올린다고 생각해 비와 바람도 조력과 이어진다고 보고 <span class=cn>①</span>을 고릅니다. 밀물과 썰물은 바람이 일으킨다고 여기면 <span class=cn>③</span>을 버립니다.</p><p><b class=x>여기서 어긋납니다</b> 비와 바람은 태양이 물과 공기를 데워 일어납니다. 밀물과 썰물은 달과 태양이 끌어당기는 힘으로 생깁니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 화산 활동과 지진은 주로 지구 내부 에너지로 일어납니다.</p><p>2) 광합성은 태양의 빛으로 일어납니다.</p><p>3) 밀물과 썰물은 조력 에너지이므로 <span class=cn>③</span>입니다.</p><p><b class=o>기억할 한 줄</b> 「하늘의 일은 태양, 땅속의 일은 내부, 밀물·썰물은 조력」으로 나눕니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "에너지원 세 가지",
+       "kind": "",
+       "show": "r: 하늘의 일 | *태양 에너지* // 땅속의 일 | *지구 내부 에너지* // 밀물·썰물 | *조력 에너지*"
+      },
+      {
+       "at": 6.17,
+       "html": "① 비와 바람",
+       "kind": "",
+       "show": "x: x ① 비와 바람 – 조력 에너지 // > 태양이 물과 공기를 데워 일어난다."
+      },
+      {
+       "at": 10.81,
+       "html": "②, ⑤ 화산과 지진",
+       "kind": "",
+       "show": "r: 화산 분출 | *지구 내부 에너지* // 지진 | *지구 내부 에너지*"
+      },
+      {
+       "at": 14.61,
+       "html": "밀물과 썰물",
+       "kind": "key",
+       "show": "f: 달과 태양이 끌어당긴다 // 바닷물이 움직인다 // 조력 에너지"
+      },
+      {
+       "at": 19.6,
+       "html": "정답 ③",
+       "kind": "ans",
+       "show": "x: o ③ 밀물과 썰물 – 조력 에너지 // > 달과 태양이 바닷물을 끌어당긴다."
+      }
+     ]
+    },
+    {
+     "no": "2",
+     "label": "2번",
+     "html": "<div class=\"ax\"><p class=t>2. 정답 <span class=cn>⑤</span></p><p><b class=x>이렇게 오답을 유도합니다</b> 잘못된 선택 <span class=cn>③</span>. 기체는 물에 녹지 않는다고 여겨 ㄷ을 빼고 <span class=cn>③</span>을 고르기 쉽습니다.</p><p><b class=x>여기서 어긋납니다</b> 이산화 탄소는 물에 녹습니다. 바다는 대기의 이산화 탄소를 받아들입니다.</p><p><b class=o>이렇게 풉니다</b></p><p>1) 땅 위 식물은 공기의 이산화 탄소를 받아들여 광합성을 하므로 ㄱ이 맞습니다.</p><p>2) 화석 연료는 땅속의 탄소입니다. 태우면 공기로 나가므로 ㄴ이 맞습니다.</p><p>3) 바닷물에 녹으면 기권에서 수권으로 가므로 ㄷ이 맞습니다. 답은 <span class=cn>⑤</span>입니다.</p><p><b class=o>기억할 한 줄</b> 화살표의 왼쪽은 처음 있던 곳, 오른쪽은 옮겨 간 곳입니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "화살표를 읽는다",
+       "kind": "",
+       "show": "v: 왼쪽 | *처음* 있던 곳 // 오른쪽 | *옮겨 간* 곳"
+      },
+      {
+       "at": 4.95,
+       "html": "ㄱ 광합성",
+       "kind": "",
+       "show": "x: o ㄱ. 땅 위 식물의 광합성은 (가)에 해당한다. // > 공기의 이산화 탄소를 식물이 받아들인다."
+      },
+      {
+       "at": 11.18,
+       "html": "ㄴ 화석 연료",
+       "kind": "",
+       "show": "x: o ㄴ. 화석 연료를 많이 태우면 (나)로 옮겨 가는 탄소가 늘어난다. // > 땅속의 탄소가 공기로 나간다."
+      },
+      {
+       "at": 16.39,
+       "html": "ㄷ 바닷물에 녹는다",
+       "kind": "key",
+       "show": "f: 공기 중의 이산화 탄소 // *바닷물에 녹는다* // 수권의 탄소"
+      },
+      {
+       "at": 21.94,
+       "html": "정답 ⑤",
+       "kind": "ans",
+       "show": "k: o ㄱ // o ㄴ // o ㄷ"
+      }
+     ]
+    },
+    {
+     "no": "3",
+     "label": "3·4번",
+     "html": "<div class=ax><p class=t>3. <b class=o>○</b></p><p>있는 곳과 모습이 바뀔 뿐입니다.</p><p class=t>4. <b class=x>✕</b></p><p>수권과 기권의 상호작용입니다. 바다의 물이 대기로 옮겨 가며 에너지도 함께 옮겨 갑니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "3. 탄소의 양",
+       "kind": "",
+       "show": "s: 3. 탄소가 권 사이를 옮겨 다녀도 지구 전체의 탄소의 양은 거의 일정하다."
+      },
+      {
+       "at": 4.64,
+       "html": "있는 곳이 바뀔 뿐이다",
+       "kind": "",
+       "show": "x: o 3. 탄소가 권 사이를 옮겨 다녀도 지구 전체의 탄소의 양은 거의 일정하다. // > 있는 곳과 모습이 바뀔 뿐입니다."
+      },
+      {
+       "at": 9.71,
+       "html": "4. 태풍과 수증기",
+       "kind": "",
+       "show": "s: 4. 태풍이 바다에서 수증기를 얻는 것은 지권과 외권의 상호작용이다."
+      },
+      {
+       "at": 13.9,
+       "html": "바다에서 대기로",
+       "kind": "key",
+       "show": "v: 바다 | *수권* // 대기 | *기권*"
+      },
+      {
+       "at": 19.81,
+       "html": "3번 ○, 4번 ✕",
+       "kind": "ans",
+       "show": "x: x 4. 태풍이 바다에서 수증기를 얻는 것은 지권과 외권의 상호작용이다. // > 수권과 기권의 상호작용입니다. 바다의 물이 대기로 옮겨 가며 에너지도 함께 옮겨 갑니다."
+      }
+     ]
+    },
+    {
+     "no": "5",
+     "label": "5번",
+     "html": "<div class=ax><p class=t>5. 서술형</p><p><b class=o>모범 답</b> 지권에 있던 탄소가 화석 연료를 태우면서 이산화 탄소가 되어 기권으로 옮겨 가기 때문이다.</p><p><b class=x>확인할 것</b> 지권에서 기권으로 옮겨 간다는 것과 태운다는 것이 있어야 합니다.</p></div>",
+     "lecture": [
+      {
+       "at": 0.3,
+       "html": "화석 연료가 있는 곳",
+       "kind": "",
+       "show": "f: 석탄, 석유 // 땅속 // 지권의 탄소"
+      },
+      {
+       "at": 4.31,
+       "html": "태우면",
+       "kind": "",
+       "show": "f: 화석 연료를 태운다 // 이산화 탄소가 나온다"
+      },
+      {
+       "at": 7.38,
+       "html": "어디로 가는가",
+       "kind": "key",
+       "show": "f: 지권 // 태운다 // 기권"
+      },
+      {
+       "at": 11.72,
+       "html": "지권 → 태움 → 기권",
+       "kind": "ans",
+       "show": "v: o 정답 | 지권의 탄소가 타면서 기권으로 옮겨 간다 // x 감점 | 공기가 더러워진다"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
